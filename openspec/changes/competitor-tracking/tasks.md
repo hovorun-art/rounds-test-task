@@ -37,6 +37,6 @@ Owns: apps/web/src/** · Depends on: 1 · Done when: npm run check, then npm run
 
 Owns: apps/server/prisma/**, apps/server/src/infra/competitor/prisma-competitor-repository.int.test.ts, .claude/rules/backend.md · Depends on: 2 · Done when: npm run check, then npm run check:full and npm run test:e2e in the main agent
 
-- [ ] 4.1 Rule in .claude/rules/backend.md: every model has `createdAt DateTime @default(now()) @map("created_at")` and `updatedAt DateTime @updatedAt @map("updated_at")`
-- [ ] 4.2 Test that adding a removed id again keeps `createdAt` and moves `updatedAt` (apps/server/src/infra/competitor/prisma-competitor-repository.int.test.ts, Testcontainers PostgreSQL)
-- [ ] 4.3 `createdAt` and `updatedAt` on Competitor in schema.prisma; the competitors migration generated again with `prisma migrate dev` (the old folder removed, never edited by hand)
+- [x] 4.1 Rule in .claude/rules/backend.md: every model has `createdAt DateTime @default(now()) @map("created_at")` and `updatedAt DateTime @updatedAt @map("updated_at")`
+- [x] 4.2 Test that adding a removed id again keeps `createdAt` and moves `updatedAt` (apps/server/src/infra/competitor/prisma-competitor-repository.int.test.ts, Testcontainers PostgreSQL)
+- [x] 4.3 `createdAt` and `updatedAt` on Competitor in schema.prisma; the competitors migration generated again with `prisma migrate dev` (the old folder removed, never edited by hand)
