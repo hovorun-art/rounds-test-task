@@ -15,12 +15,12 @@ Owns: apps/server/prisma/**, apps/server/package.json, apps/web/package.json, pa
 
 Owns: apps/server/src/infra/listing/listing-normalizer.impl*.ts, apps/server/src/infra/snapshot/prisma-*.ts · Depends on: 1 · Done when: npm run check
 
-- [ ] 2.1 Test "Whitespace and entities do not matter", "Price formats do not matter", "Free prices are equal", "An unreadable price is compared as text", "Other fields are ignored" (listing-normalizer.impl.test.ts: equal or different hashes and the normalized fields)
-- [ ] 2.2 `ListingNormalizerImpl`: trim and collapse whitespace, decode entities with `entities`, strict price parser (amount, currency, month or year; free is amount 0 only), missing/empty/null field as absent, hash over the normalized fields
-- [ ] 2.3 Test "a state is found by competitor and hash, and a second add of the same hash returns the first" (prisma-listing-state-repository.int.test.ts)
-- [ ] 2.4 `PrismaListingStateRepository`: find by `(competitorId, hash)`, add (unique-key conflict answers the existing row), find by ids
-- [ ] 2.5 Test "a poll is added POLLING and finished only while still POLLING", "latest poll start per competitor", "POLLING polls started before a time", "a page of finished polls newest first, before a time, changed only", "the last finished poll that is not FAILED before a poll" (prisma-snapshot-repository.int.test.ts)
-- [ ] 2.6 `PrismaSnapshotRepository` with those reads and the conditional finish (`updateMany` with `status: POLLING` in `where`)
+- [x] 2.1 Test "Whitespace and entities do not matter", "Price formats do not matter", "Free prices are equal", "An unreadable price is compared as text", "Other fields are ignored" (listing-normalizer.impl.test.ts: equal or different hashes and the normalized fields)
+- [x] 2.2 `ListingNormalizerImpl`: trim and collapse whitespace, decode entities with `entities`, strict price parser (amount, currency, month or year; free is amount 0 only), missing/empty/null field as absent, hash over the normalized fields
+- [x] 2.3 Test "a state is found by competitor and hash, and a second add of the same hash returns the first" (prisma-listing-state-repository.int.test.ts)
+- [x] 2.4 `PrismaListingStateRepository`: find by `(competitorId, hash)`, add (unique-key conflict answers the existing row), find by ids
+- [x] 2.5 Test "a poll is added POLLING and finished only while still POLLING", "latest poll start per competitor", "POLLING polls started before a time", "a page of finished polls newest first, before a time, changed only", "the last finished poll that is not FAILED before a poll" (prisma-snapshot-repository.int.test.ts)
+- [x] 2.6 `PrismaSnapshotRepository` with those reads and the conditional finish (`updateMany` with `status: POLLING` in `where`)
 
 ## 3. Listing source client and the poller
 
