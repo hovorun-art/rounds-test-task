@@ -55,6 +55,10 @@ model Snapshot {
   updatedAt    DateTime       @updatedAt @map("updated_at")
   deletedAt    DateTime?      @map("deleted_at")
 
+  @@index([competitorId, createdAt])
+  @@index([competitorId, fetchedAt])
+  @@index([competitorId, id])
+  @@index([status])
   @@map("snapshots")
 }
 
