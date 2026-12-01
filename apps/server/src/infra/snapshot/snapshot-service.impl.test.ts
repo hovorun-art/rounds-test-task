@@ -52,12 +52,12 @@ describe('SnapshotServiceImpl', () => {
   });
 
   function track(id: string) {
-    competitors.find.mockResolvedValueOnce({ id, createdAt: new Date('2026-12-01T09:00:00.000Z') });
+    competitors.find.mockResolvedValueOnce([{ id, createdAt: new Date('2026-12-01T09:00:00.000Z') }]);
   }
 
   describe('list', () => {
     it('refuses an id not tracked', async () => {
-      competitors.find.mockResolvedValueOnce(null);
+      competitors.find.mockResolvedValueOnce([]);
 
       await expect(service.list({ competitorId: 'acme-crm' })).rejects.toThrow(
         new CompetitorNotTrackedError({ id: 'acme-crm' }),
@@ -145,7 +145,7 @@ describe('SnapshotServiceImpl', () => {
 
   describe('prices', () => {
     it('refuses an id not tracked', async () => {
-      competitors.find.mockResolvedValueOnce(null);
+      competitors.find.mockResolvedValueOnce([]);
 
       await expect(service.prices({ competitorId: 'acme-crm' })).rejects.toThrow(
         new CompetitorNotTrackedError({ id: 'acme-crm' }),
@@ -251,7 +251,7 @@ describe('SnapshotServiceImpl', () => {
     };
 
     it('refuses an id not tracked', async () => {
-      competitors.find.mockResolvedValueOnce(null);
+      competitors.find.mockResolvedValueOnce([]);
 
       await expect(service.current({ competitorId: 'acme-crm' })).rejects.toThrow(
         new CompetitorNotTrackedError({ id: 'acme-crm' }),

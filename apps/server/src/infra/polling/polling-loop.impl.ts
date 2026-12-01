@@ -90,7 +90,7 @@ export class PollingLoopImpl implements PollingLoop {
   /** Tracked, no poll in progress and none started within the interval; never polled first, then the longest waiting. */
   private async findDueCompetitors(): Promise<string[]> {
     const dueBefore = this.d.clock.now().getTime() - this.p.intervalSeconds * 1000;
-    const competitors = await this.d.competitors.list();
+    const competitors = await this.d.competitors.find({ where: {} });
     const startedAt = new Map(
       (await this.d.snapshots.findLatestStarts()).map((start) => [start.competitorId, start.startedAt.getTime()]),
     );

@@ -135,7 +135,7 @@ export class SnapshotServiceImpl implements SnapshotService {
   }
 
   private async requireTracked(competitorId: string): Promise<void> {
-    if ((await this.d.competitors.find({ id: competitorId })) === null) {
+    if ((await this.d.competitors.find({ where: { id: competitorId } })).length === 0) {
       throw new CompetitorNotTrackedError({ id: competitorId });
     }
   }

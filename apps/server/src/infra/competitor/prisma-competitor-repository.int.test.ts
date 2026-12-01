@@ -37,18 +37,18 @@ describe('PrismaCompetitorRepository', () => {
 
   it('answers null when the id exists as a deleted row', async () => {
     await repository.create({ id: 'acme-crm' });
-    await repository.remove({ id: 'acme-crm' });
+    await repository.delete({ where: { id: 'acme-crm' } });
 
     expect(await repository.create({ id: 'acme-crm' })).toBeNull();
   });
 
-  it('lists the rows that are not deleted, ordered by id', async () => {
+  it('finds all rows that are not deleted, ordered by id', async () => {
     await repository.create({ id: 'orbit-hr' });
     await repository.create({ id: 'acme-crm' });
     await repository.create({ id: 'ferry-pay' });
-    await repository.remove({ id: 'ferry-pay' });
+    await repository.delete({ where: { id: 'ferry-pay' } });
 
-    const listed = await repository.list();
+    const listed = await repository.find({ where: {} });
 
     expect(listed).toEqual([
       { id: 'acme-crm', createdAt: expect.any(Date) },
@@ -60,52 +60,52 @@ describe('PrismaCompetitorRepository', () => {
     const created = await repository.create({ id: 'acme-crm' });
     await repository.create({ id: 'orbit-hr' });
 
-    expect(await repository.find({ id: 'acme-crm' })).toEqual(created);
+    expect(await repository.find({ where: { id: 'acme-crm' } })).toEqual([created]);
   });
 
   it('finds nothing for an unknown id', async () => {
     await repository.create({ id: 'acme-crm' });
 
-    expect(await repository.find({ id: 'orbit-hr' })).toBeNull();
+    expect(await repository.find({ where: { id: 'orbit-hr' } })).toEqual([]);
   });
 
   it('finds nothing for a deleted row', async () => {
     await repository.create({ id: 'acme-crm' });
-    await repository.remove({ id: 'acme-crm' });
+    await repository.delete({ where: { id: 'acme-crm' } });
 
-    expect(await repository.find({ id: 'acme-crm' })).toBeNull();
+    expect(await repository.find({ where: { id: 'acme-crm' } })).toEqual([]);
   });
 
-  it('answers true when removing a tracked id', async () => {
+  it('answers true when deleting a tracked id', async () => {
     await repository.create({ id: 'acme-crm' });
 
-    expect(await repository.remove({ id: 'acme-crm' })).toBe(true);
+    expect(await repository.delete({ where: { id: 'acme-crm' } })).toBe(true);
   });
 
-  it('answers false when removing an unknown id', async () => {
-    expect(await repository.remove({ id: 'acme-crm' })).toBe(false);
+  it('answers false when deleting an unknown id', async () => {
+    expect(await repository.delete({ where: { id: 'acme-crm' } })).toBe(false);
   });
 
-  it('answers false when removing a row that is already deleted', async () => {
+  it('answers false when deleting a row that is already deleted', async () => {
     await repository.create({ id: 'acme-crm' });
-    await repository.remove({ id: 'acme-crm' });
+    await repository.delete({ where: { id: 'acme-crm' } });
 
-    expect(await repository.remove({ id: 'acme-crm' })).toBe(false);
+    expect(await repository.delete({ where: { id: 'acme-crm' } })).toBe(false);
   });
 
   it('brings a deleted row back with the createdAt of its first add', async () => {
     const created = await repository.create({ id: 'acme-crm' });
-    await repository.remove({ id: 'acme-crm' });
+    await repository.delete({ where: { id: 'acme-crm' } });
 
-    const restored = await repository.update({ id: 'acme-crm', deleted: true, data: { deletedAt: null } });
+    const restored = await repository.update({ where: { id: 'acme-crm', deleted: true }, data: { deletedAt: null } });
 
     expect(restored).toEqual(created);
-    expect(await repository.list()).toEqual([created]);
+    expect(await repository.find({ where: {} })).toEqual([created]);
   });
 
   it('does not bring back a row that is not deleted', async () => {
     await repository.create({ id: 'acme-crm' });
 
-    expect(await repository.update({ id: 'acme-crm', deleted: true, data: { deletedAt: null } })).toBeNull();
+    expect(await repository.update({ where: { id: 'acme-crm', deleted: true }, data: { deletedAt: null } })).toBeNull();
   });
 });
