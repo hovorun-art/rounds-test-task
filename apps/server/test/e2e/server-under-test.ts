@@ -36,9 +36,10 @@ export class ServerUnderTest {
   /**
    * Starts a fresh PostgreSQL, migrates it with the app's migrations and starts the server the way main.ts does,
    * with a mocked listing source, an LLM that nobody listens on, and a polling loop that only runs when a test calls
-   * `tick`; its clock is the real one plus what `advanceTime` added (it only moves forward).
+   * `tick` (unless `autoStart` is true: then it runs with the app, as in production); its clock is the real one plus
+   * what `advanceTime` added (it only moves forward).
    */
-  static async start(): Promise<ServerUnderTest> {
+  static async start(req: { autoStart?: boolean } = {}): Promise<ServerUnderTest> {
     const database = await MigratedDatabase.start();
     const config = new ZodConfigLoader({
       env: {
@@ -61,7 +62,7 @@ export class ServerUnderTest {
         polling: {
           listingSource: server.listingSource,
           clock: { now: () => server.pollingNow() },
-          autoStart: false,
+          autoStart: req.autoStart ?? false,
         },
       }),
       logger: new PinoLogger({ level: 'silent' }),
@@ -133,7 +134,10 @@ export class ServerUnderTest {
     failure?: FailureReason;
   }): Promise<void> {
     const snapshots = this.provider<SnapshotRepository>(SNAPSHOT_REPOSITORY);
-    const poll = await snapshots.add({ competitorId: req.competitorId, startedAt: this.pollingNow() });
+    const poll = await snapshots.add({
+      competitorId: req.competitorId,
+      startedAt: this.pollingNow(),
+    });
     await snapshots.finish({
       id: poll.id,
       fetchedAt: req.fetchedAt,
@@ -184,11 +188,28 @@ export class ServerUnderTest {
 
   async expectHealthOk(response: Response): Promise<void> {
     expect(response.status).toBe(200);
-    expect(HealthResponseSchema.parse(await response.json())).toEqual({ status: 'ok' });
+    expect(HealthResponseSchema.parse(await response.json())).toEqual({
+      status: 'ok',
+    });
   }
 
   async expectErrorBody(response: Response, status: number, code: string): Promise<void> {
     expect(response.status).toBe(status);
-    expect(ErrorBodySchema.parse(await response.json()).code).toBe(code);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(['code', 'details', 'message']);
+    expect(ErrorBodySchema.parse(body).code).toBe(code);
+  }
+
+  /** Two requests sent at once: one was accepted and the other refused with the error. */
+  async expectOneRefused(
+    responses: Response[],
+    req: { accepted: number; refused: number; code: string },
+  ): Promise<void> {
+    expect(responses.map((response) => response.status)).toEqual(expect.arrayContaining([req.accepted, req.refused]));
+    await this.expectErrorBody(
+      responses.find((response) => response.status === req.refused)!,
+      req.refused,
+      req.code,
+    );
   }
 }

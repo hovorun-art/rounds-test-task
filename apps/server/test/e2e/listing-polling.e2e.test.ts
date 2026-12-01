@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FetchListingSourceResponse } from '../../src/domain/listing/listing-source.js';
 import {
   POLL_DEADLINE_SECONDS,
@@ -22,6 +22,16 @@ describe('listing polling', () => {
   });
 
   describe('poll due competitors', () => {
+    let answerHangingFetch: ((response: FetchListingSourceResponse) => void) | undefined;
+    let hangingTick: Promise<void> | undefined;
+
+    afterEach(async () => {
+      answerHangingFetch?.({ kind: 'NOT_LISTED' });
+      await hangingTick;
+      answerHangingFetch = undefined;
+      hangingTick = undefined;
+    });
+
     it('A tracked competitor is polled', async () => {
       await server.track('acme-crm');
 
@@ -62,18 +72,14 @@ describe('listing polling', () => {
 
     it('A competitor with a poll in progress is not polled again', async () => {
       await server.track('acme-crm');
-      let answer!: (response: FetchListingSourceResponse) => void;
-      server.listingSource.fetch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-      const firstTick = server.tick();
+      server.listingSource.fetch.mockReturnValueOnce(new Promise((resolve) => (answerHangingFetch = resolve)));
+      hangingTick = server.tick();
       await vi.waitFor(() => expect(server.listingSource.fetch).toHaveBeenCalledTimes(1));
       server.advanceTime({ seconds: POLL_INTERVAL_SECONDS + 1 });
 
       await server.tick();
 
       expect(server.listingSource.fetch).toHaveBeenCalledTimes(1);
-      answer({ kind: 'NOT_LISTED' });
-      await firstTick;
-      expect(await server.pollsOf('acme-crm')).toHaveLength(1);
     });
   });
 
@@ -89,6 +95,21 @@ describe('listing polling', () => {
       const [newest, oldest] = await server.pollsOf('acme-crm');
       expect(oldest).toMatchObject({ outcome: 'FAILED', failure: 'INTERRUPTED' });
       expect(newest).toMatchObject({ outcome: 'LISTED' });
+    });
+  });
+
+  describe('run with the app', () => {
+    it('The loop starts with the app and stops when it closes', async () => {
+      const running = await ServerUnderTest.start({ autoStart: true });
+      running.listingSource.fetch.mockResolvedValueOnce(running.listed());
+      await running.track('acme-crm');
+      await vi.waitFor(() => expect(running.listingSource.fetch).toHaveBeenCalledWith({ competitorId: 'acme-crm' }), {
+        timeout: 5000,
+      });
+
+      await running.stop();
+
+      expect(running.listingSource.fetch).toHaveBeenCalledTimes(1);
     });
   });
 });

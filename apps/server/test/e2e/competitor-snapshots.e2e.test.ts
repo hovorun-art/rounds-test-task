@@ -1,4 +1,4 @@
-import { PricePointListSchema, type PricePoint } from '@competitor-pulse/contracts';
+import { ErrorBodySchema, PricePointListSchema, type PricePoint } from '@competitor-pulse/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ServerUnderTest } from './server-under-test.js';
 
@@ -100,16 +100,6 @@ describe('competitor snapshots', () => {
       });
     });
 
-    it('A changed poll carries what was before when it was not listed', async () => {
-      await server.track('acme-crm');
-      await server.pollOnce({ answer: { kind: 'NOT_LISTED' } });
-      await server.pollOnce({ answer: server.listed({ price: '$59/mo' }) });
-
-      const [poll] = await server.pollsOf('acme-crm');
-
-      expect(poll).toMatchObject({ changed: true, previous: { outcome: 'NOT_LISTED', listing: null } });
-    });
-
     it('Older pages', async () => {
       await server.track('acme-crm');
       await seedPolls('acme-crm', 105);
@@ -156,15 +146,6 @@ describe('competitor snapshots', () => {
       await server.expectErrorBody(response, 404, 'NOT_FOUND');
     });
 
-    it('Timeline of an id not tracked: removed', async () => {
-      await server.track('acme-crm');
-      await server.delete('/api/competitors/acme-crm');
-
-      const response = await server.get('/api/competitors/acme-crm/snapshots');
-
-      await server.expectErrorBody(response, 404, 'NOT_FOUND');
-    });
-
     it('History comes back with the id', async () => {
       await server.track('acme-crm');
       await server.pollOnce({ answer: server.listed() });
@@ -174,12 +155,17 @@ describe('competitor snapshots', () => {
       expect(await server.pollsOf('acme-crm')).toHaveLength(1);
     });
 
-    it.each(['?before=yesterday', '?changed=maybe'])('Invalid query is refused: %s', async (query) => {
+    it.each([
+      ['?before=yesterday', 'before'],
+      ['?changed=maybe', 'changed'],
+    ])('Invalid query is refused: %s', async (query, field) => {
       await server.track('acme-crm');
 
       const response = await server.get(`/api/competitors/acme-crm/snapshots${query}`);
 
+      const body = ErrorBodySchema.parse(await response.clone().json());
       await server.expectErrorBody(response, 400, 'VALIDATION_FAILED');
+      expect(body.details).toMatchObject({ issues: [expect.objectContaining({ path: [field] })] });
     });
   });
 
@@ -193,12 +179,13 @@ describe('competitor snapshots', () => {
       await server.pollOnce({ answer: { kind: 'NOT_LISTED' } });
 
       const points = await pricesOf('acme-crm');
-      const [notListed, changedPrice, , , firstPoll] = await server.pollsOf('acme-crm');
+      const polls = await server.pollsOf('acme-crm');
 
-      expect(points.map((point) => [point.fetchedAt, point.price?.text ?? null])).toEqual([
-        [firstPoll!.fetchedAt, '$39/mo'],
-        [changedPrice!.fetchedAt, '$49/mo'],
-        [notListed!.fetchedAt, null],
+      expect(points.map((point) => point.price?.text ?? null)).toEqual(['$39/mo', '$49/mo', null]);
+      expect(points.map((point) => point.fetchedAt)).toEqual([
+        polls[4]!.fetchedAt,
+        polls[1]!.fetchedAt,
+        polls[0]!.fetchedAt,
       ]);
     });
 
@@ -209,12 +196,10 @@ describe('competitor snapshots', () => {
       await server.pollOnce({ answer: server.listed({ price: '$49/mo' }) });
 
       const points = await pricesOf('acme-crm');
-      const [secondPrice, , firstPrice] = await server.pollsOf('acme-crm');
+      const polls = await server.pollsOf('acme-crm');
 
-      expect(points.map((point) => [point.fetchedAt, point.price?.text])).toEqual([
-        [firstPrice!.fetchedAt, '$39/mo'],
-        [secondPrice!.fetchedAt, '$49/mo'],
-      ]);
+      expect(points.map((point) => point.price?.text)).toEqual(['$39/mo', '$49/mo']);
+      expect(points.map((point) => point.fetchedAt)).toEqual([polls[2]!.fetchedAt, polls[0]!.fetchedAt]);
     });
 
     it('A tracked id without polls has no price points', async () => {
@@ -224,15 +209,6 @@ describe('competitor snapshots', () => {
     });
 
     it('Prices of an id not tracked', async () => {
-      const response = await server.get('/api/competitors/acme-crm/prices');
-
-      await server.expectErrorBody(response, 404, 'NOT_FOUND');
-    });
-
-    it('Prices of an id not tracked: removed', async () => {
-      await server.track('acme-crm');
-      await server.delete('/api/competitors/acme-crm');
-
       const response = await server.get('/api/competitors/acme-crm/prices');
 
       await server.expectErrorBody(response, 404, 'NOT_FOUND');

@@ -10,11 +10,17 @@ describe('health', () => {
 
   afterAll(() => server.stop());
 
-  // The server under test runs with a database, a listing source and an LLM that nobody listens on.
-  it('Health answers ok (Health does not depend on the listing source)', async () => {
+  // The server under test has an LLM that nobody listens on and a listing source that is never asked.
+  it('Health answers ok (Health does not depend on the LLM)', async () => {
     const response = await server.get('/api/health');
 
     await server.expectHealthOk(response);
+  });
+
+  it('Health does not depend on the listing source', async () => {
+    await server.get('/api/health');
+
+    expect(server.listingSource.fetch).not.toHaveBeenCalled();
   });
 
   it('Unknown route', async () => {
