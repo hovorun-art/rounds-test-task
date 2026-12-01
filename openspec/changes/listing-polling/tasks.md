@@ -4,11 +4,11 @@
 
 Owns: apps/server/prisma/**, apps/server/package.json, apps/web/package.json, package-lock.json, packages/contracts/src/{snapshot.ts,competitor.ts,index.ts}, apps/server/src/domain/{listing,snapshot,polling}/**, apps/server/src/app/server.config.ts, apps/server/src/app/server.config.test.ts · Depends on: none · Done when: npm run check
 
-- [ ] 1.1 Prisma models `ListingState`, `Snapshot`, enums `PollStatus`, `PollOutcome`, `FailureReason`, `PricePeriod` and the back relations on `Competitor` exactly as in brief.md; migration generated with `prisma migrate dev --name listing-polling`
-- [ ] 1.2 Contracts in `packages/contracts/src/snapshot.ts`: `SnapshotSchema` (`id`, `fetchedAt`, `outcome`, `changed`, `listing`, `failure`, `previous`), `SnapshotListSchema`, `SnapshotListQuerySchema` (`before` ISO time, `changed` boolean), `PricePointListSchema`; `LastPollSchema` and `lastPoll` in `CompetitorSchema` (`competitor.ts`); exported from `index.ts`
-- [ ] 1.3 Domain ports in `apps/server/src/domain/`: `ListingSource` (answer: listing, not listed, rate limited with retry-after, or a failure reason) in `listing/`, `ListingNormalizer` (raw answer → normalized fields, price and hash) in `listing/`, `ListingStateRepository` and `SnapshotRepository` and `SnapshotService` (list, prices) in `snapshot/`, `PollingLoop` in `polling/`, each with its request/response types and DI token
-- [ ] 1.4 Test "polling settings are read with defaults" (server.config.test.ts)
-- [ ] 1.5 `POLL_INTERVAL_SECONDS`, `SOURCE_REQUESTS_PER_SECOND`, `SOURCE_REQUEST_TIMEOUT_SECONDS`, `POLL_DEADLINE_SECONDS` (at least the request timeout), `POLL_STUCK_MARGIN_SECONDS` with defaults in `server.config.ts`
+- [x] 1.1 Prisma models `ListingState`, `Snapshot`, enums `PollStatus`, `PollOutcome`, `FailureReason`, `PricePeriod` and the back relations on `Competitor` exactly as in brief.md; migration generated with `prisma migrate dev --name listing-polling`
+- [x] 1.2 Contracts in `packages/contracts/src/snapshot.ts`: `SnapshotSchema` (`id`, `fetchedAt`, `outcome`, `changed`, `listing`, `failure`, `previous`), `SnapshotListSchema`, `SnapshotListQuerySchema` (`before` ISO time, `changed` boolean), `PricePointListSchema`; `LastPollSchema` and `lastPoll` in `CompetitorSchema` (`competitor.ts`); exported from `index.ts`
+- [x] 1.3 Domain ports in `apps/server/src/domain/`: `ListingSource` (answer: listing, not listed, rate limited with retry-after, or a failure reason) in `listing/`, `ListingNormalizer` (raw answer → normalized fields, price and hash) in `listing/`, `ListingStateRepository` and `SnapshotRepository` and `SnapshotService` (list, prices) in `snapshot/`, `PollingLoop` in `polling/`, each with its request/response types and DI token
+- [x] 1.4 Test "polling settings are read with defaults" (server.config.test.ts)
+- [x] 1.5 `POLL_INTERVAL_SECONDS`, `SOURCE_REQUESTS_PER_SECOND`, `SOURCE_REQUEST_TIMEOUT_SECONDS`, `POLL_DEADLINE_SECONDS` (at least the request timeout), `POLL_STUCK_MARGIN_SECONDS` with defaults in `server.config.ts`
 - [ ] 1.6 Dependencies: `entities@9.0.0` in apps/server, `react-router@8.5.3` in apps/web
 
 ## 2. Normalization and storage

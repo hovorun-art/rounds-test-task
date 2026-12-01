@@ -52,7 +52,7 @@ describe('AddCompetitorRequestSchema', () => {
 
 describe('CompetitorListSchema', () => {
   it('accepts a list of competitors', () => {
-    const list = [{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z' }];
+    const list = [{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null }];
 
     expect(CompetitorListSchema.parse(list)).toEqual(list);
   });
@@ -61,7 +61,7 @@ describe('CompetitorListSchema', () => {
     ['not an ISO time', 'yesterday'],
     ['not in UTC', '2026-12-01T12:00:00+02:00'],
   ])('rejects a createdAt that is %s', (_case, createdAt) => {
-    const result = CompetitorListSchema.safeParse([{ id: 'acme-crm', createdAt }]);
+    const result = CompetitorListSchema.safeParse([{ id: 'acme-crm', createdAt, lastPoll: null }]);
 
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([[0, 'createdAt']]);
   });

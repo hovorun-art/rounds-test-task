@@ -16,6 +16,28 @@ describe('ServerConfigSchema', () => {
     expect(config.PORT).toBe(3000);
   });
 
+  it('polling settings are read with defaults', () => {
+    const config = ServerConfigSchema.parse(validEnv);
+
+    expect(config).toMatchObject({
+      POLL_INTERVAL_SECONDS: 900,
+      SOURCE_REQUESTS_PER_SECOND: 4,
+      SOURCE_REQUEST_TIMEOUT_SECONDS: 10,
+      POLL_DEADLINE_SECONDS: 120,
+      POLL_STUCK_MARGIN_SECONDS: 30,
+    });
+  });
+
+  it('refuses a poll deadline shorter than the request timeout', () => {
+    const result = ServerConfigSchema.safeParse({
+      ...validEnv,
+      SOURCE_REQUEST_TIMEOUT_SECONDS: '60',
+      POLL_DEADLINE_SECONDS: '30',
+    });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['POLL_DEADLINE_SECONDS']]);
+  });
+
   it('Missing variable', () => {
     const result = ServerConfigSchema.safeParse({ ...validEnv, LISTING_SOURCE_BASE_URL: undefined });
 
