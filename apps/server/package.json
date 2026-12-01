@@ -11,20 +11,17 @@
     "test:unit": "vitest run --passWithNoTests --exclude \"**/*.int.test.ts\" --exclude \"**/*.e2e.test.ts\"",
     "test:integration": "vitest run --passWithNoTests int.test.ts",
     "test:e2e": "vitest run --passWithNoTests e2e.test.ts",
-    "start": "npm run migrate && tsx --tsconfig ../../tsconfig.json src/main.ts",
-    "dev": "npm run migrate && tsx watch --tsconfig ../../tsconfig.json src/main.ts"
+    "start": "tsx --tsconfig ../../tsconfig.json src/main.ts",
+    "dev": "tsx watch --tsconfig ../../tsconfig.json src/main.ts"
   },
   "dependencies": {
     "@competitor-pulse/contracts": "*",
-    "@competitor-pulse/kernel": "*",
     "@competitor-pulse/service-kit": "*",
     "@nestjs/common": "12.6.0",
     "@nestjs/core": "12.6.0",
     "@nestjs/platform-express": "12.6.0",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
-    "helmet": "8.3.0",
-    "pino": "10.4.0",
     "prisma": "7.10.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
@@ -32,9 +29,6 @@
     "tsx": "4.23.15"
   },
   "devDependencies": {
-    "@competitor-pulse/test-support": "*",
-    "@nestjs/testing": "12.6.0",
-    "@types/express": "5.0.6",
-    "vitest-mock-extended": "6.0.1"
+    "@types/express": "5.0.6"
   }
 }

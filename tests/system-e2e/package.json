@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@competitor-pulse/test-support": "*",
-    "@testcontainers/postgresql": "12.2.2",
     "testcontainers": "12.2.2"
   }
 }
