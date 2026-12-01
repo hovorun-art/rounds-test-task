@@ -64,7 +64,7 @@ function ListingFields({ listing, since }: { listing: Listing; since: CurrentLis
 
   return (
     <dl className="now-fields">
-      <Field name={t('timeline.fields.title')} since={since.title}>
+      <Field name={t('timeline.fields.title')}>
         <span className="now-title">{listing.title ?? absent}</span>
       </Field>
       <Field name={t('timeline.fields.tagline')} since={since.tagline}>
@@ -74,23 +74,34 @@ function ListingFields({ listing, since }: { listing: Listing; since: CurrentLis
         <span className="now-price">{price.text ?? absent}</span>
         {priceParts.length > 0 && <span className="muted small">{priceParts.join(' · ')}</span>}
       </Field>
-      <Field name={t('timeline.fields.description')} since={since.description}>
-        <div className="now-description">
-          <p className={expanded ? undefined : 'now-clamped'}>{listing.description ?? absent}</p>
-          <button type="button" className="link-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      <Field name={t('timeline.fields.description')} stacked>
+        <p className={expanded ? undefined : 'now-clamped'}>{listing.description ?? absent}</p>
+        <div className="now-description-row">
+          <button type="button" className="now-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
             {t(expanded ? 'timeline.hideFull' : 'timeline.showFull')}
           </button>
+          {since.description && <Since iso={since.description} />}
         </div>
       </Field>
     </dl>
   );
 }
 
-function Field({ name, since, children }: { name: string; since: string | null; children: ReactNode }) {
+function Field({
+  name,
+  since,
+  stacked,
+  children,
+}: {
+  name: string;
+  since?: string | null;
+  stacked?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div className="tl-field">
       <dt className="tl-field-name">{name}</dt>
-      <dd className="now-value">
+      <dd className={stacked ? 'now-value now-description' : 'now-value'}>
         {children}
         {since && <Since iso={since} />}
       </dd>

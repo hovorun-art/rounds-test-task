@@ -1,6 +1,6 @@
 import type { CurrentListing, FailureReason } from '@competitor-pulse/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { I18nextProvider } from 'react-i18next';
@@ -34,19 +34,30 @@ function aCurrentListing(overrides: Partial<CurrentListing> = {}): CurrentListin
   };
 }
 
-/** Serves the current listing of `acme-crm`; the returned promise resolves when the card has asked for it. */
+/** Serves the current listing of `acme-crm`; the returned promise resolves when the response has been served. */
 function serveCurrentListing(current: CurrentListing | 'error'): Promise<void> {
-  return new Promise((asked) => {
+  return new Promise((served) => {
+    testServer.events.on('response:mocked', function onResponse({ request }) {
+      if (!request.url.endsWith('/api/competitors/acme-crm/current')) return;
+      testServer.events.removeListener('response:mocked', onResponse);
+      served();
+    });
     testServer.use(
-      http.get('/api/competitors/acme-crm/current', () => {
-        asked();
-        return current === 'error'
+      http.get('/api/competitors/acme-crm/current', () =>
+        current === 'error'
           ? HttpResponse.json({ code: 'INTERNAL', message: 'Down', details: {} }, { status: 500 })
-          : HttpResponse.json(current);
-      }),
+          : HttpResponse.json(current),
+      ),
     );
   });
 }
+
+const NO_LISTING = aCurrentListing({
+  listing: null,
+  listedAt: null,
+  since: { title: null, tagline: null, description: null, price: null },
+  lastPoll: null,
+});
 
 function renderCard(): void {
   render(
@@ -57,9 +68,6 @@ function renderCard(): void {
     </QueryClientProvider>,
   );
 }
-
-/** Lets the card react to an answer that shows nothing. */
-const settle = () => new Promise((done) => setTimeout(done, 50));
 
 describe('CurrentListingCard', () => {
   beforeEach(() => {
@@ -120,8 +128,22 @@ describe('CurrentListingCard', () => {
 
     expect(await screen.findByText('Listing not found (404) since Mar 6, 09:16.')).toBeInTheDocument();
     expect(screen.getByText(/3 polls in a row/)).toBeInTheDocument();
+    expect(screen.queryByText(/Live/)).not.toBeInTheDocument();
     expect(screen.getByText('Last successful snapshot · Mar 6, 08:16')).toBeInTheDocument();
     expect(screen.getByText('Acme CRM')).toBeInTheDocument();
+  });
+
+  it('Not listed for a single poll reads in the singular', async () => {
+    void serveCurrentListing(
+      aCurrentListing({
+        lastPoll: { fetchedAt: '2026-03-06T11:16:00.000Z', outcome: 'NOT_LISTED', failure: null },
+        notListed: { since: '2026-03-06T11:16:00.000Z', polls: 1 },
+      }),
+    );
+
+    renderCard();
+
+    expect(await screen.findByText(/1 poll in a row/)).toBeInTheDocument();
   });
 
   it('Current listing when the last poll failed', async () => {
@@ -141,29 +163,70 @@ describe('CurrentListingCard', () => {
     expect(screen.getByText('Acme CRM')).toBeInTheDocument();
   });
 
-  it('No listing yet hides the card', async () => {
-    const asked = serveCurrentListing(
+  it('A failed poll without a reason shows the unreadable text', async () => {
+    void serveCurrentListing(
+      aCurrentListing({ lastPoll: { fetchedAt: '2026-03-06T10:16:00.000Z', outcome: 'FAILED', failure: null } }),
+    );
+
+    renderCard();
+
+    expect(await screen.findByText('The listing source answered with something unreadable.')).toBeInTheDocument();
+  });
+
+  it('Fields without a value say they are not set', async () => {
+    void serveCurrentListing(
       aCurrentListing({
-        listing: null,
-        listedAt: null,
-        since: { title: null, tagline: null, description: null, price: null },
-        lastPoll: null,
+        listing: {
+          title: null,
+          tagline: null,
+          description: LONG_DESCRIPTION,
+          price: { text: null, amount: null, currency: null, period: null },
+        },
       }),
     );
 
     renderCard();
-    await asked;
-    await settle();
+
+    expect(await screen.findByRole('heading', { name: 'Current listing' })).toBeInTheDocument();
+    expect(screen.getAllByText('Not set')).toHaveLength(3);
+    expect(screen.queryByText(/USD|month/)).not.toBeInTheDocument();
+  });
+
+  it('Description toggle and its since label share one row below the text', async () => {
+    void serveCurrentListing(aCurrentListing());
+    renderCard();
+    const toggle = await screen.findByRole('button', { name: 'Show full description' });
+
+    const row = toggle.parentElement as HTMLElement;
+    expect(row).toHaveClass('now-description-row');
+    expect(within(row).getByText('since Feb 10')).toBeInTheDocument();
+    expect(screen.getByText(LONG_DESCRIPTION).compareDocumentPosition(row)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('The title has no since label', async () => {
+    void serveCurrentListing(aCurrentListing({ listing: { ...aCurrentListing().listing!, description: null } }));
+    renderCard();
+    const title = await screen.findByText('Acme CRM');
+
+    expect(within(title.parentElement as HTMLElement).queryByText(/since|Changed/)).not.toBeInTheDocument();
+  });
+
+  it('No listing yet hides the card', async () => {
+    const served = serveCurrentListing(NO_LISTING);
+
+    renderCard();
+    await served;
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Current listing' })).not.toBeInTheDocument());
 
     expect(screen.queryByRole('heading', { name: 'Current listing' })).not.toBeInTheDocument();
   });
 
   it('A current listing that cannot be loaded hides the card', async () => {
-    const asked = serveCurrentListing('error');
+    const served = serveCurrentListing('error');
 
     renderCard();
-    await asked;
-    await settle();
+    await served;
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Current listing' })).not.toBeInTheDocument());
 
     expect(screen.queryByRole('heading', { name: 'Current listing' })).not.toBeInTheDocument();
   });

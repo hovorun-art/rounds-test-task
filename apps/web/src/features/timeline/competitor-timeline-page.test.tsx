@@ -1,4 +1,4 @@
-import type { FailureReason, Listing, Price, PricePoint, Snapshot } from '@competitor-pulse/contracts';
+import type { CurrentListing, FailureReason, Listing, Price, PricePoint, Snapshot } from '@competitor-pulse/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -60,7 +60,7 @@ function aChangedPoll(fetchedAt: string, listing: Listing | null, before: Listin
   });
 }
 
-const NO_CURRENT_LISTING = {
+const NO_CURRENT_LISTING: CurrentListing = {
   listing: null,
   listedAt: null,
   since: { title: null, tagline: null, description: null, price: null },
@@ -68,7 +68,16 @@ const NO_CURRENT_LISTING = {
   notListed: null,
 };
 
+const A_CURRENT_LISTING: CurrentListing = {
+  ...NO_CURRENT_LISTING,
+  listing: aListing(),
+  listedAt: '2026-03-06T11:46:00.000Z',
+  since: { title: SINCE, tagline: SINCE, description: SINCE, price: SINCE },
+  lastPoll: { fetchedAt: '2026-03-06T11:46:00.000Z', outcome: 'LISTED', failure: null },
+};
+
 type Served = {
+  current?: CurrentListing;
   polls?: Snapshot[];
   prices?: PricePoint[];
   lastPollMinutesAgo?: number;
@@ -76,12 +85,12 @@ type Served = {
 };
 
 /** Serves the list (for the header), the prices and the polls of `acme-crm`; `changed=true` keeps the changed polls. */
-function serveTimeline({ polls = [], prices = [], lastPollMinutesAgo = 4, lastPollOutcome = 'LISTED' }: Served = {}): void {
+function serveTimeline({ current = NO_CURRENT_LISTING, polls = [], prices = [], lastPollMinutesAgo = 4, lastPollOutcome = 'LISTED' }: Served = {}): void {
   const fetchedAt = new Date(new Date(NOW).getTime() - lastPollMinutesAgo * 60_000).toISOString();
   const lastPoll = { fetchedAt, outcome: lastPollOutcome, failure: null };
   testServer.use(
     http.get('/api/competitors', () => HttpResponse.json([{ id: 'acme-crm', createdAt: SINCE, lastPoll }])),
-    http.get('/api/competitors/acme-crm/current', () => HttpResponse.json(NO_CURRENT_LISTING)),
+    http.get('/api/competitors/acme-crm/current', () => HttpResponse.json(current)),
     http.get('/api/competitors/acme-crm/prices', () => HttpResponse.json(prices)),
     http.get('/api/competitors/acme-crm/snapshots', ({ request }) =>
       HttpResponse.json(new URL(request.url).searchParams.get('changed') === 'true' ? polls.filter((poll) => poll.changed) : polls),
@@ -145,6 +154,16 @@ describe('CompetitorTimelinePage', () => {
       expect(await screen.findByText('Last poll 4 minutes ago · OK')).toBeInTheDocument();
       expect(await screen.findByText('$59/mo')).toBeInTheDocument();
       expect(screen.getByRole('img', { name: 'Price history' })).toBeInTheDocument();
+    });
+
+    it('shows the current listing card above the price chart', async () => {
+      serveTimeline({ current: A_CURRENT_LISTING, prices: [{ fetchedAt: SINCE, price: aPrice('$49/mo', 49) }] });
+
+      renderTimeline();
+
+      const card = await screen.findByRole('heading', { name: 'Current listing' });
+      const chart = await screen.findByRole('img', { name: 'Price history' });
+      expect(card.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it.each<[Snapshot['outcome'], string]>([
