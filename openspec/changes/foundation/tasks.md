@@ -14,12 +14,12 @@ Owns: package.json, package-lock.json, turbo.json, tsconfig.json, eslint.config.
 
 Owns: packages/service-kit/** (except package.json), apps/server/** (except package.json) · Depends on: 1 · Done when: npm run check
 
-- [ ] 2.1 Test "Missing variable" and "Invalid URL" (packages/service-kit/src/config/zod-config-loader.test.ts)
-- [ ] 2.2 service-kit: config loader from environment variables through an app's Zod schema, naming every invalid variable
-- [ ] 2.3 service-kit: bootstrap (helmet, /api prefix, pino logger port PinoLogger, exception filter mapping ERROR_CODES to HTTP status and the uniform body), health module
-- [ ] 2.4 Test "Health answers ok", "Health does not depend on the listing source", "Unknown route", "Health response has security headers" (apps/server/test/e2e/health.e2e.test.ts, apps/server/test/e2e/server-under-test.ts)
-- [ ] 2.5 apps/server: config schema (DATABASE_URL, LISTING_SOURCE_BASE_URL, LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, PORT), app.module.ts, main.ts using the service-kit bootstrap
-- [ ] 2.6 apps/server/prisma/schema.prisma (datasource and generator only) and the start script that runs prisma migrate deploy before main.ts listens; root db:migrate runs the same migrate
+- [x] 2.1 Test "Missing variable" and "Invalid URL" (packages/service-kit/src/config/zod-config-loader.test.ts)
+- [x] 2.2 service-kit: config loader from environment variables through an app's Zod schema, naming every invalid variable
+- [x] 2.3 service-kit: bootstrap (helmet, /api prefix, pino logger port PinoLogger, exception filter mapping ERROR_CODES to HTTP status and the uniform body), health module
+- [x] 2.4 Test "Health answers ok", "Health does not depend on the listing source", "Unknown route", "Health response has security headers" (apps/server/test/e2e/health.e2e.test.ts, apps/server/test/e2e/server-under-test.ts)
+- [x] 2.5 apps/server: config schema (DATABASE_URL, LISTING_SOURCE_BASE_URL, LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, PORT), app.module.ts, main.ts using the service-kit bootstrap
+- [x] 2.6 apps/server/prisma/schema.prisma (datasource and generator only) and the start script that runs prisma migrate deploy before main.ts listens; root db:migrate runs the same migrate
 
 ## 3. Empty web app
 
