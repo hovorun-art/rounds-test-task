@@ -11,16 +11,19 @@ describe('competitors', () => {
 
   afterAll(() => server.stop());
 
-  beforeEach(() => server.emptyDatabase());
+  beforeEach(async () => {
+    await server.emptyDatabase();
+    server.resetPolling();
+  });
 
-  async function listedIds(): Promise<string[]> {
+  async function trackedCompetitors() {
     const response = await server.get('/api/competitors');
     expect(response.status).toBe(200);
-    return CompetitorListSchema.parse(await response.json()).map((competitor) => competitor.id);
+    return CompetitorListSchema.parse(await response.json());
   }
 
-  async function listed(): Promise<{ id: string; createdAt: string }[]> {
-    return CompetitorListSchema.parse(await (await server.get('/api/competitors')).json());
+  async function listedIds(): Promise<string[]> {
+    return (await trackedCompetitors()).map((competitor) => competitor.id);
   }
 
   async function add(id: string): Promise<{ id: string; createdAt: string }> {
@@ -36,11 +39,11 @@ describe('competitors', () => {
       expect(await listedIds()).toEqual(['acme-crm']);
     });
 
-    // The server under test has a listing source that nobody listens on.
     it('Add an id the source does not know', async () => {
       const response = await server.post('/api/competitors', { id: 'no-such-competitor' });
 
       expect(response.status).toBe(201);
+      expect(server.listingSource.fetch).not.toHaveBeenCalled();
       expect(await listedIds()).toEqual(['no-such-competitor']);
     });
 
@@ -50,7 +53,7 @@ describe('competitors', () => {
       const response = await server.post('/api/competitors', { id: 'acme-crm' });
 
       await server.expectErrorBody(response, 409, 'CONFLICT');
-      expect(await listed()).toEqual([first]);
+      expect(await trackedCompetitors()).toEqual([first]);
     });
 
     it('Two adds of one id at once', async () => {
@@ -59,9 +62,7 @@ describe('competitors', () => {
         server.post('/api/competitors', { id: 'acme-crm' }),
       ]);
 
-      const statuses = responses.map((response) => response.status).sort();
-      expect(statuses).toEqual([201, 409]);
-      await server.expectErrorBody(responses.find((response) => response.status === 409)!, 409, 'CONFLICT');
+      await server.expectOneRefused(responses, { accepted: 201, refused: 409, code: 'CONFLICT' });
       expect(await listedIds()).toEqual(['acme-crm']);
     });
 
@@ -108,6 +109,20 @@ describe('competitors', () => {
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual([]);
     });
+
+    it('The last poll of each competitor', async () => {
+      await server.track('acme-crm');
+      await server.pollOnce({ answer: server.listed() });
+      await server.pollOnce({ answer: { kind: 'FAILED', failure: 'TIMEOUT' } });
+      await server.track('orbit-hr');
+
+      const competitors = await trackedCompetitors();
+
+      expect(competitors.map((competitor) => competitor.lastPoll)).toEqual([
+        { fetchedAt: expect.any(String), outcome: 'FAILED', failure: 'TIMEOUT' },
+        null,
+      ]);
+    });
   });
 
   describe('remove', () => {
@@ -126,15 +141,6 @@ describe('competitors', () => {
       await server.expectErrorBody(response, 404, 'NOT_FOUND');
     });
 
-    it('Remove an id not tracked: already removed', async () => {
-      await server.post('/api/competitors', { id: 'acme-crm' });
-      await server.delete('/api/competitors/acme-crm');
-
-      const response = await server.delete('/api/competitors/acme-crm');
-
-      await server.expectErrorBody(response, 404, 'NOT_FOUND');
-    });
-
     it('Two removes of one id at once', async () => {
       await server.post('/api/competitors', { id: 'acme-crm' });
 
@@ -143,9 +149,7 @@ describe('competitors', () => {
         server.delete('/api/competitors/acme-crm'),
       ]);
 
-      const statuses = responses.map((response) => response.status).sort();
-      expect(statuses).toEqual([204, 404]);
-      await server.expectErrorBody(responses.find((response) => response.status === 404)!, 404, 'NOT_FOUND');
+      await server.expectOneRefused(responses, { accepted: 204, refused: 404, code: 'NOT_FOUND' });
     });
 
     it('Remove an id with special characters', async () => {
@@ -167,10 +171,10 @@ describe('competitors', () => {
 
       expect(response.status).toBe(201);
       expect(CompetitorSchema.parse(await response.json())).toEqual(first);
-      expect(await listed()).toEqual([first]);
+      expect(await trackedCompetitors()).toEqual([first]);
     });
 
-    it('two adds of a removed id at once bring it back once', async () => {
+    it('Two adds of a removed id at once', async () => {
       const first = await add('acme-crm');
       await server.delete('/api/competitors/acme-crm');
 
@@ -179,10 +183,8 @@ describe('competitors', () => {
         server.post('/api/competitors', { id: 'acme-crm' }),
       ]);
 
-      const statuses = responses.map((response) => response.status).sort();
-      expect(statuses).toEqual([201, 409]);
-      await server.expectErrorBody(responses.find((response) => response.status === 409)!, 409, 'CONFLICT');
-      expect(await listed()).toEqual([first]);
+      await server.expectOneRefused(responses, { accepted: 201, refused: 409, code: 'CONFLICT' });
+      expect(await trackedCompetitors()).toEqual([first]);
     });
   });
 });

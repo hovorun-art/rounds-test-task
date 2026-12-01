@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CompetitorPulse · Competitors</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FAFAFA}
+a{color:#0A0A0A}a:hover{color:#1D4ED8}
+.cp-row{display:grid;grid-template-columns:minmax(0,1fr) 168px 128px 196px 96px;align-items:center;column-gap:16px}
+.cp-item{transition:background .12s}
+.cp-item:hover{background:#FAFAFA}
+.cp-item:focus-within{box-shadow:inset 0 0 0 2px #1D4ED8}
+.cp-link{text-decoration:none;color:#0A0A0A}
+.cp-link::after{content:"";position:absolute;inset:0}
+.cp-link:focus-visible{outline:none}
+.cp-remove{position:relative;z-index:1;height:32px;padding:0 10px;border-radius:6px;border:1px solid transparent;background:transparent;color:#525252;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.cp-remove:hover{background:#F0F0F0;color:#0A0A0A}
+.cp-remove:focus-visible{outline:2px solid #1D4ED8;outline-offset:1px}
+.cp-input{box-sizing:border-box;width:100%;height:44px;padding:0 12px;border-radius:8px;border:1px solid #D4D4D4;background:#FFFFFF;font:inherit;font-size:14px;color:#0A0A0A;outline:none}
+.cp-input::placeholder{color:#8A8A8A}
+.cp-input:focus{border-color:#1D4ED8;box-shadow:0 0 0 3px rgba(29,78,216,.15)}
+.cp-input-err{border-color:#B91C1C}
+.cp-input-err:focus{border-color:#B91C1C;box-shadow:0 0 0 3px rgba(185,28,28,.15)}
+.cp-seg{height:32px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:#525252;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.cp-seg-on{background:#FFFFFF;color:#0A0A0A;box-shadow:0 1px 2px rgba(0,0,0,.08),0 0 0 1px #E5E5E5}
+.cp-ml{display:none}
+.cp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:760px){
+ .cp-row{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
+ .cp-col-id,.cp-col-badge,.cp-col-since,.cp-col-poll{grid-column:1}
+ .cp-col-act{grid-column:2;grid-row:1}
+ .cp-thead{display:none}
+ .cp-ml{display:inline}
+ .cp-form{flex-direction:column;align-items:stretch}
+ .cp-form button{width:100%;justify-content:center}
+}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #FAFAFA; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #0A0A0A; font-size: 14px; line-height: 1.45">
+<header style="height: 56px; border-bottom: 1px solid #E5E5E5; background: #FFFFFF; display: flex; align-items: center">
+<div style="width: 100%; max-width: 1080px; margin: 0 auto; padding: 0 20px; box-sizing: border-box; display: flex; align-items: center; gap: 10px">
+<span style="display: inline-flex; width: 28px; height: 28px; border-radius: 7px; background: #0A0A0A; color: #FFFFFF; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg></span>
+<span style="font-weight: 600; font-size: 15px; letter-spacing: -0.01em">CompetitorPulse</span>
+</div>
+</header>
+<main style="max-width: 1080px; margin: 0 auto; padding: 32px 20px 72px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.015em">Competitors</h1>
+<p style="margin: 0; color: #6B6B6B; display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span>{{trackedCount}} tracked</span><span aria-hidden="true">·</span><span style="color: #1D4ED8; font-weight: 500">{{changedCount}} changed in the last 24 hours</span></p>
+</div>
+
+<form novalidate="" onSubmit="{{onAdd}}" style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+<label for="cp-new-id" style="font-size: 13px; font-weight: 500">Competitor id</label>
+<div class="cp-form" style="display: flex; gap: 8px; align-items: flex-start">
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+<input id="cp-new-id" class="{{inputCls}}" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. acme-crm or Acme CRM 2.0" value="{{draft}}" onChange="{{onDraft}}" aria-invalid="{{invalidAttr}}" aria-describedby="cp-new-id-msg">
+<sc-if value="{{hasError}}" hint-placeholder-val="{{ false }}">
+<p id="cp-new-id-msg" role="alert" style="margin: 0; font-size: 13px; color: #B91C1C; display: flex; gap: 6px; align-items: flex-start"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5"></path><path d="M12 16.5v.01"></path></svg><span>{{error}}<sc-if value="{{isDuplicate}}" hint-placeholder-val="{{ false }}"> <a href="Timeline.dc.html" style="color: #B91C1C; font-weight: 500">Open its timeline</a></sc-if></span></p>
+</sc-if>
+<sc-if value="{{noError}}" hint-placeholder-val="{{ true }}">
+<p id="cp-new-id-msg" style="margin: 0; font-size: 12px; color: #6B6B6B">Any text up to 100 characters, spaces and any language allowed. Not “.” or “..”, no “/” or control characters.</p>
+</sc-if>
+</div>
+<button type="submit" style="height: 44px; padding: 0 18px; border-radius: 8px; border: 0; background: #0A0A0A; color: #FFFFFF; font: inherit; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add</button>
+</div>
+</form>
+
+<section aria-labelledby="cp-list-h" style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px 10px 16px; border-bottom: 1px solid #E5E5E5">
+<h2 id="cp-list-h" style="margin: 0; font-size: 13px; font-weight: 600">Tracked competitors</h2>
+<div role="group" aria-label="Filter competitors" style="display: inline-flex; padding: 2px; background: #F2F2F2; border-radius: 8px; gap: 2px">
+<button type="button" class="{{allCls}}" aria-pressed="{{allPressed}}" onClick="{{showAll}}">All <span style="font-variant-numeric: tabular-nums; color: #6B6B6B">{{trackedCount}}</span></button>
+<button type="button" class="{{chgCls}}" aria-pressed="{{chgPressed}}" onClick="{{showChanged}}"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: #1D4ED8"></span>Changed in 24h <span style="font-variant-numeric: tabular-nums; color: #6B6B6B">{{changedCount}}</span></button>
+</div>
+</div>
+<div class="cp-row cp-thead" style="padding: 8px 16px; font-size: 12px; color: #6B6B6B; border-bottom: 1px solid #EFEFEF; background: #FCFCFC">
+<span>Competitor</span><span>Last 24 hours</span><span>Tracked since</span><span>Last poll</span><span class="cp-sr">Actions</span>
+</div>
+<ul style="list-style: none; margin: 0; padding: 0">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="7">
+<li class="cp-item cp-row" style="position: relative; padding: 12px 12px 12px 16px; border-bottom: 1px solid #EFEFEF; min-height: 44px">
+<div class="cp-col-id" style="min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<a class="cp-link" href="Timeline.dc.html" title="{{r.id}}" style="font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.id}}</a>
+<sc-if value="{{r.changed}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: #404040; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.last}}</span></sc-if>
+</div>
+<div class="cp-col-badge">
+<sc-if value="{{r.changed}}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; background: #1D4ED8; color: #FFFFFF; font-size: 12px; font-weight: 500; white-space: nowrap"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: #FFFFFF"></span>Changed · {{r.changedAgo}}</span></sc-if>
+<sc-if value="{{r.unchanged}}" hint-placeholder-val="{{ true }}"><span style="font-size: 13px; color: #6B6B6B">No changes</span></sc-if>
+</div>
+<div class="cp-col-since" style="font-size: 13px; color: #404040"><span class="cp-ml" style="color: #6B6B6B">Tracked since </span>{{r.since}}</div>
+<div class="cp-col-poll" style="font-size: 13px; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+<sc-if value="{{r.isOk}}" hint-placeholder-val="{{ true }}"><span style="display: inline-flex; align-items: center; gap: 7px; color: #404040"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #16A34A; flex: none"></span><span class="cp-ml" style="color: #6B6B6B">Last poll </span>OK · {{r.pollAgo}}</span></sc-if>
+<sc-if value="{{r.isFailed}}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; align-items: center; gap: 6px; color: #9A3412"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 3 2 20h20L12 3z"></path><path d="M12 10v4"></path><path d="M12 17v.01"></path></svg>Failed · {{r.pollAgo}}</span><span style="color: #6B6B6B; font-size: 12px; padding-left: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.reason}}</span></sc-if>
+<sc-if value="{{r.isNotFound}}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; align-items: center; gap: 6px; color: #404040"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none; color: #6B6B6B"><circle cx="12" cy="12" r="9"></circle><path d="M5.6 5.6l12.8 12.8"></path></svg>Not found (404) · {{r.pollAgo}}</span><span style="color: #6B6B6B; font-size: 12px; padding-left: 20px">Listing removed or delisted</span></sc-if>
+<sc-if value="{{r.isPending}}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; align-items: center; gap: 6px; color: #6B6B6B"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>No polls yet</span></sc-if>
+</div>
+<div class="cp-col-act" style="display: flex; justify-content: flex-end">
+<button type="button" class="cp-remove" onClick="{{r.remove}}" aria-label="Remove {{r.id}}" title="Stop tracking. History is kept."><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"></path><path d="M10 11v6M14 11v6"></path><path d="M6 7l1 13h10l1-13"></path><path d="M9 7V4h6v3"></path></svg>Remove</button>
+</div>
+</li>
+</sc-for>
+</ul>
+<sc-if value="{{filterEmpty}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 32px 16px; text-align: center; color: #6B6B6B; font-size: 13px">No competitor changed in the last 24 hours.</div>
+</sc-if>
+</section>
+</main>
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; background: #0A0A0A; color: #FFFFFF; border-radius: 10px; padding: 10px 10px 10px 16px; display: flex; align-items: center; gap: 12px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.18)">
+<span>{{toast}}</span>
+<sc-if value="{{canUndo}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{undo}}" style="height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid #404040; background: transparent; color: #FFFFFF; font: inherit; font-weight: 500; cursor: pointer; flex: none">Undo</button></sc-if>
+<button type="button" onClick="{{dismiss}}" aria-label="Dismiss" style="width: 32px; height: 32px; border: 0; background: transparent; color: #A3A3A3; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":980}}'>
+var CP_SEED = [
+  { id: 'Acme CRM 2.0', since: 'Sep 2, 2026', changed: true, changedAgo: '11h ago', last: 'Tagline reverted to an earlier version (A/B test)', poll: 'ok', pollAgo: '4 min ago' },
+  { id: 'acme-crm', since: 'Oct 20, 2026', changed: false, poll: 'ok', pollAgo: '6 min ago' },
+  { id: 'Bolt Analytics', since: 'Aug 11, 2026', changed: true, changedAgo: '2h ago', last: 'Price went down from $120 to $99 / month', poll: 'ok', pollAgo: '9 min ago' },
+  { id: 'brightdesk', since: 'Nov 18, 2026', changed: false, poll: 'failed', pollAgo: '12 min ago', reason: 'Rate limited by source (HTTP 429)' },
+  { id: 'pipewise', since: 'Jul 30, 2026', changed: false, poll: 'notfound', pollAgo: '7 min ago' },
+  { id: 'zenstack-enterprise-edition-for-distributed-sales-teams-eu-west', since: 'Nov 25, 2026', changed: false, poll: 'ok', pollAgo: '2 min ago' },
+  { id: 'メモ帳プロ', since: 'Nov 2, 2026', changed: false, poll: 'ok', pollAgo: '3 min ago' }
+];
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { draft: '', error: null, dup: false, filter: 'all', list: CP_SEED.slice(), removed: [], toast: null, undoItem: null };
+  }
+  validate(raw) {
+    if (raw.trim() === '') return { msg: 'Enter a competitor id.' };
+    if (raw === '.' || raw === '..') return { msg: 'An id can’t be “.” or “..”.' };
+    if (raw.indexOf('/') !== -1) return { msg: 'An id can’t contain “/”.' };
+    if (/[\u0000-\u001F\u007F]/.test(raw)) return { msg: 'An id can’t contain control characters (tabs, line breaks).' };
+    if (raw.length > 100) return { msg: 'Too long: ' + raw.length + ' characters. The limit is 100.' };
+    if (this.state.list.some(function (c) { return c.id === raw; })) return { msg: '“' + raw + '” is already tracked.', dup: true };
+    return null;
+  }
+  renderVals() {
+    var self = this;
+    var s = this.state;
+    var sorted = s.list.slice().sort(function (a, b) { return a.id.localeCompare(b.id, undefined, { sensitivity: 'base' }); });
+    var changedCount = sorted.filter(function (c) { return c.changed; }).length;
+    var visible = s.filter === 'changed' ? sorted.filter(function (c) { return c.changed; }) : sorted;
+    var rows = visible.map(function (c) {
+      return Object.assign({}, c, {
+        unchanged: !c.changed,
+        isOk: c.poll === 'ok', isFailed: c.poll === 'failed', isNotFound: c.poll === 'notfound', isPending: c.poll === 'pending',
+        remove: function () {
+          self.setState({
+            list: self.state.list.filter(function (x) { return x.id !== c.id; }),
+            removed: self.state.removed.concat([c]),
+            toast: 'Stopped tracking “' + c.id + '”. History is kept — add the same id to bring it back.',
+            undoItem: c
+          });
+        }
+      });
+    });
+    return {
+      draft: s.draft,
+      error: s.error,
+      hasError: !!s.error,
+      noError: !s.error,
+      isDuplicate: !!s.dup,
+      inputCls: s.error ? 'cp-input cp-input-err' : 'cp-input',
+      invalidAttr: s.error ? 'true' : 'false',
+      trackedCount: sorted.length,
+      changedCount: changedCount,
+      rows: rows,
+      filterEmpty: rows.length === 0 && s.filter === 'changed',
+      allCls: s.filter === 'all' ? 'cp-seg cp-seg-on' : 'cp-seg',
+      chgCls: s.filter === 'changed' ? 'cp-seg cp-seg-on' : 'cp-seg',
+      allPressed: s.filter === 'all' ? 'true' : 'false',
+      chgPressed: s.filter === 'changed' ? 'true' : 'false',
+      showAll: function () { self.setState({ filter: 'all' }); },
+      showChanged: function () { self.setState({ filter: 'changed' }); },
+      onDraft: function (e) { self.setState({ draft: e.target.value, error: null, dup: false }); },
+      onAdd: function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        var raw = self.state.draft;
+        var v = self.validate(raw);
+        if (v) { self.setState({ error: v.msg, dup: !!v.dup }); return; }
+        var prev = self.state.removed.filter(function (x) { return x.id === raw; })[0];
+        var item = prev || { id: raw, since: 'Dec 1, 2026', changed: false, poll: 'pending', pollAgo: '' };
+        self.setState({
+          draft: '', error: null, dup: false,
+          list: self.state.list.concat([item]),
+          removed: self.state.removed.filter(function (x) { return x.id !== raw; }),
+          toast: prev ? 'Tracking “' + raw + '” again. Its earlier history is back.' : 'Now tracking “' + raw + '”.',
+          undoItem: null
+        });
+      },
+      hasToast: !!s.toast,
+      toast: s.toast,
+      canUndo: !!s.undoItem,
+      undo: function () {
+        var c = self.state.undoItem;
+        if (!c) return;
+        self.setState({ list: self.state.list.concat([c]), removed: self.state.removed.filter(function (x) { return x.id !== c.id; }), toast: null, undoItem: null });
+      },
+      dismiss: function () { self.setState({ toast: null, undoItem: null }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -9,6 +9,12 @@ export interface CreateCompetitorRepositoryRequest {
 /** Null when a row with this id already exists, deleted or not. */
 export type CreateCompetitorRepositoryResponse = CompetitorRecord | null;
 
+export interface FindCompetitorRepositoryRequest {
+  id: string;
+}
+/** Null when no row that is not deleted has this id. */
+export type FindCompetitorRepositoryResponse = CompetitorRecord | null;
+
 export type ListCompetitorRepositoryResponse = CompetitorRecord[];
 
 export interface UpdateCompetitorRepositoryRequest {
@@ -31,6 +37,7 @@ export interface CompetitorRepository {
   create(req: CreateCompetitorRepositoryRequest): Promise<CreateCompetitorRepositoryResponse>;
   update(req: UpdateCompetitorRepositoryRequest): Promise<UpdateCompetitorRepositoryResponse>;
   remove(req: RemoveCompetitorRepositoryRequest): Promise<RemoveCompetitorRepositoryResponse>;
+  find(req: FindCompetitorRepositoryRequest): Promise<FindCompetitorRepositoryResponse>;
   list(): Promise<ListCompetitorRepositoryResponse>;
 }
 

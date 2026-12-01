@@ -1,24 +1,45 @@
 import 'reflect-metadata';
-import { ErrorBodySchema, HealthResponseSchema } from '@competitor-pulse/contracts';
+import {
+  ErrorBodySchema,
+  HealthResponseSchema,
+  type FailureReason,
+  type PollOutcome,
+  type Snapshot,
+  SnapshotListSchema,
+} from '@competitor-pulse/contracts';
 import { NestServiceBootstrap, PinoLogger, ZodConfigLoader } from '@competitor-pulse/service-kit';
 import type { INestApplication } from '@nestjs/common';
 import { expect } from 'vitest';
+import { mockDeep, mockReset, type DeepMockProxy } from 'vitest-mock-extended';
 import { AppModule } from '../../src/app/app.module.js';
 import { ServerConfigSchema } from '../../src/app/server.config.js';
+import { POLLING_LOOP, type PollingLoop } from '../../src/domain/polling/polling-loop.js';
+import type { FetchListingSourceResponse, ListingSource } from '../../src/domain/listing/listing-source.js';
+import { SNAPSHOT_REPOSITORY, type SnapshotRepository } from '../../src/domain/snapshot/snapshot-repository.js';
 import { MigratedDatabase } from '../migrated-database.js';
 
+/** The polling interval of the server under test; `advanceTime` moves the loop's clock past it. */
+export const POLL_INTERVAL_SECONDS = 60;
+/** The poll deadline and stuck margin of the server under test (the defaults of the config). */
+export const POLL_DEADLINE_SECONDS = 120;
+export const POLL_STUCK_MARGIN_SECONDS = 30;
+
 export class ServerUnderTest {
-  private constructor(
-    private readonly app: INestApplication,
-    private readonly baseUrl: string,
-    private readonly database: MigratedDatabase,
-  ) {}
+  /** The listing source, mocked at its port: tests stub its answers and read the requests it got. */
+  readonly listingSource: DeepMockProxy<ListingSource> = mockDeep<ListingSource>();
+  private clockOffsetMs = 0;
+  private app!: INestApplication;
+  private baseUrl!: string;
+
+  private constructor(private readonly database: MigratedDatabase) {}
 
   /**
    * Starts a fresh PostgreSQL, migrates it with the app's migrations and starts the server the way main.ts does,
-   * with a listing source and an LLM that nobody listens on.
+   * with a mocked listing source, an LLM that nobody listens on, and a polling loop that only runs when a test calls
+   * `tick` (unless `autoStart` is true: then it runs with the app, as in production); its clock is the real one plus
+   * what `advanceTime` added (it only moves forward).
    */
-  static async start(): Promise<ServerUnderTest> {
+  static async start(req: { autoStart?: boolean } = {}): Promise<ServerUnderTest> {
     const database = await MigratedDatabase.start();
     const config = new ZodConfigLoader({
       env: {
@@ -27,15 +48,28 @@ export class ServerUnderTest {
         LLM_BASE_URL: 'http://127.0.0.1:1',
         LLM_API_KEY: 'test-key',
         LLM_MODEL: 'test-model',
+        POLL_INTERVAL_SECONDS: String(POLL_INTERVAL_SECONDS),
+        POLL_DEADLINE_SECONDS: String(POLL_DEADLINE_SECONDS),
+        POLL_STUCK_MARGIN_SECONDS: String(POLL_STUCK_MARGIN_SECONDS),
+        SOURCE_REQUESTS_PER_SECOND: '1000',
       },
     }).load({ schema: ServerConfigSchema });
 
-    const app = await new NestServiceBootstrap().create({
-      module: AppModule.register({ config }),
+    const server = new ServerUnderTest(database);
+    server.app = await new NestServiceBootstrap().create({
+      module: AppModule.register({
+        config,
+        polling: {
+          listingSource: server.listingSource,
+          clock: { now: () => server.pollingNow() },
+          autoStart: req.autoStart ?? false,
+        },
+      }),
       logger: new PinoLogger({ level: 'silent' }),
     });
-    await app.listen(0, '127.0.0.1');
-    return new ServerUnderTest(app, await app.getUrl(), database);
+    await server.app.listen(0, '127.0.0.1');
+    server.baseUrl = await server.app.getUrl();
+    return server;
   }
 
   async stop(): Promise<void> {
@@ -46,6 +80,90 @@ export class ServerUnderTest {
   /** Empties every table the migrations made, so each test starts from an empty database. */
   emptyDatabase(): Promise<void> {
     return this.database.empty();
+  }
+
+  /** Forgets the listing source's stubs and calls; the polling clock is never moved back (the loop keeps its request spacing). */
+  resetPolling(): void {
+    mockReset(this.listingSource);
+  }
+
+  /** Moves the polling clock forward; the polls already made keep their times. */
+  advanceTime(req: { seconds: number }): void {
+    this.clockOffsetMs += req.seconds * 1000;
+  }
+
+  /** One pass of the polling loop; resolves when the polls it started are done. */
+  tick(): Promise<void> {
+    return this.provider<PollingLoop>(POLLING_LOOP).tick();
+  }
+
+  /** Makes the next poll of the competitor end with the answer, runs it, and moves the clock past the interval. */
+  async pollOnce(req: { answer: FetchListingSourceResponse }): Promise<void> {
+    this.listingSource.fetch.mockResolvedValueOnce(req.answer);
+    await this.tick();
+    this.advanceTime({ seconds: POLL_INTERVAL_SECONDS + 1 });
+  }
+
+  /** A listing answer: a complete listing with the given fields replaced. */
+  listed(fields: Record<string, unknown> = {}): FetchListingSourceResponse {
+    return {
+      kind: 'LISTED',
+      raw: {
+        title: 'Acme CRM',
+        tagline: 'CRM for small teams',
+        description: 'Tracks deals and contacts.',
+        price: '$49/mo',
+        requestId: 'r-1',
+        ...fields,
+      },
+    };
+  }
+
+  /** The polls of a competitor as the timeline route answers them. */
+  async pollsOf(id: string, query = ''): Promise<Snapshot[]> {
+    const response = await this.get(`/api/competitors/${id}/snapshots${query}`);
+    expect(response.status).toBe(200);
+    return SnapshotListSchema.parse(await response.json());
+  }
+
+  /** Stores a finished poll (not listed unless told otherwise) that no route can make at that time. */
+  async seedPoll(req: {
+    competitorId: string;
+    fetchedAt: Date;
+    outcome?: PollOutcome;
+    failure?: FailureReason;
+  }): Promise<void> {
+    const snapshots = this.provider<SnapshotRepository>(SNAPSHOT_REPOSITORY);
+    const poll = await snapshots.add({
+      competitorId: req.competitorId,
+      startedAt: this.pollingNow(),
+    });
+    await snapshots.finish({
+      id: poll.id,
+      fetchedAt: req.fetchedAt,
+      outcome: req.outcome ?? 'NOT_LISTED',
+      failure: req.failure ?? null,
+      stateId: null,
+      changed: false,
+    });
+  }
+
+  /** Stores a poll that is still in progress, started now by the polling clock. */
+  async seedPollInProgress(req: { competitorId: string }): Promise<void> {
+    await this.provider<SnapshotRepository>(SNAPSHOT_REPOSITORY).add({
+      competitorId: req.competitorId,
+      startedAt: this.pollingNow(),
+    });
+  }
+
+  /** The polling clock: the real time plus what `advanceTime` added. */
+  private pollingNow(): Date {
+    return new Date(Date.now() + this.clockOffsetMs);
+  }
+
+  /** A provider of the app, for data that no route can create. */
+  provider<T>(token: symbol): T {
+    return this.app.get<T>(token, { strict: false });
   }
 
   get(path: string): Promise<Response> {
@@ -60,17 +178,38 @@ export class ServerUnderTest {
     });
   }
 
+  async track(id: string): Promise<void> {
+    expect((await this.post('/api/competitors', { id })).status).toBe(201);
+  }
+
   delete(path: string): Promise<Response> {
     return fetch(`${this.baseUrl}${path}`, { method: 'DELETE' });
   }
 
   async expectHealthOk(response: Response): Promise<void> {
     expect(response.status).toBe(200);
-    expect(HealthResponseSchema.parse(await response.json())).toEqual({ status: 'ok' });
+    expect(HealthResponseSchema.parse(await response.json())).toEqual({
+      status: 'ok',
+    });
   }
 
   async expectErrorBody(response: Response, status: number, code: string): Promise<void> {
     expect(response.status).toBe(status);
-    expect(ErrorBodySchema.parse(await response.json()).code).toBe(code);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(['code', 'details', 'message']);
+    expect(ErrorBodySchema.parse(body).code).toBe(code);
+  }
+
+  /** Two requests sent at once: one was accepted and the other refused with the error. */
+  async expectOneRefused(
+    responses: Response[],
+    req: { accepted: number; refused: number; code: string },
+  ): Promise<void> {
+    expect(responses.map((response) => response.status)).toEqual(expect.arrayContaining([req.accepted, req.refused]));
+    await this.expectErrorBody(
+      responses.find((response) => response.status === req.refused)!,
+      req.refused,
+      req.code,
+    );
   }
 }

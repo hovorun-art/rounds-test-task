@@ -1,0 +1,633 @@
+import type { CurrentListing, FailureReason, Listing, Price, PricePoint, Snapshot } from '@competitor-pulse/contracts';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { I18nextProvider } from 'react-i18next';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { i18n } from '../../i18n';
+import { testServer } from '../../test-server';
+import { CompetitorTimelinePage } from './competitor-timeline-page';
+
+const NOW = '2026-03-06T12:00:00.000Z';
+const SINCE = '2026-02-10T08:00:00.000Z';
+const NO_PRICE: Price = { text: null, amount: null, currency: null, period: null };
+
+function aPrice(text: string, amount: number): Price {
+  return { text, amount, currency: 'USD', period: 'MONTH' };
+}
+
+function aListing(overrides: Partial<Listing> = {}): Listing {
+  return {
+    title: 'Acme CRM',
+    tagline: 'Simple CRM for small teams',
+    description: 'Track deals.',
+    price: aPrice('$49/mo', 49),
+    ...overrides,
+  };
+}
+
+/** A finished poll at the given time, listed and unchanged unless overridden. */
+function aPoll(fetchedAt: string, overrides: Partial<Snapshot> = {}): Snapshot {
+  return {
+    id: fetchedAt,
+    fetchedAt,
+    outcome: 'LISTED',
+    changed: false,
+    listing: aListing(),
+    failure: null,
+    previous: null,
+    ...overrides,
+  };
+}
+
+function aFailedPoll(fetchedAt: string, failure: FailureReason | null): Snapshot {
+  return aPoll(fetchedAt, { outcome: 'FAILED', listing: null, failure });
+}
+
+function aNotListedPoll(fetchedAt: string): Snapshot {
+  return aPoll(fetchedAt, { outcome: 'NOT_LISTED', listing: null });
+}
+
+/** A changed poll: `listing` is what the poll found, the poll before it found `before`. */
+function aChangedPoll(fetchedAt: string, listing: Listing | null, before: Listing | null = aListing()): Snapshot {
+  return aPoll(fetchedAt, {
+    changed: true,
+    outcome: listing ? 'LISTED' : 'NOT_LISTED',
+    listing,
+    previous: { outcome: before ? 'LISTED' : 'NOT_LISTED', listing: before },
+  });
+}
+
+const NO_CURRENT_LISTING: CurrentListing = {
+  listing: null,
+  listedAt: null,
+  since: { title: null, tagline: null, description: null, price: null },
+  lastPoll: null,
+  notListed: null,
+};
+
+const A_CURRENT_LISTING: CurrentListing = {
+  ...NO_CURRENT_LISTING,
+  listing: aListing(),
+  listedAt: '2026-03-06T11:46:00.000Z',
+  since: { title: SINCE, tagline: SINCE, description: SINCE, price: SINCE },
+  lastPoll: { fetchedAt: '2026-03-06T11:46:00.000Z', outcome: 'LISTED', failure: null },
+};
+
+type Served = {
+  current?: CurrentListing;
+  polls?: Snapshot[];
+  prices?: PricePoint[];
+  lastPollMinutesAgo?: number;
+  lastPollOutcome?: Snapshot['outcome'];
+};
+
+/** Serves the list (for the header), the prices and the polls of `acme-crm`; `changed=true` keeps the changed polls. */
+function serveTimeline({ current = NO_CURRENT_LISTING, polls = [], prices = [], lastPollMinutesAgo = 4, lastPollOutcome = 'LISTED' }: Served = {}): void {
+  const fetchedAt = new Date(new Date(NOW).getTime() - lastPollMinutesAgo * 60_000).toISOString();
+  const lastPoll = { fetchedAt, outcome: lastPollOutcome, failure: null };
+  testServer.use(
+    http.get('/api/competitors', () => HttpResponse.json([{ id: 'acme-crm', createdAt: SINCE, lastPoll }])),
+    http.get('/api/competitors/acme-crm/current', () => HttpResponse.json(current)),
+    http.get('/api/competitors/acme-crm/prices', () => HttpResponse.json(prices)),
+    http.get('/api/competitors/acme-crm/snapshots', ({ request }) =>
+      HttpResponse.json(new URL(request.url).searchParams.get('changed') === 'true' ? polls.filter((poll) => poll.changed) : polls),
+    ),
+  );
+}
+
+function renderTimeline(id = 'acme-crm'): void {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={[`/competitors/${encodeURIComponent(id)}`]}>
+          <Routes>
+            <Route path="/" element={<p>The list</p>} />
+            <Route path="/competitors/:id" element={<CompetitorTimelinePage />} />
+          </Routes>
+        </MemoryRouter>
+      </I18nextProvider>
+    </QueryClientProvider>,
+  );
+}
+
+async function pollRows(): Promise<HTMLElement[]> {
+  const list = await screen.findByRole('list', { name: 'Polls' });
+  return within(list).getAllByRole('listitem');
+}
+
+function anInternalErrorResponse() {
+  return HttpResponse.json({ code: 'INTERNAL', message: 'Down', details: {} }, { status: 500 });
+}
+
+function aNotFoundResponse() {
+  return HttpResponse.json({ code: 'NOT_FOUND', message: 'No', details: {} }, { status: 404 });
+}
+
+describe('CompetitorTimelinePage', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe('Header with the current price and its chart', () => {
+    it('Header with the current price and its chart', async () => {
+      serveTimeline({
+        polls: [aPoll('2026-03-05T10:16:00.000Z')],
+        prices: [
+          { fetchedAt: '2026-02-10T09:00:00.000Z', price: aPrice('$39/mo', 39) },
+          { fetchedAt: '2026-03-01T09:00:00.000Z', price: aPrice('$59/mo', 59) },
+        ],
+      });
+
+      renderTimeline();
+
+      expect(screen.getByRole('heading', { name: 'acme-crm' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Back to competitors' })).toHaveAttribute('href', '/');
+      expect(await screen.findByText('Tracked since Feb 10, 2026')).toBeInTheDocument();
+      expect(await screen.findByText('Last poll 4 minutes ago · OK')).toBeInTheDocument();
+      expect(await screen.findByText('$59/mo')).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: 'Price history' })).toBeInTheDocument();
+    });
+
+    it('shows the current listing card above the price chart', async () => {
+      serveTimeline({ current: A_CURRENT_LISTING, prices: [{ fetchedAt: SINCE, price: aPrice('$49/mo', 49) }] });
+
+      renderTimeline();
+
+      const card = await screen.findByRole('heading', { name: 'Current listing' });
+      const chart = await screen.findByRole('img', { name: 'Price history' });
+      expect(card.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it.each<[Snapshot['outcome'], string]>([
+      ['FAILED', 'Last poll 4 minutes ago · Failed'],
+      ['NOT_LISTED', 'Last poll 4 minutes ago · Not found (404)'],
+    ])('shows the status of the last poll: %s', async (lastPollOutcome, expected) => {
+      serveTimeline({ lastPollOutcome });
+
+      renderTimeline();
+
+      expect(await screen.findByText(expected)).toBeInTheDocument();
+    });
+
+    it('shows how much the price changed and since when', async () => {
+      serveTimeline({
+        prices: [
+          { fetchedAt: '2026-02-10T09:00:00.000Z', price: aPrice('$39/mo', 39) },
+          { fetchedAt: '2026-03-01T09:00:00.000Z', price: aPrice('$59/mo', 59) },
+        ],
+      });
+
+      renderTimeline();
+
+      expect(await screen.findByText('+$20 since Mar 1')).toBeInTheDocument();
+    });
+
+    it('shows no price change for a price that never changed', async () => {
+      serveTimeline({ prices: [{ fetchedAt: '2026-02-10T09:00:00.000Z', price: aPrice('$39/mo', 39) }] });
+
+      renderTimeline();
+
+      expect(await screen.findByText('$39/mo')).toBeInTheDocument();
+      expect(screen.queryByText(/\d since /)).not.toBeInTheDocument();
+    });
+
+    it('labels the ends of the price chart with their dates', async () => {
+      serveTimeline({
+        prices: [
+          { fetchedAt: '2026-02-10T09:00:00.000Z', price: aPrice('$39/mo', 39) },
+          { fetchedAt: '2026-03-01T09:00:00.000Z', price: aPrice('$59/mo', 59) },
+        ],
+      });
+
+      renderTimeline();
+
+      const chart = await screen.findByRole('img', { name: 'Price history' });
+      expect(within(chart).getByText('Feb 10')).toBeInTheDocument();
+      expect(within(chart).getByText('Mar 1')).toBeInTheDocument();
+    });
+
+    it('says the price is not listed when the last price point has no price', async () => {
+      serveTimeline({
+        prices: [
+          { fetchedAt: '2026-02-10T09:00:00.000Z', price: aPrice('$39/mo', 39) },
+          { fetchedAt: '2026-03-01T09:00:00.000Z', price: null },
+        ],
+      });
+
+      renderTimeline();
+
+      expect(await screen.findByText('Not listed')).toBeInTheDocument();
+    });
+
+    it('says the price is not set when the listing is there but has no price text', async () => {
+      serveTimeline({ prices: [{ fetchedAt: '2026-03-01T09:00:00.000Z', price: NO_PRICE }] });
+
+      renderTimeline();
+
+      expect(await screen.findByText('Not set')).toBeInTheDocument();
+      expect(screen.queryByText('Not listed')).not.toBeInTheDocument();
+    });
+
+    it('marks a point that is not listed in the price chart', async () => {
+      serveTimeline({
+        prices: [
+          { fetchedAt: '2026-02-10T09:00:00.000Z', price: aPrice('$39/mo', 39) },
+          { fetchedAt: '2026-03-01T09:00:00.000Z', price: null },
+        ],
+      });
+
+      renderTimeline();
+
+      const chart = await screen.findByRole('img', { name: 'Price history' });
+      expect(within(chart).getByText('404')).toBeInTheDocument();
+    });
+
+    it('labels the price chart with one date when there is a single price point', async () => {
+      serveTimeline({ prices: [{ fetchedAt: '2026-02-10T09:00:00.000Z', price: aPrice('$39/mo', 39) }] });
+
+      renderTimeline();
+
+      const chart = await screen.findByRole('img', { name: 'Price history' });
+      expect(within(chart).getAllByText(/^[A-Z][a-z]{2} \d+$/)).toHaveLength(1);
+      expect(within(chart).getByText('Feb 10')).toBeInTheDocument();
+    });
+
+    it('shows the polls and no price card when the prices cannot be loaded', async () => {
+      serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z')] });
+      testServer.use(http.get('/api/competitors/acme-crm/prices', anInternalErrorResponse));
+
+      renderTimeline();
+
+      expect(await pollRows()).toHaveLength(1);
+      expect(screen.queryByRole('heading', { name: 'Price' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('img', { name: 'Price history' })).not.toBeInTheDocument();
+    });
+
+    it('shows no price card when there are no price points', async () => {
+      serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z')], prices: [] });
+
+      renderTimeline();
+
+      await pollRows();
+      expect(screen.queryByRole('heading', { name: 'Price' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('img', { name: 'Price history' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('Polls newest first with times', async () => {
+    serveTimeline({
+      polls: [
+        aFailedPoll('2026-03-05T10:16:00.000Z', 'TIMEOUT'),
+        aFailedPoll('2026-03-05T09:16:00.000Z', 'TIMEOUT'),
+        aFailedPoll('2026-03-04T08:16:00.000Z', 'TIMEOUT'),
+      ],
+    });
+
+    renderTimeline();
+
+    const rows = await pollRows();
+    expect(rows[0]).toHaveTextContent('Mar 5, 10:16');
+    expect(rows[1]).toHaveTextContent('Mar 5, 09:16');
+    expect(rows[2]).toHaveTextContent('Mar 4, 08:16');
+  });
+
+  describe('Unchanged polls are folded', () => {
+    it('Unchanged polls are folded', async () => {
+      serveTimeline({
+        polls: [aPoll('2026-03-05T10:16:00.000Z'), aPoll('2026-03-05T09:16:00.000Z'), aPoll('2026-03-05T08:16:00.000Z')],
+      });
+      renderTimeline();
+      const fold = await screen.findByRole('button', { name: /3 polls, no change/ });
+      expect(fold).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByText('Mar 5, 09:16')).not.toBeInTheDocument();
+
+      await userEvent.click(fold);
+
+      const row = (await pollRows())[0]!;
+      expect(fold).toHaveAttribute('aria-expanded', 'true');
+      expect(row).toHaveTextContent('Mar 5, 08:16 – 10:16');
+      expect(within(row).getByText('Mar 5, 10:16')).toBeInTheDocument();
+      expect(within(row).getByText('Mar 5, 09:16')).toBeInTheDocument();
+      expect(within(row).getByText('Mar 5, 08:16')).toBeInTheDocument();
+    });
+
+    it('shows the date on both ends of a run across two days', async () => {
+      serveTimeline({
+        polls: [aPoll('2026-03-05T10:16:00.000Z'), aPoll('2026-03-05T00:16:00.000Z'), aPoll('2026-03-04T22:16:00.000Z')],
+      });
+      renderTimeline();
+
+      await userEvent.click(await screen.findByRole('button', { name: /3 polls, no change/ }));
+
+      const row = (await pollRows())[0]!;
+      expect(row).toHaveTextContent('Mar 4, 22:16 – Mar 5, 10:16');
+      expect(within(row).getByText('Mar 5, 10:16')).toBeInTheDocument();
+      expect(within(row).getByText('Mar 5, 00:16')).toBeInTheDocument();
+      expect(within(row).getByText('Mar 4, 22:16')).toBeInTheDocument();
+    });
+  });
+
+  it('Not-listed polls', async () => {
+    serveTimeline({ polls: [aNotListedPoll('2026-03-05T10:16:00.000Z'), aNotListedPoll('2026-03-05T09:16:00.000Z')] });
+
+    renderTimeline();
+
+    const rows = await pollRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent('2 polls · listing still not found (404)');
+  });
+
+  describe('A change shows before and after', () => {
+    it('A change shows before and after', async () => {
+      serveTimeline({
+        polls: [aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ tagline: 'Simple CRM for every team', price: aPrice('$59/mo', 59) }))],
+      });
+
+      renderTimeline();
+
+      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+      expect(within(change).getByText('small teams').tagName).toBe('DEL');
+      expect(within(change).getByText('every team').tagName).toBe('INS');
+      expect(within(change).getByText('$49/mo').tagName).toBe('DEL');
+      expect(within(change).getByText('$59/mo').tagName).toBe('INS');
+      expect(within(change).queryByText('Title')).not.toBeInTheDocument();
+    });
+
+    it('shows the status before and after for a delisted listing', async () => {
+      serveTimeline({ polls: [aChangedPoll('2026-03-05T10:16:00.000Z', null)] });
+
+      renderTimeline();
+
+      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+      expect(within(change).getByText('Status')).toBeInTheDocument();
+      expect(within(change).getByText('OK').tagName).toBe('DEL');
+      expect(within(change).getByText('Not found (404)').tagName).toBe('INS');
+    });
+
+    it('shows a price that went away as not set', async () => {
+      serveTimeline({ polls: [aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ price: NO_PRICE }))] });
+
+      renderTimeline();
+
+      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+      expect(within(change).getByText('$49/mo').tagName).toBe('DEL');
+      expect(within(change).getByText('Not set').tagName).toBe('INS');
+    });
+
+    describe('a long description change', () => {
+      const before = 'Acme CRM is the simple CRM for small teams. Track deals, log calls and see your pipeline at a glance. Import contacts from a CSV.';
+      const after = 'Acme CRM uses AI to score every lead. Track deals, log calls and see your pipeline at a glance. Import contacts from a CSV.';
+
+      it('shows only the words around the change, and the full description on request', async () => {
+        serveTimeline({
+          polls: [aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ description: after }), aListing({ description: before }))],
+        });
+        renderTimeline();
+        const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+        expect(change).toHaveTextContent('Track deals, log calls and see your pipeline …');
+        expect(change).not.toHaveTextContent('Import contacts from a CSV.');
+
+        await userEvent.click(within(change).getByRole('button', { name: 'Show full description' }));
+
+        expect(change).toHaveTextContent('Import contacts from a CSV.');
+        expect(within(change).getByRole('button', { name: 'Hide full description' })).toHaveAttribute('aria-expanded', 'true');
+      });
+
+      it('hides the full description again', async () => {
+        serveTimeline({
+          polls: [aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ description: after }), aListing({ description: before }))],
+        });
+        renderTimeline();
+        const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+        await userEvent.click(within(change).getByRole('button', { name: 'Show full description' }));
+
+        await userEvent.click(within(change).getByRole('button', { name: 'Hide full description' }));
+
+        expect(change).not.toHaveTextContent('Import contacts from a CSV.');
+      });
+
+      it('has no toggle for a short description change', async () => {
+        serveTimeline({
+          polls: [aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ description: 'Track every deal.' }), aListing({ description: 'Track deals.' }))],
+        });
+
+        renderTimeline();
+
+        await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+        expect(screen.queryByRole('button', { name: /full description/ })).not.toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('A failed poll shows its reason', () => {
+    it.each<[FailureReason, string]>([
+      ['TIMEOUT', 'The listing source did not answer in time.'],
+      ['UNREACHABLE', 'The listing source could not be reached.'],
+      ['ERROR_STATUS', 'The listing source answered with an error.'],
+      ['UNREADABLE', 'The listing source answered with something unreadable.'],
+      ['RATE_LIMITED', 'Rate limited by the listing source (HTTP 429).'],
+      ['INTERRUPTED', 'The poll was interrupted by a server restart.'],
+    ])('A failed poll shows its reason: %s', async (failure, reason) => {
+      serveTimeline({ polls: [aFailedPoll('2026-03-05T10:16:00.000Z', failure)] });
+
+      renderTimeline();
+
+      const row = (await pollRows())[0]!;
+      expect(row).toHaveTextContent('Poll failed');
+      expect(row).toHaveTextContent(reason);
+    });
+
+    it('A failed poll shows its reason: an unreadable one when the poll has no reason', async () => {
+      serveTimeline({ polls: [aFailedPoll('2026-03-05T10:16:00.000Z', null)] });
+
+      renderTimeline();
+
+      expect((await pollRows())[0]).toHaveTextContent('The listing source answered with something unreadable.');
+    });
+  });
+
+  describe('Changes only', () => {
+    const changedAndUnchanged = [
+      aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ price: aPrice('$59/mo', 59) })),
+      aPoll('2026-03-05T09:16:00.000Z', { previous: null }),
+    ];
+
+    it('Changes only', async () => {
+      serveTimeline({ polls: changedAndUnchanged });
+      renderTimeline();
+      await screen.findByText('1 poll, no change');
+      expect(screen.getByRole('button', { name: 'All polls' })).toHaveAttribute('aria-pressed', 'true');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Changes only' }));
+
+      await expect.poll(() => screen.queryByText('1 poll, no change')).not.toBeInTheDocument();
+      expect(screen.getByRole('article', { name: 'Change at Mar 5, 10:16' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Changes only' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'All polls' })).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('shows that nothing changed when no poll changed', async () => {
+      serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z')] });
+      renderTimeline();
+      await screen.findByText('1 poll, no change');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Changes only' }));
+
+      expect(await screen.findByText('No changes yet')).toBeInTheDocument();
+    });
+
+    it('shows every poll again on All polls', async () => {
+      serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z')] });
+      renderTimeline();
+      await userEvent.click(await screen.findByRole('button', { name: 'Changes only' }));
+      await screen.findByText('No changes yet');
+
+      await userEvent.click(screen.getByRole('button', { name: 'All polls' }));
+
+      expect(await screen.findByText('1 poll, no change')).toBeInTheDocument();
+    });
+  });
+
+  describe('Older polls', () => {
+    function aFullPage(): Snapshot[] {
+      return Array.from({ length: 100 }, (_, minute) =>
+        aFailedPoll(new Date(Date.UTC(2026, 2, 5, 12, 0) - minute * 60_000).toISOString(), 'TIMEOUT'),
+      );
+    }
+
+    /** Serves a full page, and one older failed poll to whoever asks for polls `before` it; logs every request's query. */
+    function serveOlderPoll(requested: URLSearchParams[]): void {
+      const newestPage = aFullPage();
+      serveTimeline({ polls: newestPage });
+      testServer.use(
+        http.get('/api/competitors/acme-crm/snapshots', ({ request }) => {
+          const params = new URL(request.url).searchParams;
+          requested.push(params);
+          return HttpResponse.json(params.has('before') ? [aFailedPoll('2026-03-01T08:00:00.000Z', 'UNREACHABLE')] : newestPage);
+        }),
+      );
+    }
+
+    it('Older polls', async () => {
+      serveOlderPoll([]);
+      renderTimeline();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Load older polls' }));
+
+      await screen.findByText('The listing source could not be reached.');
+      const rows = await pollRows();
+      expect(rows).toHaveLength(101);
+      expect(rows.at(-1)).toHaveTextContent('The listing source could not be reached.');
+      expect(screen.queryByRole('button', { name: 'Load older polls' })).not.toBeInTheDocument();
+    });
+
+    it('asks for the polls before the oldest one loaded', async () => {
+      const requested: URLSearchParams[] = [];
+      serveOlderPoll(requested);
+      renderTimeline();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Load older polls' }));
+
+      await screen.findByText('The listing source could not be reached.');
+      expect(requested.map((params) => params.get('before'))).toEqual([null, '2026-03-05T10:21:00.000Z']);
+    });
+
+    it('asks for the older polls that changed while Changes only is on', async () => {
+      const requested: URLSearchParams[] = [];
+      serveOlderPoll(requested);
+      renderTimeline();
+      await userEvent.click(await screen.findByRole('button', { name: 'Changes only' }));
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Load older polls' }));
+
+      await screen.findByText('The listing source could not be reached.');
+      const [first, older] = requested.slice(-2);
+      expect(first!.get('changed')).toBe('true');
+      expect(first!.has('before')).toBe(false);
+      expect(older!.get('changed')).toBe('true');
+      expect(older!.get('before')).toBe('2026-03-05T10:21:00.000Z');
+    });
+
+    it('offers no older polls when the first page is not full', async () => {
+      serveTimeline({ polls: aFullPage().slice(1) });
+
+      renderTimeline();
+
+      await pollRows();
+      expect(screen.queryByRole('button', { name: 'Load older polls' })).not.toBeInTheDocument();
+    });
+
+    it('keeps the loaded polls when the next page fails', async () => {
+      serveTimeline({ polls: aFullPage() });
+      testServer.use(
+        http.get('/api/competitors/acme-crm/snapshots', ({ request }) =>
+          new URL(request.url).searchParams.has('before')
+            ? anInternalErrorResponse()
+            : HttpResponse.json(aFullPage()),
+        ),
+      );
+      renderTimeline();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Load older polls' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the timeline');
+      expect(await pollRows()).toHaveLength(100);
+    });
+  });
+
+  describe('Timeline states', () => {
+    it('shows the id and a loading state while the timeline loads', () => {
+      serveTimeline();
+
+      renderTimeline();
+
+      expect(screen.getByRole('heading', { name: 'acme-crm' })).toBeInTheDocument();
+      expect(screen.getByRole('status', { name: 'Loading…' })).toBeInTheDocument();
+    });
+
+    it('shows that there are no polls yet', async () => {
+      serveTimeline({ polls: [] });
+
+      renderTimeline();
+
+      expect(await screen.findByText('No polls yet')).toBeInTheDocument();
+    });
+
+    it('shows a load error with a way to try again', async () => {
+      serveTimeline({ polls: [aFailedPoll('2026-03-05T10:16:00.000Z', 'TIMEOUT')] });
+      testServer.use(
+        http.get('/api/competitors/acme-crm/snapshots', anInternalErrorResponse, { once: true }),
+      );
+      renderTimeline();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the timeline');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(await screen.findByText('Poll failed')).toBeInTheDocument();
+    });
+
+    it('shows that the competitor is not tracked', async () => {
+      testServer.use(
+        http.get('/api/competitors', () => HttpResponse.json([])),
+        http.get('/api/competitors/acme-cmr/prices', () => HttpResponse.json([])),
+        http.get('/api/competitors/acme-cmr/snapshots', () => aNotFoundResponse()),
+        http.get('/api/competitors/acme-cmr/current', () => aNotFoundResponse()),
+      );
+
+      renderTimeline('acme-cmr');
+
+      expect(await screen.findByText('No competitor “acme-cmr”')).toBeInTheDocument();
+      expect(screen.getByText(/It isn’t tracked/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Back to competitors' })).toHaveAttribute('href', '/');
+      expect(screen.queryByRole('list', { name: 'Polls' })).not.toBeInTheDocument();
+    });
+  });
+});

@@ -8,10 +8,81 @@ datasource db {
 }
 
 model Competitor {
-  id        String    @id
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
-  deletedAt DateTime? @map("deleted_at")
+  id        String         @id
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+  deletedAt DateTime?      @map("deleted_at")
+  states    ListingState[]
+  snapshots Snapshot[]
 
   @@map("competitors")
+}
+
+model ListingState {
+  id            Int          @id @default(autoincrement())
+  competitorId  String       @map("competitor_id")
+  competitor    Competitor   @relation(fields: [competitorId], references: [id], onDelete: Restrict)
+  hash          String
+  title         String?
+  tagline       String?
+  description   String?
+  priceText     String?      @map("price_text")
+  priceAmount   Decimal?     @map("price_amount") @db.Decimal(12, 2)
+  priceCurrency String?      @map("price_currency")
+  pricePeriod   PricePeriod? @map("price_period")
+  raw           Json
+  snapshots     Snapshot[]
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+  deletedAt     DateTime?    @map("deleted_at")
+
+  @@unique([competitorId, hash])
+  @@map("listing_states")
+}
+
+model Snapshot {
+  id           BigInt         @id @default(autoincrement())
+  competitorId String         @map("competitor_id")
+  competitor   Competitor     @relation(fields: [competitorId], references: [id], onDelete: Restrict)
+  status       PollStatus
+  fetchedAt    DateTime?      @map("fetched_at")
+  outcome      PollOutcome?
+  failure      FailureReason?
+  stateId      Int?           @map("state_id")
+  state        ListingState?  @relation(fields: [stateId], references: [id], onDelete: Restrict)
+  changed      Boolean?
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+  deletedAt    DateTime?      @map("deleted_at")
+
+  @@index([competitorId, createdAt])
+  @@index([competitorId, fetchedAt])
+  @@index([competitorId, id])
+  @@index([status])
+  @@map("snapshots")
+}
+
+enum PollStatus {
+  POLLING
+  POLLED
+}
+
+enum PollOutcome {
+  LISTED
+  NOT_LISTED
+  FAILED
+}
+
+enum FailureReason {
+  TIMEOUT
+  UNREACHABLE
+  ERROR_STATUS
+  UNREADABLE
+  RATE_LIMITED
+  INTERRUPTED
+}
+
+enum PricePeriod {
+  MONTH
+  YEAR
 }

@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CompetitorPulse · Acme CRM 2.0 timeline</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FAFAFA}
+a{color:#0A0A0A}a:hover{color:#1D4ED8}
+.tl-it{display:grid;grid-template-columns:104px 20px minmax(0,1fr);column-gap:14px}
+.tl-time{padding-top:2px;text-align:right;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:1.35;color:#6B6B6B;font-variant-numeric:tabular-nums}
+.tl-rail{position:relative;background:linear-gradient(#E5E5E5,#E5E5E5) center/1px 100% no-repeat}
+.tl-mtime{display:none}
+.tl-del{background:#FEE2E2;color:#7F1D1D;text-decoration:line-through;text-decoration-color:rgba(127,29,29,.5);border-radius:3px;padding:1px 2px}
+.tl-ins{background:#DCFCE7;color:#14532D;text-decoration:none;border-radius:3px;padding:1px 2px}
+.tl-field{display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:12px;align-items:baseline}
+.tl-run{min-height:36px;padding:6px 10px 6px 8px;margin-left:-8px;border:0;border-radius:6px;background:transparent;font:inherit;font-size:13px;color:#525252;cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-align:left;flex-wrap:wrap}
+.tl-run:hover{background:#F0F0F0;color:#0A0A0A}
+.tl-run:focus-visible,.tl-btn:focus-visible,.tl-seg:focus-visible{outline:2px solid #1D4ED8;outline-offset:1px}
+.tl-btn{height:36px;padding:0 14px;border-radius:8px;border:1px solid #D4D4D4;background:#FFFFFF;color:#0A0A0A;font:inherit;font-size:13px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.tl-btn:hover{background:#F5F5F5}
+.tl-link{border:0;background:transparent;padding:0;font:inherit;font-size:13px;color:#1D4ED8;cursor:pointer;min-height:32px}
+.tl-seg{height:32px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:#525252;font:inherit;font-size:13px;cursor:pointer}
+.tl-seg-on{background:#FFFFFF;color:#0A0A0A;box-shadow:0 1px 2px rgba(0,0,0,.08),0 0 0 1px #E5E5E5}
+@media (max-width:760px){
+ .tl-it{grid-template-columns:16px minmax(0,1fr);column-gap:12px}
+ .tl-time{display:none}
+ .tl-mtime{display:inline}
+ .tl-field{grid-template-columns:minmax(0,1fr);row-gap:4px}
+}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #FAFAFA; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #0A0A0A; font-size: 14px; line-height: 1.45">
+<header style="height: 56px; border-bottom: 1px solid #E5E5E5; background: #FFFFFF; display: flex; align-items: center">
+<div style="width: 100%; max-width: 1080px; margin: 0 auto; padding: 0 20px; box-sizing: border-box; display: flex; align-items: center; gap: 10px">
+<span style="display: inline-flex; width: 28px; height: 28px; border-radius: 7px; background: #0A0A0A; color: #FFFFFF; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg></span>
+<span style="font-weight: 600; font-size: 15px; letter-spacing: -0.01em">CompetitorPulse</span>
+</div>
+</header>
+
+<main style="max-width: 1080px; margin: 0 auto; padding: 20px 20px 72px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<a href="Main.dc.html" style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: 13px; color: #525252; text-decoration: none"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>Competitors</a>
+<h1 style="margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; overflow-wrap: anywhere">Acme CRM 2.0</h1>
+<p style="margin: 0; color: #6B6B6B; font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center"><span>Tracked since Sep 2, 2026</span><span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #16A34A"></span>Last poll 4 min ago · OK</span><span>6 changes in the last 30 days</span></p>
+</div>
+
+<section aria-labelledby="tl-now-h" style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 16px">
+<h2 id="tl-now-h" style="margin: 0; font-size: 15px; font-weight: 600">Current listing</h2>
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #6B6B6B"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #16A34A"></span>Live · as of Today, 14:16</span>
+</div>
+<dl style="margin: 0; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid #F0F0F0; padding-top: 14px">
+<div class="tl-field">
+<dt style="font-size: 12px; font-weight: 500; color: #6B6B6B">Title</dt>
+<dd style="margin: 0; font-size: 14px; font-weight: 500; overflow-wrap: anywhere">Acme CRM</dd>
+</div>
+<div class="tl-field">
+<dt style="font-size: 12px; font-weight: 500; color: #6B6B6B">Tagline</dt>
+<dd style="margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px"><span style="font-size: 14px; overflow-wrap: anywhere">The CRM that sells for you</span><span style="display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; background: #EFF4FF; color: #1D4ED8; font-size: 12px; font-weight: 500; white-space: nowrap">Changed Today, 03:16</span></dd>
+</div>
+<div class="tl-field">
+<dt style="font-size: 12px; font-weight: 500; color: #6B6B6B">Price</dt>
+<dd style="margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px"><span style="font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums">$59/mo</span><span style="font-size: 12px; color: #6B6B6B">59 · USD · month</span><span style="font-size: 12px; color: #6B6B6B; white-space: nowrap">since Nov 27</span></dd>
+</div>
+<div class="tl-field">
+<dt style="font-size: 12px; font-weight: 500; color: #6B6B6B">Description</dt>
+<dd style="margin: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0">
+<sc-if value="{{descClosed}}" hint-placeholder-val="{{ true }}"><p style="margin: 0; font-size: 14px; line-height: 1.6; color: #262626; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">Acme CRM uses AI to score every lead and draft follow-up emails for you. Track deals, log calls and see your pipeline at a glance. Now syncs with Gmail and Outlook. Import contacts from a CSV and invite your whole team on any plan.</p></sc-if>
+<sc-if value="{{descOpen}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; font-size: 14px; line-height: 1.6; color: #262626">Acme CRM uses AI to score every lead and draft follow-up emails for you. Track deals, log calls and see your pipeline at a glance. Now syncs with Gmail and Outlook. Import contacts from a CSV and invite your whole team on any plan.</p></sc-if>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px"><button type="button" class="tl-link" onClick="{{toggleDesc}}" aria-expanded="{{descOpenAttr}}">{{descLabel}}</button><span style="font-size: 12px; color: #6B6B6B">since Nov 29</span></div>
+</dd>
+</div>
+<div class="tl-field">
+<dt style="font-size: 12px; font-weight: 500; color: #6B6B6B">Promo banner</dt>
+<dd style="margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px"><span style="font-size: 13px; color: #404040; overflow-wrap: anywhere">Black Friday: 20% off annual plans</span><span style="font-size: 12px; color: #6B6B6B; white-space: nowrap">since Nov 28 · changes often</span></dd>
+</div>
+</dl>
+</section>
+
+<section aria-labelledby="tl-price-h"style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 16px 20px 14px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px 16px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h2 id="tl-price-h" style="margin: 0; font-size: 12px; font-weight: 500; color: #6B6B6B">Price</h2>
+<p style="margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums">$59<span style="font-size: 14px; font-weight: 400; color: #6B6B6B"> / month</span></p>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<span style="display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 6px; background: #EFF4FF; color: #1D4ED8; font-size: 12px; font-weight: 500">+$10 since Nov 27</span>
+<span style="font-size: 12px; color: #6B6B6B">Sep 2 – Dec 1 · raw “$59/mo”</span>
+</div>
+</div>
+<div style="position: relative; height: 120px">
+<svg viewBox="0 0 1000 120" preserveAspectRatio="none" role="img" aria-label="Price over time: $39 a month from Sep 2, $49 from Oct 14, not listed Nov 3 to Nov 5, $59 from Nov 27." style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible">
+<path d="M0 84.3H1000M0 55.7H1000M0 27.1H1000" stroke="#EFEFEF" stroke-width="1" vector-effect="non-scaling-stroke" fill="none"></path>
+<rect x="688.9" y="0" width="22.2" height="120" fill="#F2F2F2"></rect>
+<path d="M0 84.3H466.7V55.7H688.9V120H0Z" fill="#1D4ED8" fill-opacity="0.06"></path>
+<path d="M711.1 55.7H955.6V27.1H1000V120H711.1Z" fill="#1D4ED8" fill-opacity="0.06"></path>
+<path d="M0 84.3H466.7V55.7H688.9" stroke="#1D4ED8" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"></path>
+<path d="M711.1 55.7H955.6V27.1H1000" stroke="#1D4ED8" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"></path>
+</svg>
+<span aria-hidden="true" style="position: absolute; left: 0; top: 62px; font-size: 12px; color: #404040; font-variant-numeric: tabular-nums">$39</span>
+<span aria-hidden="true" style="position: absolute; left: calc(46.7% + 6px); top: 33px; font-size: 12px; color: #404040; font-variant-numeric: tabular-nums">$49</span>
+<span aria-hidden="true" style="position: absolute; right: calc(4.4% + 6px); top: 5px; font-size: 12px; color: #1D4ED8; font-weight: 600; font-variant-numeric: tabular-nums">$59</span>
+<span aria-hidden="true" style="position: absolute; left: 70%; top: 96px; transform: translateX(-50%); font-size: 11px; color: #6B6B6B; white-space: nowrap">404</span>
+<span aria-hidden="true" style="position: absolute; left: 46.7%; top: 55.7px; width: 8px; height: 8px; border-radius: 50%; background: #FFFFFF; border: 2px solid #1D4ED8; transform: translate(-50%, -50%); box-sizing: border-box"></span>
+<span aria-hidden="true" style="position: absolute; left: 95.6%; top: 27.1px; width: 8px; height: 8px; border-radius: 50%; background: #FFFFFF; border: 2px solid #1D4ED8; transform: translate(-50%, -50%); box-sizing: border-box"></span>
+</div>
+<div aria-hidden="true" style="position: relative; height: 16px; font-size: 11px; color: #6B6B6B">
+<span style="position: absolute; left: 0">Sep 2</span>
+<span style="position: absolute; left: 32.2%; transform: translateX(-50%)">Oct 1</span>
+<span style="position: absolute; left: 66.7%; transform: translateX(-50%)">Nov 1</span>
+<span style="position: absolute; right: 0">Dec 1</span>
+</div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Polls</h2>
+<div role="group" aria-label="Show" style="display: inline-flex; padding: 2px; background: #F2F2F2; border-radius: 8px; gap: 2px">
+<button type="button" class="{{allCls}}" aria-pressed="{{allPressed}}" onClick="{{showAll}}">All polls</button>
+<button type="button" class="{{chgCls}}" aria-pressed="{{chgPressed}}" onClick="{{showChanges}}">Changes only</button>
+</div>
+</div>
+
+<ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column">
+<sc-for list="{{entries}}" as="e" hint-placeholder-count="8">
+<li class="tl-it">
+<div class="tl-time"><sc-if value="{{e.showTime}}" hint-placeholder-val="{{ true }}"><span style="display: block; color: #404040">{{e.date}}</span><span style="display: block">{{e.time}}</span></sc-if></div>
+<div class="tl-rail" aria-hidden="true">
+<sc-if value="{{e.isChg}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 50%; top: 18px; width: 12px; height: 12px; border-radius: 50%; background: #1D4ED8; box-shadow: 0 0 0 4px #FAFAFA; transform: translate(-50%, -50%)"></span></sc-if>
+<sc-if value="{{e.isQuiet}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 50%; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: #FFFFFF; border: 1.5px solid #A3A3A3; box-sizing: border-box; box-shadow: 0 0 0 4px #FAFAFA; transform: translate(-50%, -50%)"></span></sc-if>
+<sc-if value="{{e.isRun}}" hint-placeholder-val="{{ true }}"><span style="position: absolute; left: 50%; top: 18px; width: 6px; height: 6px; border-radius: 50%; background: #C4C4C4; box-shadow: 0 0 0 4px #FAFAFA; transform: translate(-50%, -50%)"></span></sc-if>
+<sc-if value="{{e.isFail}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 50%; top: 12px; width: 8px; height: 8px; border-radius: 2px; background: #D97706; box-shadow: 0 0 0 4px #FAFAFA; transform: translate(-50%, -50%) rotate(45deg)"></span></sc-if>
+<sc-if value="{{e.isGone}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 50%; top: 18px; width: 8px; height: 8px; border-radius: 50%; background: #FAFAFA; border: 1.5px dashed #8A8A8A; box-sizing: border-box; transform: translate(-50%, -50%)"></span></sc-if>
+</div>
+<div style="min-width: 0; padding-bottom: {{e.gap}}">
+
+<sc-if value="{{e.isChg}}" hint-placeholder-val="{{ false }}">
+<article aria-label="Change at {{e.full}}" style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.04); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 6px 12px">
+<span class="tl-mtime" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #6B6B6B; flex-basis: 100%">{{e.full}}</span>
+<div style="flex: 1 1 320px; min-width: 0">
+<sc-if value="{{e.hasSummary}}" hint-placeholder-val="{{ true }}"><p style="margin: 0; font-size: 15px; font-weight: 500; line-height: 1.45; color: #0A0A0A; text-wrap: pretty">{{e.summary}}</p></sc-if>
+<sc-if value="{{e.noSummary}}" hint-placeholder-val="{{ false }}"><div style="display: inline-flex; align-items: flex-start; gap: 8px; padding: 7px 10px; border: 1px dashed #D4D4D4; border-radius: 8px; background: #FAFAFA; color: #404040; font-size: 13px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 2px; color: #6B6B6B"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5"></path><path d="M12 8v.01"></path></svg><span><span style="font-weight: 500">No summary: {{e.reason}}.</span> <span style="color: #6B6B6B">{{e.reasonHint}}</span></span></div></sc-if>
+</div>
+<sc-if value="{{e.isAi}}" hint-placeholder-val="{{ false }}"><span title="Written by the LLM" style="display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; background: #F2F2F2; color: #525252; font-size: 12px; flex: none"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"></path></svg>AI summary</span></sc-if>
+<sc-if value="{{e.isRule}}" hint-placeholder-val="{{ false }}"><span title="Written by a rule, not the LLM" style="display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; background: #F2F2F2; color: #525252; font-size: 12px; flex: none"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6"></path></svg>Rule</span></sc-if>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; border-top: 1px solid #F0F0F0; padding-top: 12px">
+<sc-for list="{{e.fields}}" as="f" hint-placeholder-count="1">
+<div class="tl-field">
+<span style="font-size: 12px; font-weight: 500; color: #6B6B6B">{{f.name}}</span>
+<div style="min-width: 0">
+<sc-if value="{{f.isText}}" hint-placeholder-val="{{ true }}"><p style="margin: 0; font-size: 14px; line-height: 1.65; color: #262626; overflow-wrap: anywhere"><sc-for list="{{f.tokens}}" as="t" hint-placeholder-count="2"><sc-if value="{{t.same}}" hint-placeholder-val="{{ true }}"><span>{{t.x}}</span></sc-if><sc-if value="{{t.del}}" hint-placeholder-val="{{ false }}"><del class="tl-del">{{t.x}}</del></sc-if><sc-if value="{{t.ins}}" hint-placeholder-val="{{ false }}"><ins class="tl-ins">{{t.x}}</ins></sc-if></sc-for></p>
+<sc-if value="{{f.canExpand}}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; gap: 6px; margin-top: 4px"><sc-if value="{{f.open}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 10px 12px; background: #FAFAFA; border: 1px solid #EFEFEF; border-radius: 8px; font-size: 13px; line-height: 1.6; color: #404040">{{f.full}}</p></sc-if><button type="button" class="tl-link" onClick="{{f.toggle}}" aria-expanded="{{f.openAttr}}" style="align-self: flex-start">{{f.toggleLabel}}</button></div></sc-if>
+</sc-if>
+<sc-if value="{{f.isPair}}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; font-variant-numeric: tabular-nums"><del class="tl-del">{{f.before}}</del><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6B6B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="to" role="img"><path d="M5 12h14M13 6l6 6-6 6"></path></svg><ins class="tl-ins" style="font-weight: 500">{{f.after}}</ins><sc-if value="{{f.hasDelta}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; color: #9A3412; background: #FFF7ED; border-radius: 6px; padding: 2px 7px">{{f.delta}}</span></sc-if></div></sc-if>
+</div>
+</div>
+</sc-for>
+</div>
+</article>
+</sc-if>
+
+<sc-if value="{{e.isQuiet}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 4px; padding: 2px 0; font-size: 13px; color: #525252">
+<span class="tl-mtime" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #6B6B6B">{{e.full}}</span>
+<span style="color: #404040">No meaningful change <span style="color: #6B6B6B">· only the promo banner changed</span></span>
+<span style="font-size: 12px; color: #6B6B6B; overflow-wrap: anywhere">Promo banner: <del style="text-decoration: line-through">{{e.promoBefore}}</del> → <span style="color: #404040">{{e.promoAfter}}</span></span>
+</div>
+</sc-if>
+
+<sc-if value="{{e.isFail}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 0 0 2px; font-size: 13px">
+<span class="tl-mtime" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #6B6B6B">{{e.full}}</span>
+<span style="color: #9A3412; font-weight: 500">Poll failed</span>
+<span style="color: #6B6B6B">{{e.reason}}</span>
+</div>
+</sc-if>
+
+<sc-if value="{{e.isRunLike}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<button type="button" class="tl-run" onClick="{{e.toggle}}" aria-expanded="{{e.openAttr}}">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform: {{e.chevron}}; transition: transform .15s; flex: none"><path d="M9 6l6 6-6 6"></path></svg>
+<span style="font-weight: 500; color: {{e.runColor}}">{{e.label}}</span>
+<span style="color: #6B6B6B; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">{{e.range}}</span>
+</button>
+<sc-if value="{{e.open}}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 4px 12px; padding: 4px 0 6px 22px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #525252">
+<sc-for list="{{e.polls}}" as="p" hint-placeholder-count="6"><span>{{p}}</span></sc-for>
+<sc-if value="{{e.hasMore}}" hint-placeholder-val="{{ false }}"><span style="color: #6B6B6B; font-family: Inter, ui-sans-serif, system-ui, sans-serif">+ {{e.more}} more</span></sc-if>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+</div>
+</li>
+</sc-for>
+</ol>
+
+<div style="display: flex; justify-content: center; padding-left: 0">
+<button type="button" class="tl-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg>Load older polls</button>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":2860}}'>
+var TL_M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function tlD(m, d, h) { return Date.UTC(2026, m - 1, d, h, 16); }
+function tlPad(n) { return n < 10 ? '0' + n : '' + n; }
+function tlFmt(ts) {
+  var d = new Date(ts);
+  var mo = d.getUTCMonth(), day = d.getUTCDate();
+  var date = (mo === 11 && day === 1) ? 'Today' : (mo === 10 && day === 30) ? 'Yesterday' : TL_M[mo] + ' ' + day;
+  var time = tlPad(d.getUTCHours()) + ':' + tlPad(d.getUTCMinutes());
+  return { date: date, time: time, full: date + ', ' + time };
+}
+function tlTok(list) { return list.map(function (p) { return { x: p[1], same: p[0] === 's', del: p[0] === 'd', ins: p[0] === 'i' }; }); }
+var TL_ENTRIES = [
+  { k: 'run', id: 'r1', end: tlD(12, 1, 14), n: 4 },
+  { k: 'fail', id: 'f1', at: tlD(12, 1, 10), reason: 'Source rate limit (HTTP 429)' },
+  { k: 'run', id: 'r2', end: tlD(12, 1, 9), n: 6 },
+  { k: 'chg', id: 'c1', at: tlD(12, 1, 3), src: 'rule', summary: 'Tagline reverted to an earlier version (A/B test)',
+    fields: [{ name: 'Tagline', type: 'text', tokens: [['d', 'AI that fills your pipeline'], ['i', 'The CRM that sells for you']] }] },
+  { k: 'run', id: 'r3', end: tlD(12, 1, 2), n: 33 },
+  { k: 'chg', id: 'c2', at: tlD(11, 29, 17), src: 'ai', summary: 'Acme is testing an AI-first pitch: a new tagline, and a description rewritten around automatic lead scoring and AI-drafted follow-up emails. The “for small teams” positioning is gone.',
+    fields: [
+      { name: 'Tagline', type: 'text', tokens: [['d', 'The CRM that sells for you'], ['i', 'AI that fills your pipeline']] },
+      { name: 'Description', type: 'text', tokens: [['s', 'Acme CRM '], ['d', 'is the simple CRM for small teams.'], ['i', 'uses AI to score every lead and draft follow-up emails for you.'], ['s', ' Track deals, log calls and see your pipeline at a glance. …']],
+        full: 'Acme CRM uses AI to score every lead and draft follow-up emails for you. Track deals, log calls and see your pipeline at a glance. Now syncs with Gmail and Outlook. Import contacts from a CSV and invite your whole team on any plan.' }
+    ] },
+  { k: 'run', id: 'r4', end: tlD(11, 29, 16), n: 31 },
+  { k: 'quiet', id: 'q1', at: tlD(11, 28, 9), promoBefore: 'Early Black Friday: 15% off annual plans', promoAfter: 'Black Friday: 20% off annual plans' },
+  { k: 'run', id: 'r5', end: tlD(11, 28, 8), n: 23 },
+  { k: 'chg', id: 'c3', at: tlD(11, 27, 9), src: 'rule', summary: 'Price went up from $49 to $59 / month',
+    fields: [{ name: 'Price', type: 'pair', before: '$49/mo', after: '$59/mo', delta: '+$10 · +20%' }] },
+  { k: 'run', id: 'r6', end: tlD(11, 27, 8), n: 311 },
+  { k: 'chg', id: 'c4', at: tlD(11, 14, 9), src: 'none', reason: 'daily LLM limit reached', reasonHint: 'The field changes below are complete.',
+    fields: [{ name: 'Description', type: 'text', tokens: [['s', '… see your pipeline at a glance.'], ['i', ' Now syncs with Gmail and Outlook.']] }] },
+  { k: 'run', id: 'r7', end: tlD(11, 14, 8), n: 216 },
+  { k: 'chg', id: 'c5', at: tlD(11, 5, 8), src: 'rule', summary: 'Listing is back',
+    fields: [{ name: 'Status', type: 'pair', before: 'Not found (404)', after: 'OK' }] },
+  { k: 'gone', id: 'g1', end: tlD(11, 5, 7), n: 41 },
+  { k: 'chg', id: 'c6', at: tlD(11, 3, 14), src: 'rule', summary: 'Listing removed',
+    fields: [{ name: 'Status', type: 'pair', before: 'OK', after: 'Not found (404)' }] }
+];
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { filter: 'all', open: {} };
+  }
+  toggle(key) {
+    var o = Object.assign({}, this.state.open);
+    o[key] = !o[key];
+    this.setState({ open: o });
+  }
+  renderVals() {
+    var self = this;
+    var s = this.state;
+    var src = s.filter === 'changes' ? TL_ENTRIES.filter(function (e) { return e.k === 'chg'; }) : TL_ENTRIES;
+    var entries = src.map(function (e, i) {
+      var next = src[i + 1];
+      var isRunLike = e.k === 'run' || e.k === 'gone';
+      var out = {
+        isChg: e.k === 'chg', isQuiet: e.k === 'quiet', isFail: e.k === 'fail', isRun: e.k === 'run', isGone: e.k === 'gone', isRunLike: isRunLike,
+        showTime: !isRunLike,
+        gap: e.k === 'chg' ? '22px' : (next && next.k === 'chg' ? '18px' : '10px')
+      };
+      if (!isRunLike) {
+        var f = tlFmt(e.at);
+        out.date = f.date; out.time = f.time; out.full = f.full;
+      }
+      if (isRunLike) {
+        var start = e.end - (e.n - 1) * 3600000;
+        var a = tlFmt(start), b = tlFmt(e.end);
+        out.range = a.full + ' – ' + (a.date === b.date ? b.time : b.full);
+        out.label = e.k === 'gone' ? e.n + ' polls · listing still not found (404)' : e.n + ' polls, no change';
+        out.runColor = e.k === 'gone' ? '#404040' : '#525252';
+        var isOpen = !!s.open[e.id];
+        out.open = isOpen; out.openAttr = isOpen ? 'true' : 'false';
+        out.chevron = isOpen ? 'rotate(90deg)' : 'none';
+        out.toggle = function () { self.toggle(e.id); };
+        var shown = Math.min(e.n, 24), polls = [];
+        for (var k = 0; k < shown; k++) { polls.push(tlFmt(e.end - k * 3600000).full); }
+        out.polls = polls; out.hasMore = e.n > shown; out.more = e.n - shown;
+      }
+      if (e.k === 'fail') { out.reason = e.reason; }
+      if (e.k === 'quiet') { out.promoBefore = e.promoBefore; out.promoAfter = e.promoAfter; }
+      if (e.k === 'chg') {
+        out.summary = e.summary || '';
+        out.hasSummary = !!e.summary; out.noSummary = !e.summary;
+        out.reason = e.reason || ''; out.reasonHint = e.reasonHint || '';
+        out.isAi = e.src === 'ai'; out.isRule = e.src === 'rule';
+        out.fields = e.fields.map(function (fd, j) {
+          var key = e.id + ':' + j;
+          var op = !!s.open[key];
+          return {
+            name: fd.name,
+            isText: fd.type === 'text', isPair: fd.type === 'pair',
+            tokens: fd.tokens ? tlTok(fd.tokens) : [],
+            before: fd.before || '', after: fd.after || '',
+            hasDelta: !!fd.delta, delta: fd.delta || '',
+            canExpand: !!fd.full, full: fd.full || '', open: op, openAttr: op ? 'true' : 'false',
+            toggleLabel: op ? 'Hide full description' : 'Show full description',
+            toggle: function () { self.toggle(key); }
+          };
+        });
+      }
+      return out;
+    });
+    var dOpen = !!s.open.desc;
+    return {
+      descOpen: dOpen, descClosed: !dOpen, descOpenAttr: dOpen ? 'true' : 'false',
+      descLabel: dOpen ? 'Show less' : 'Show full description',
+      toggleDesc: function () { self.toggle('desc'); },
+      entries: entries,
+      allCls: s.filter === 'all' ? 'tl-seg tl-seg-on' : 'tl-seg',
+      chgCls: s.filter === 'changes' ? 'tl-seg tl-seg-on' : 'tl-seg',
+      allPressed: s.filter === 'all' ? 'true' : 'false',
+      chgPressed: s.filter === 'changes' ? 'true' : 'false',
+      showAll: function () { self.setState({ filter: 'all' }); },
+      showChanges: function () { self.setState({ filter: 'changes' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

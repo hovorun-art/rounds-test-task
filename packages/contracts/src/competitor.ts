@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LastPollSchema } from './snapshot.js';
 
 export const CompetitorIdSchema = z
   .string()
@@ -16,7 +17,11 @@ export const CompetitorIdSchema = z
 
 export const AddCompetitorRequestSchema = z.object({ id: CompetitorIdSchema });
 
-export const CompetitorSchema = z.object({ id: z.string(), createdAt: z.iso.datetime() });
+export const CompetitorSchema = z.object({
+  id: z.string(),
+  createdAt: z.iso.datetime(),
+  lastPoll: LastPollSchema.nullable(),
+});
 
 export const CompetitorListSchema = z.array(CompetitorSchema);
 

@@ -16,6 +16,69 @@ describe('ServerConfigSchema', () => {
     expect(config.PORT).toBe(3000);
   });
 
+  it('polling settings are read with defaults', () => {
+    const config = ServerConfigSchema.parse(validEnv);
+
+    expect(config).toMatchObject({
+      POLL_INTERVAL_SECONDS: 900,
+      SOURCE_REQUESTS_PER_SECOND: 4,
+      SOURCE_REQUEST_TIMEOUT_SECONDS: 10,
+      POLL_DEADLINE_SECONDS: 120,
+      POLL_STUCK_MARGIN_SECONDS: 30,
+    });
+  });
+
+  it('refuses a poll deadline shorter than the request timeout', () => {
+    const result = ServerConfigSchema.safeParse({
+      ...validEnv,
+      SOURCE_REQUEST_TIMEOUT_SECONDS: '60',
+      POLL_DEADLINE_SECONDS: '30',
+    });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['POLL_DEADLINE_SECONDS']]);
+  });
+
+  it('accepts a poll deadline equal to the request timeout', () => {
+    const config = ServerConfigSchema.parse({
+      ...validEnv,
+      SOURCE_REQUEST_TIMEOUT_SECONDS: '30',
+      POLL_DEADLINE_SECONDS: '30',
+    });
+
+    expect(config.POLL_DEADLINE_SECONDS).toBe(30);
+  });
+
+  it('reads polling settings given as text over the defaults', () => {
+    const config = ServerConfigSchema.parse({
+      ...validEnv,
+      POLL_INTERVAL_SECONDS: '60',
+      SOURCE_REQUESTS_PER_SECOND: '2.5',
+      SOURCE_REQUEST_TIMEOUT_SECONDS: '5',
+      POLL_DEADLINE_SECONDS: '20',
+      POLL_STUCK_MARGIN_SECONDS: '10',
+    });
+
+    expect(config).toMatchObject({
+      POLL_INTERVAL_SECONDS: 60,
+      SOURCE_REQUESTS_PER_SECOND: 2.5,
+      SOURCE_REQUEST_TIMEOUT_SECONDS: 5,
+      POLL_DEADLINE_SECONDS: 20,
+      POLL_STUCK_MARGIN_SECONDS: 10,
+    });
+  });
+
+  it.each([
+    ['POLL_INTERVAL_SECONDS', '0'],
+    ['SOURCE_REQUESTS_PER_SECOND', '-1'],
+    ['SOURCE_REQUEST_TIMEOUT_SECONDS', 'ten'],
+    ['POLL_DEADLINE_SECONDS', '0'],
+    ['POLL_STUCK_MARGIN_SECONDS', '-5'],
+  ])('refuses %s set to %s', (variable, value) => {
+    const result = ServerConfigSchema.safeParse({ ...validEnv, [variable]: value });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toContainEqual([variable]);
+  });
+
   it('Missing variable', () => {
     const result = ServerConfigSchema.safeParse({ ...validEnv, LISTING_SOURCE_BASE_URL: undefined });
 
