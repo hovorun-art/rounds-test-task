@@ -7,6 +7,7 @@ import type { Logger } from '../logging/logger.js';
 const HTTP_STATUS: Record<ErrorCode, number> = {
   NOT_FOUND: 404,
   VALIDATION_FAILED: 400,
+  CONFLICT: 409,
   INTERNAL: 500,
 };
 

@@ -1,5 +1,10 @@
 import { DomainError } from '@competitor-pulse/kernel';
-import { type ArgumentsHost, BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  type ArgumentsHost,
+  BadRequestException,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import { describe, expect, it } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
@@ -23,6 +28,7 @@ describe('HttpErrorFilter', () => {
   it.each([
     ['NOT_FOUND', 404],
     ['VALIDATION_FAILED', 400],
+    ['CONFLICT', 409],
     ['INTERNAL', 500],
   ] as const)('answers a DomainError %s with status %i and its body', (code, status) => {
     const answer = answerTo(new DomainError({ code, message: 'Refused', details: { id: 'acme' } }));
@@ -52,6 +58,14 @@ describe('HttpErrorFilter', () => {
     expect(answer.body).toEqual({ code: 'INTERNAL', message: 'Internal server error', details: {} });
   });
 
+  it('answers a Nest server error with INTERNAL and logs it', () => {
+    const answer = answerTo(new InternalServerErrorException('pool exhausted'));
+
+    expect(answer.status).toBe(500);
+    expect(answer.body).toEqual({ code: 'INTERNAL', message: 'Internal server error', details: {} });
+    expect(answer.logger.error).toHaveBeenCalledOnce();
+  });
+
   it('logs an unknown error', () => {
     const answer = answerTo(new Error('password=secret'));
 
@@ -61,8 +75,12 @@ describe('HttpErrorFilter', () => {
     });
   });
 
-  it('does not log an expected error', () => {
-    const answer = answerTo(new DomainError({ code: 'NOT_FOUND', message: 'No such competitor' }));
+  it.each([
+    ['a DomainError', new DomainError({ code: 'NOT_FOUND', message: 'No such competitor' })],
+    ['a Nest 404', new NotFoundException('Cannot GET /api/x')],
+    ['a Nest 400', new BadRequestException('Unexpected token in JSON')],
+  ])('does not log an expected error: %s', (_case, error) => {
+    const answer = answerTo(error);
 
     expect(answer.logger.error).not.toHaveBeenCalled();
   });

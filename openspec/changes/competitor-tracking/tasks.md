@@ -4,10 +4,10 @@
 
 Owns: packages/kernel/src/error-codes.ts, packages/service-kit/src/errors/**, packages/contracts/src/competitor.ts, packages/contracts/src/competitor.test.ts, packages/contracts/src/index.ts · Depends on: none · Done when: npm run check
 
-- [ ] 1.1 Test that `CONFLICT` maps to `409` with the uniform body (packages/service-kit/src/errors/http-error.filter.test.ts)
-- [ ] 1.2 `CONFLICT` in ERROR_CODES (packages/kernel/src/error-codes.ts) and its `409` in the exception filter's status table (packages/service-kit/src/errors/http-error.filter.ts)
-- [ ] 1.3 Test "Surrounding spaces are stripped", "Any characters but a slash are accepted" and "Invalid id is refused" (packages/contracts/src/competitor.test.ts, on AddCompetitorRequestSchema)
-- [ ] 1.4 CompetitorIdSchema (trimmed, non-empty, no `/`, at most 100 characters), AddCompetitorRequestSchema, CompetitorSchema `{ id, addedAt }` and CompetitorListSchema (packages/contracts/src/competitor.ts), exported from index.ts
+- [x] 1.1 Test that `CONFLICT` maps to `409` with the uniform body (packages/service-kit/src/errors/http-error.filter.test.ts)
+- [x] 1.2 `CONFLICT` in ERROR_CODES (packages/kernel/src/error-codes.ts) and its `409` in the exception filter's status table (packages/service-kit/src/errors/http-error.filter.ts)
+- [x] 1.3 Test "Surrounding spaces are stripped", "Any characters but a slash are accepted" and "Invalid id is refused" (packages/contracts/src/competitor.test.ts, on AddCompetitorRequestSchema)
+- [x] 1.4 CompetitorIdSchema (trimmed, non-empty, no `/`, at most 100 characters), AddCompetitorRequestSchema, CompetitorSchema `{ id, addedAt }` and CompetitorListSchema (packages/contracts/src/competitor.ts), exported from index.ts
 
 ## 2. Competitors in the server
 
