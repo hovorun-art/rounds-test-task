@@ -25,8 +25,8 @@ Owns: packages/service-kit/** (except package.json), apps/server/** (except pack
 
 Owns: apps/web/** (except package.json) · Depends on: 1 · Done when: npm run check
 
-- [ ] 3.1 Test "Web app shows its page" (apps/web/src/features/home/home-page.test.tsx)
-- [ ] 3.2 apps/web: Vite config with /api proxy for dev, main.tsx with TanStack Query and i18next providers, locales/en.json with the app name, src/features/home/home-page.tsx, src/test-server.ts (MSW), src/styles.css
+- [x] 3.1 Test "Web app shows its page" (apps/web/src/features/home/home-page.test.tsx)
+- [x] 3.2 apps/web: Vite config with /api proxy for dev, main.tsx with TanStack Query and i18next providers, locales/en.json with the app name, src/features/home/home-page.tsx, src/test-server.ts (MSW), src/styles.css
 
 ## 4. Compose stack and images
 
