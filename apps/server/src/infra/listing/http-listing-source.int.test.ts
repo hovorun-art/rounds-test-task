@@ -9,16 +9,15 @@ describe('HttpListingSource', () => {
   let server: Server;
   let handle: Handler;
   let source: HttpListingSource;
+  let quickSource: HttpListingSource;
   let port: number;
 
   beforeAll(async () => {
     server = createServer((req, res) => handle(req, res));
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     port = (server.address() as AddressInfo).port;
-    source = new HttpListingSource({
-      baseUrl: `http://127.0.0.1:${port}`,
-      requestTimeoutSeconds: 0.2,
-    });
+    source = new HttpListingSource({ baseUrl: `http://127.0.0.1:${port}`, requestTimeoutSeconds: 2 });
+    quickSource = new HttpListingSource({ baseUrl: `http://127.0.0.1:${port}`, requestTimeoutSeconds: 0.2 });
   });
 
   afterAll(async () => {
@@ -47,7 +46,7 @@ describe('HttpListingSource', () => {
     };
     const slashed = new HttpListingSource({
       baseUrl: `http://127.0.0.1:${port}/`,
-      requestTimeoutSeconds: 0.2,
+      requestTimeoutSeconds: 2,
     });
 
     await slashed.fetch({ competitorId: 'acme-crm' });
@@ -86,11 +85,11 @@ describe('HttpListingSource', () => {
   });
 
   it.each([
-    ['is missing', undefined],
-    ['is 0', '0'],
-    ['is not a number', 'soon'],
-  ])('answers rate limited with 1 second when Retry-After %s', async (_name, retryAfter) => {
-    handle = (_req, res) => res.writeHead(429, retryAfter === undefined ? {} : { 'retry-after': retryAfter }).end('{}');
+    ['is missing', {}],
+    ['is 0', { 'retry-after': '0' }],
+    ['is not a number', { 'retry-after': 'soon' }],
+  ])('answers rate limited with 1 second when Retry-After %s', async (_name, headers) => {
+    handle = (_req, res) => res.writeHead(429, headers).end('{}');
 
     expect(await source.fetch({ competitorId: 'acme-crm' })).toEqual({
       kind: 'RATE_LIMITED',
@@ -101,7 +100,19 @@ describe('HttpListingSource', () => {
   it('keeps a timeout as a failure with its reason', async () => {
     handle = () => undefined;
 
-    expect(await source.fetch({ competitorId: 'acme-crm' })).toEqual({
+    expect(await quickSource.fetch({ competitorId: 'acme-crm' })).toEqual({
+      kind: 'FAILED',
+      failure: 'TIMEOUT',
+    });
+  });
+
+  it('keeps a body that stops mid-way as a timeout', async () => {
+    handle = (_req, res) => {
+      res.writeHead(200);
+      res.write('{"ti');
+    };
+
+    expect(await quickSource.fetch({ competitorId: 'acme-crm' })).toEqual({
       kind: 'FAILED',
       failure: 'TIMEOUT',
     });
@@ -132,8 +143,23 @@ describe('HttpListingSource', () => {
     });
   });
 
-  it.each([[500], [204], [301]])('keeps a %i status as a failure with its reason', async (status) => {
+  it.each([[500], [204]])('keeps a %i status as a failure with its reason', async (status) => {
     handle = (_req, res) => res.writeHead(status).end();
+
+    expect(await source.fetch({ competitorId: 'acme-crm' })).toEqual({
+      kind: 'FAILED',
+      failure: 'ERROR_STATUS',
+    });
+  });
+
+  it('keeps a 301 with a Location as a failure instead of following it', async () => {
+    handle = (req, res) => {
+      if (req.url === '/moved') {
+        res.writeHead(200).end('{"title":"Moved"}');
+        return;
+      }
+      res.writeHead(301, { location: '/moved' }).end();
+    };
 
     expect(await source.fetch({ competitorId: 'acme-crm' })).toEqual({
       kind: 'FAILED',

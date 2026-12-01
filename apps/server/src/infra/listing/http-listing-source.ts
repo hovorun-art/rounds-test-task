@@ -18,7 +18,10 @@ export class HttpListingSource implements ListingSource {
   async fetch(req: FetchListingSourceRequest): Promise<FetchListingSourceResponse> {
     const url = `${this.p.baseUrl.replace(/\/$/, '')}/listings/${encodeURIComponent(req.competitorId)}`;
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(this.p.requestTimeoutSeconds * 1000) });
+      const response = await fetch(url, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(this.p.requestTimeoutSeconds * 1000),
+      });
       if (response.status === 404) {
         return { kind: 'NOT_LISTED' };
       }

@@ -12,8 +12,7 @@ const STARTED = at('2026-12-01T09:00:00Z');
 const listedAt = (
   id: bigint,
   fetchedAt: string,
-  changed = false,
-  stateId: number | null = null,
+  { changed = false, stateId = null }: { changed?: boolean; stateId?: number | null } = {},
 ): FinishSnapshotRepositoryRequest => ({
   id,
   fetchedAt: at(fetchedAt),
@@ -21,6 +20,15 @@ const listedAt = (
   failure: null,
   stateId,
   changed,
+});
+
+const notListedAt = (id: bigint, fetchedAt: string): FinishSnapshotRepositoryRequest => ({
+  id,
+  fetchedAt: at(fetchedAt),
+  outcome: 'NOT_LISTED',
+  failure: null,
+  stateId: null,
+  changed: true,
 });
 
 const failedAt = (id: bigint, fetchedAt: string): FinishSnapshotRepositoryRequest => ({
@@ -96,7 +104,7 @@ describe('PrismaSnapshotRepository', () => {
       const state = await raw.listingState.create({ data: { competitorId: 'acme-crm', hash: 'h1', raw: {} } });
       const poll = await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
 
-      await repository.finish(listedAt(poll.id, '2026-12-01T10:00:00Z', true, state.id));
+      await repository.finish(listedAt(poll.id, '2026-12-01T10:00:00Z', { changed: true, stateId: state.id }));
 
       expect(await repository.list({ competitorId: 'acme-crm' })).toEqual([
         expect.objectContaining({
@@ -117,7 +125,7 @@ describe('PrismaSnapshotRepository', () => {
       const poll = await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
       await repository.finish(failedAt(poll.id, '2026-12-01T10:00:00Z'));
 
-      const done = await repository.finish(listedAt(poll.id, '2026-12-01T11:00:00Z', true));
+      const done = await repository.finish(listedAt(poll.id, '2026-12-01T11:00:00Z', { changed: true }));
 
       expect(done).toBe(false);
       expect(await repository.list({ competitorId: 'acme-crm' })).toEqual([
@@ -140,6 +148,16 @@ describe('PrismaSnapshotRepository', () => {
       ]),
     );
     expect(starts).toHaveLength(2);
+  });
+
+  it('leaves out a deleted poll from the latest poll start', async () => {
+    await repository.add({ competitorId: 'acme-crm', startedAt: at('2026-12-01T09:00:00Z') });
+    const removed = await repository.add({ competitorId: 'acme-crm', startedAt: at('2026-12-01T09:15:00Z') });
+    await softDeleted(removed.id);
+
+    expect(await repository.findLatestStarts()).toEqual([
+      { competitorId: 'acme-crm', startedAt: at('2026-12-01T09:00:00Z') },
+    ]);
   });
 
   it('answers no poll start when there are no polls', async () => {
@@ -193,21 +211,27 @@ describe('PrismaSnapshotRepository', () => {
       expect(page.map((poll) => poll.id)).toEqual([second.id, first.id]);
     });
 
-    it('lists only the polls finished before a time, up to a limit', async () => {
+    it('lists polls finished before a time', async () => {
       const first = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const second = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
-      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T12:00:00Z'));
+      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
 
-      const page = await repository.list({ competitorId: 'acme-crm', before: at('2026-12-01T12:00:00Z'), limit: 1 });
-      const rest = await repository.list({ competitorId: 'acme-crm', before: at('2026-12-01T11:00:00Z') });
+      const page = await repository.list({ competitorId: 'acme-crm', before: at('2026-12-01T11:00:00Z') });
 
-      expect(page.map((poll) => poll.id)).toEqual([second.id]);
-      expect(rest.map((poll) => poll.id)).toEqual([first.id]);
+      expect(page.map((poll) => poll.id)).toEqual([first.id]);
+    });
+
+    it('lists up to a limit', async () => {
+      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
+      const newest = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
+
+      const page = await repository.list({ competitorId: 'acme-crm', limit: 1 });
+
+      expect(page.map((poll) => poll.id)).toEqual([newest.id]);
     });
 
     it('lists only the changed polls', async () => {
       await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const changed = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z', true));
+      const changed = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z', { changed: true }));
 
       const page = await repository.list({ competitorId: 'acme-crm', changed: true });
 
@@ -282,7 +306,19 @@ describe('PrismaSnapshotRepository', () => {
       expect(previous?.id).toBe(newest.id);
     });
 
+    it('answers a not-listed poll as the previous one', async () => {
+      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
+      const notListed = await finished('acme-crm', (id) => notListedAt(id, '2026-12-01T11:00:00Z'));
+      const current = await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
+
+      const previous = await repository.findPrevious({ competitorId: 'acme-crm', beforeId: current.id });
+
+      expect(previous?.id).toBe(notListed.id);
+    });
+
     it('answers null when the competitor has no poll', async () => {
+      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
+
       expect(await repository.findPrevious({ competitorId: 'orbit-hr' })).toBeNull();
     });
 
@@ -318,6 +354,15 @@ describe('PrismaSnapshotRepository', () => {
       const found = await repository.findFirst({ competitorId: 'acme-crm' });
 
       expect(found?.id).toBe(first.id);
+    });
+
+    it('answers a not-listed poll as the first one', async () => {
+      const notListed = await finished('acme-crm', (id) => notListedAt(id, '2026-12-01T10:00:00Z'));
+      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
+
+      const found = await repository.findFirst({ competitorId: 'acme-crm' });
+
+      expect(found?.id).toBe(notListed.id);
     });
 
     it('answers null when the competitor has no poll', async () => {
@@ -372,6 +417,15 @@ describe('PrismaSnapshotRepository', () => {
       await repository.add({ competitorId: 'orbit-hr', startedAt: STARTED });
 
       const last = await repository.findLast({ competitorIds: ['acme-crm', 'orbit-hr'] });
+
+      expect(last).toEqual([expect.objectContaining({ id: acme.id })]);
+    });
+
+    it('leaves out competitors not asked for', async () => {
+      const acme = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
+      await finished('orbit-hr', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
+
+      const last = await repository.findLast({ competitorIds: ['acme-crm'] });
 
       expect(last).toEqual([expect.objectContaining({ id: acme.id })]);
     });

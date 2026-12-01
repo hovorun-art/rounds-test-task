@@ -75,6 +75,15 @@ describe('PrismaListingStateRepository', () => {
     expect(found?.listing).toEqual(listing);
   });
 
+  it('finds the state of the given hash', async () => {
+    await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+    await repository.add({ competitorId: 'acme-crm', hash: 'h2', listing: LISTING, raw: {} });
+
+    const found = await repository.find({ competitorId: 'acme-crm', hash: 'h2' });
+
+    expect(found?.hash).toBe('h2');
+  });
+
   it('does not find the hash of another competitor', async () => {
     await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
 
@@ -89,10 +98,10 @@ describe('PrismaListingStateRepository', () => {
   });
 
   it('creates a state for each competitor that has the same hash', async () => {
-    const acme = await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
-    const orbit = await repository.add({ competitorId: 'orbit-hr', hash: 'h1', listing: LISTING, raw: {} });
+    await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
 
-    expect(orbit.id).not.toBe(acme.id);
+    await repository.add({ competitorId: 'orbit-hr', hash: 'h1', listing: LISTING, raw: {} });
+
     expect(await raw.listingState.count()).toBe(2);
   });
 
