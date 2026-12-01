@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Competitor list · states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D4ED8}a:hover{color:#1E3A8A}
+.st-inp{box-sizing:border-box;width:100%;height:44px;padding:0 12px;border-radius:8px;border:1px solid #D4D4D4;background:#FFFFFF;font:inherit;font-size:14px;color:#0A0A0A;outline:none}
+.st-inp::placeholder{color:#8A8A8A}
+.st-inp-err{border-color:#B91C1C;box-shadow:0 0 0 3px rgba(185,28,28,.12)}
+.st-btn{height:44px;padding:0 16px;border-radius:8px;border:0;background:#0A0A0A;color:#FFFFFF;font:inherit;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;flex:none}
+.st-btn2{height:36px;padding:0 14px;border-radius:8px;border:1px solid #D4D4D4;background:#FFFFFF;color:#0A0A0A;font:inherit;font-size:13px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.st-sk{background:#EDEDED;border-radius:4px;height:10px}
+@keyframes stp{0%{opacity:1}50%{opacity:.45}100%{opacity:1}}
+.st-pulse{animation:stp 1.4s ease-in-out infinite}
+</style>
+</helmet>
+<div style="width: 1280px; min-height: 1460px; box-sizing: border-box; padding: 56px 48px 64px; background: #F4F4F5; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #0A0A0A; font-size: 14px; line-height: 1.45; display: flex; flex-direction: column; gap: 40px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0; font-size: 12px; font-weight: 500; color: #6B6B6B; text-transform: uppercase; letter-spacing: 0.06em">Screen 1 · Competitor list</p>
+<h1 style="margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em">States and add-form errors</h1>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px">
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #404040">Loading</h2>
+<div aria-busy="true" style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; overflow: hidden">
+<div style="padding: 12px 16px; border-bottom: 1px solid #E5E5E5; display: flex; justify-content: space-between; align-items: center"><span style="font-size: 13px; font-weight: 600">Tracked competitors</span><span style="font-size: 12px; color: #6B6B6B">Loading…</span></div>
+<div class="st-pulse" style="display: flex; flex-direction: column">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 96px 80px; gap: 16px; align-items: center; padding: 18px 16px; border-bottom: 1px solid #EFEFEF"><div class="st-sk" style="width: 46%"></div><div class="st-sk" style="height: 20px; border-radius: 999px"></div><div class="st-sk"></div></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 96px 80px; gap: 16px; align-items: center; padding: 18px 16px; border-bottom: 1px solid #EFEFEF"><div class="st-sk" style="width: 30%"></div><div class="st-sk" style="width: 60%"></div><div class="st-sk"></div></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 96px 80px; gap: 16px; align-items: center; padding: 18px 16px; border-bottom: 1px solid #EFEFEF"><div class="st-sk" style="width: 58%"></div><div class="st-sk" style="width: 60%"></div><div class="st-sk"></div></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 96px 80px; gap: 16px; align-items: center; padding: 18px 16px"><div class="st-sk" style="width: 38%"></div><div class="st-sk" style="height: 20px; border-radius: 999px"></div><div class="st-sk"></div></div>
+</div>
+</div>
+<p style="margin: 0; font-size: 12px; color: #6B6B6B">Skeleton keeps row height, so the page doesn’t jump when data arrives. The add form stays usable.</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #404040">Empty</h2>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 48px 24px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center">
+<span style="width: 40px; height: 40px; border-radius: 10px; background: #F2F2F2; color: #525252; display: inline-flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg></span>
+<p style="margin: 0; font-size: 15px; font-weight: 600">No competitors are tracked yet.</p>
+<p style="margin: 0; font-size: 13px; color: #525252; max-width: 360px; text-wrap: pretty">Add a competitor id in the field above, for example <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; background: #F2F2F2; padding: 1px 5px; border-radius: 4px">acme-crm</span>. Its listing is polled on schedule and every snapshot is kept.</p>
+<button type="button" class="st-btn2" style="margin-top: 6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>Add your first competitor</button>
+</div>
+<p style="margin: 0; font-size: 12px; color: #6B6B6B">The button focuses the id field.</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #404040">Load error</h2>
+<div role="alert" style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 40px 24px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center">
+<span style="width: 40px; height: 40px; border-radius: 10px; background: #FEF2F2; color: #B91C1C; display: inline-flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"></path><path d="M12 10v4"></path><path d="M12 17v.01"></path></svg></span>
+<p style="margin: 0; font-size: 15px; font-weight: 600">Couldn’t load competitors</p>
+<p style="margin: 0; font-size: 13px; color: #525252">The server didn’t respond (HTTP 503).</p>
+<button type="button" class="st-btn2" style="margin-top: 6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path><path d="M20 4v7h-7"></path></svg>Try again</button>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #404040">After Remove · after re-adding a removed id</h2>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 32px 24px; display: flex; flex-direction: column; align-items: center; gap: 14px">
+<div role="status" style="width: 100%; max-width: 520px; box-sizing: border-box; background: #0A0A0A; color: #FFFFFF; border-radius: 10px; padding: 10px 10px 10px 16px; display: flex; align-items: center; gap: 12px; font-size: 13px"><span style="flex: 1 1 auto">Stopped tracking “acme-crm”. History is kept — add the same id to bring it back.</span><button type="button" style="height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid #404040; background: transparent; color: #FFFFFF; font: inherit; font-weight: 500; cursor: pointer; flex: none">Undo</button></div>
+<div role="status" style="width: 100%; max-width: 520px; box-sizing: border-box; background: #0A0A0A; color: #FFFFFF; border-radius: 10px; padding: 10px 16px; display: flex; align-items: center; gap: 10px; font-size: 13px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12l5 5 9-10"></path></svg><span>Tracking “acme-crm” again. Its earlier history is back.</span></div>
+</div>
+<p style="margin: 0; font-size: 12px; color: #6B6B6B">No confirmation dialog: Remove is safe (history is kept) and undoable.</p>
+</section>
+</div>
+
+<section style="display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em">Add form · inline errors</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; color: #6B6B6B">409 · already tracked</span>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+<label style="font-size: 13px; font-weight: 500">Competitor id</label>
+<div style="display: flex; gap: 8px"><input class="st-inp st-inp-err" readonly="" value="acme-crm" aria-invalid="true"><button type="button" class="st-btn">Add</button></div>
+<p style="margin: 0; font-size: 13px; color: #B91C1C">“acme-crm” is already tracked. <a href="Timeline.dc.html" style="color: #B91C1C; font-weight: 500">Open its timeline</a></p>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; color: #6B6B6B">Invalid · empty</span>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+<label style="font-size: 13px; font-weight: 500">Competitor id</label>
+<div style="display: flex; gap: 8px"><input class="st-inp st-inp-err" readonly="" value="" placeholder="e.g. acme-crm or Acme CRM 2.0" aria-invalid="true"><button type="button" class="st-btn">Add</button></div>
+<p style="margin: 0; font-size: 13px; color: #B91C1C">Enter a competitor id.</p>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; color: #6B6B6B">Invalid · “.” or “..”</span>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+<label style="font-size: 13px; font-weight: 500">Competitor id</label>
+<div style="display: flex; gap: 8px"><input class="st-inp st-inp-err" readonly="" value=".." aria-invalid="true"><button type="button" class="st-btn">Add</button></div>
+<p style="margin: 0; font-size: 13px; color: #B91C1C">An id can’t be “.” or “..”.</p>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; color: #6B6B6B">Invalid · contains “/”</span>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+<label style="font-size: 13px; font-weight: 500">Competitor id</label>
+<div style="display: flex; gap: 8px"><input class="st-inp st-inp-err" readonly="" value="acme/crm" aria-invalid="true"><button type="button" class="st-btn">Add</button></div>
+<p style="margin: 0; font-size: 13px; color: #B91C1C">An id can’t contain “/”.</p>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; color: #6B6B6B">Invalid · control characters (e.g. pasted with a tab)</span>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+<label style="font-size: 13px; font-weight: 500">Competitor id</label>
+<div style="display: flex; gap: 8px"><input class="st-inp st-inp-err" readonly="" value="acme  crm" aria-invalid="true"><button type="button" class="st-btn">Add</button></div>
+<p style="margin: 0; font-size: 13px; color: #B91C1C">An id can’t contain control characters (tabs, line breaks).</p>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; color: #6B6B6B">Invalid · longer than 100</span>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+<label style="font-size: 13px; font-weight: 500">Competitor id</label>
+<div style="display: flex; gap: 8px"><input class="st-inp st-inp-err" readonly="" value="zenstack-enterprise-edition-for-distributed-sales-teams-eu-west-and-apac-with-sso" aria-invalid="true"><button type="button" class="st-btn">Add</button></div>
+<p style="margin: 0; font-size: 13px; color: #B91C1C; display: flex; justify-content: space-between; gap: 8px"><span>Too long: 112 characters. The limit is 100.</span><span style="font-variant-numeric: tabular-nums">112/100</span></p>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; color: #6B6B6B">Generic failure (5xx, network)</span>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+<label style="font-size: 13px; font-weight: 500">Competitor id</label>
+<div style="display: flex; gap: 8px"><input class="st-inp" readonly="" value="Bolt Analytics"><button type="button" class="st-btn">Add</button></div>
+<p style="margin: 0; font-size: 13px; color: #B91C1C">Couldn’t add “Bolt Analytics”. Something went wrong on our side — try again.</p>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; color: #6B6B6B">Submitting</span>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+<label style="font-size: 13px; font-weight: 500">Competitor id</label>
+<div style="display: flex; gap: 8px"><input class="st-inp" readonly="" value="Bolt Analytics"><button type="button" class="st-btn" disabled="" style="background: #525252; cursor: default">Adding…</button></div>
+<p style="margin: 0; font-size: 12px; color: #6B6B6B">Field keeps its value; the button is disabled to stop double-submit.</p>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; color: #6B6B6B">Default hint</span>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+<label style="font-size: 13px; font-weight: 500">Competitor id</label>
+<div style="display: flex; gap: 8px"><input class="st-inp" readonly="" value="" placeholder="e.g. acme-crm or Acme CRM 2.0"><button type="button" class="st-btn">Add</button></div>
+<p style="margin: 0; font-size: 12px; color: #6B6B6B">Any text up to 100 characters, spaces and any language allowed. Not “.” or “..”, no “/” or control characters.</p>
+</div>
+</div>
+
+</div>
+<p style="margin: 0; font-size: 12px; color: #6B6B6B">Errors show on submit and clear as soon as the user edits the field. The client checks the same rules as the server; 409 and generic failures come from the response.</p>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1460}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Competitor timeline · states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D4ED8}a:hover{color:#1E3A8A}
+.ts-btn2{height:36px;padding:0 14px;border-radius:8px;border:1px solid #D4D4D4;background:#FFFFFF;color:#0A0A0A;font:inherit;font-size:13px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.ts-sk{background:#EDEDED;border-radius:4px;height:10px}
+@keyframes tsp{0%{opacity:1}50%{opacity:.45}100%{opacity:1}}
+.ts-pulse{animation:tsp 1.4s ease-in-out infinite}
+.ts-del{background:#FEE2E2;color:#7F1D1D;text-decoration:line-through;text-decoration-color:rgba(127,29,29,.5);border-radius:3px;padding:1px 2px}
+.ts-ins{background:#DCFCE7;color:#14532D;text-decoration:none;border-radius:3px;padding:1px 2px}
+</style>
+</helmet>
+<div style="width: 1280px; min-height: 1760px; box-sizing: border-box; padding: 56px 48px 64px; background: #F4F4F5; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #0A0A0A; font-size: 14px; line-height: 1.45; display: flex; flex-direction: column; gap: 40px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0; font-size: 12px; font-weight: 500; color: #6B6B6B; text-transform: uppercase; letter-spacing: 0.06em">Screen 2 · Competitor timeline</p>
+<h1 style="margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em">States and summary variants</h1>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px">
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #404040">Loading</h2>
+<div aria-busy="true" class="ts-pulse" style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<div class="ts-sk" style="width: 30%; height: 18px"></div>
+<div class="ts-sk" style="width: 55%"></div>
+<div style="height: 96px; border-radius: 8px; background: #F2F2F2"></div>
+<div style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: start"><div class="ts-sk" style="width: 60px"></div><div style="height: 72px; border-radius: 8px; border: 1px solid #EDEDED"></div></div>
+<div style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: center"><div></div><div class="ts-sk" style="width: 40%"></div></div>
+</div>
+<p style="margin: 0; font-size: 12px; color: #6B6B6B">Header shows the id right away (known from the list); chart and polls load as skeletons.</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #404040">No polls yet</h2>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 20px; font-weight: 600; letter-spacing: -0.015em">Bolt Analytics</span><span style="font-size: 13px; color: #6B6B6B">Tracked since Today, 15:02</span></div>
+<div style="border: 1px dashed #D4D4D4; border-radius: 10px; padding: 36px 20px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6B6B6B" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+<p style="margin: 0; font-size: 15px; font-weight: 600">No polls yet</p>
+<p style="margin: 0; font-size: 13px; color: #525252; max-width: 340px">The first snapshot appears here after the next scheduled poll. Changes are found from the second poll on.</p>
+</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #404040">Load error</h2>
+<div role="alert" style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 40px 24px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center">
+<span style="width: 40px; height: 40px; border-radius: 10px; background: #FEF2F2; color: #B91C1C; display: inline-flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"></path><path d="M12 10v4"></path><path d="M12 17v.01"></path></svg></span>
+<p style="margin: 0; font-size: 15px; font-weight: 600">Couldn’t load the timeline</p>
+<p style="margin: 0; font-size: 13px; color: #525252">The server didn’t respond (HTTP 503).</p>
+<div style="display: flex; gap: 8px; margin-top: 6px"><button type="button" class="ts-btn2">Try again</button><a href="Main.dc.html" class="ts-btn2">Back to competitors</a></div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #404040">Competitor not found</h2>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 40px 24px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center">
+<span style="width: 40px; height: 40px; border-radius: 10px; background: #F2F2F2; color: #525252; display: inline-flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg></span>
+<p style="margin: 0; font-size: 15px; font-weight: 600">No competitor “acme-cmr”</p>
+<p style="margin: 0; font-size: 13px; color: #525252; max-width: 360px">It isn’t tracked. If it was removed, add the same id again on the list page to bring its history back.</p>
+<a href="Main.dc.html" class="ts-btn2" style="margin-top: 6px">Back to competitors</a>
+</div>
+</section>
+</div>
+
+<section style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em">Summary variants on a changed poll</h2>
+<p style="margin: 0; font-size: 13px; color: #525252">A missing summary is a neutral, dashed note — never red, never an alert. The diff below it is always shown in full.</p>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+
+<div style="display: flex; flex-direction: column; gap: 8px"><span style="font-size: 12px; color: #6B6B6B">AI summary</span>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 14px 16px; display: flex; justify-content: space-between; gap: 12px; align-items: flex-start"><p style="margin: 0; font-size: 15px; font-weight: 500">Bolt cut its Pro plan price and dropped the “14-day trial” mention from the tagline.</p><span style="display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; background: #F2F2F2; color: #525252; font-size: 12px; flex: none">AI summary</span></div></div>
+
+<div style="display: flex; flex-direction: column; gap: 8px"><span style="font-size: 12px; color: #6B6B6B">Rule summary (written by code)</span>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 14px 16px; display: flex; justify-content: space-between; gap: 12px; align-items: flex-start"><p style="margin: 0; font-size: 15px; font-weight: 500">Price went down from $120 to $99 / month</p><span style="display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; background: #F2F2F2; color: #525252; font-size: 12px; flex: none">Rule</span></div></div>
+
+<div style="display: flex; flex-direction: column; gap: 8px"><span style="font-size: 12px; color: #6B6B6B">Summary pending</span>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 14px 16px"><div style="display: inline-flex; align-items: flex-start; gap: 8px; padding: 7px 10px; border: 1px dashed #D4D4D4; border-radius: 8px; background: #FAFAFA; color: #404040; font-size: 13px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6B6B" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 2px"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg><span><span style="font-weight: 500">Summary pending.</span> <span style="color: #6B6B6B">It’s being written; the changes below are final.</span></span></div></div></div>
+
+<div style="display: flex; flex-direction: column; gap: 8px"><span style="font-size: 12px; color: #6B6B6B">LLM unavailable</span>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 14px 16px"><div style="display: inline-flex; align-items: flex-start; gap: 8px; padding: 7px 10px; border: 1px dashed #D4D4D4; border-radius: 8px; background: #FAFAFA; color: #404040; font-size: 13px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6B6B" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 2px"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5"></path><path d="M12 8v.01"></path></svg><span><span style="font-weight: 500">No summary: LLM unavailable.</span> <span style="color: #6B6B6B">The field changes below are complete.</span></span></div></div></div>
+
+<div style="display: flex; flex-direction: column; gap: 8px"><span style="font-size: 12px; color: #6B6B6B">Daily LLM limit reached</span>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 14px 16px"><div style="display: inline-flex; align-items: flex-start; gap: 8px; padding: 7px 10px; border: 1px dashed #D4D4D4; border-radius: 8px; background: #FAFAFA; color: #404040; font-size: 13px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6B6B" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 2px"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5"></path><path d="M12 8v.01"></path></svg><span><span style="font-weight: 500">No summary: daily LLM limit reached.</span> <span style="color: #6B6B6B">The field changes below are complete.</span></span></div></div></div>
+
+<div style="display: flex; flex-direction: column; gap: 8px"><span style="font-size: 12px; color: #6B6B6B">LLM answer unusable</span>
+<div style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 14px 16px"><div style="display: inline-flex; align-items: flex-start; gap: 8px; padding: 7px 10px; border: 1px dashed #D4D4D4; border-radius: 8px; background: #FAFAFA; color: #404040; font-size: 13px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6B6B" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 2px"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5"></path><path d="M12 8v.01"></path></svg><span><span style="font-weight: 500">No summary: the LLM answer was unusable.</span> <span style="color: #6B6B6B">The field changes below are complete.</span></span></div></div></div>
+
+<div style="display: flex; flex-direction: column; gap: 8px; grid-column: 1 / -1"><span style="font-size: 12px; color: #6B6B6B">No meaningful change (quiet row, not a card — e.g. only the promo banner moved)</span>
+<div style="background: #FAFAFA; border: 1px solid #E5E5E5; border-radius: 10px; padding: 12px 16px; display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 28px; font-size: 13px">
+<span style="text-align: right; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #6B6B6B">Nov 28<br>09:16</span>
+<div style="display: flex; flex-direction: column; gap: 4px"><span style="color: #404040">No meaningful change <span style="color: #6B6B6B">· only the promo banner changed</span></span><span style="font-size: 12px; color: #6B6B6B">Promo banner: <del>Early Black Friday: 15% off annual plans</del> → <span style="color: #404040">Black Friday: 20% off annual plans</span></span></div>
+</div></div>
+
+<div style="display: flex; flex-direction: column; gap: 8px; grid-column: 1 / -1"><span style="font-size: 12px; color: #6B6B6B">Failed poll (quiet, secondary)</span>
+<div style="background: #FAFAFA; border: 1px solid #E5E5E5; border-radius: 10px; padding: 12px 16px; display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 28px; font-size: 13px">
+<span style="text-align: right; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #6B6B6B">Today<br>10:16</span>
+<div style="display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline"><span style="color: #9A3412; font-weight: 500">Poll failed</span><span style="color: #6B6B6B">Source rate limit (HTTP 429)</span></div>
+</div></div>
+
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1760}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
