@@ -73,3 +73,6 @@ export interface SnapshotRepository {
 }
 
 export const SNAPSHOT_REPOSITORY = Symbol('SnapshotRepository');
+
+/** The finished polls a new poll is compared with: every one but FAILED. */
+export const COMPARABLE_POLL = { status: 'POLLED', outcome: { not: 'FAILED' } } as const satisfies SnapshotWhere;

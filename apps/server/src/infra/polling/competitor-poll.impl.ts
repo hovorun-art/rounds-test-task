@@ -12,7 +12,12 @@ import type {
   ListingStateRecord,
   ListingStateRepository,
 } from '../../domain/snapshot/listing-state-repository.js';
-import type { SnapshotFinish, SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
+import {
+  COMPARABLE_POLL,
+  type SnapshotFinish,
+  type SnapshotRecord,
+  type SnapshotRepository,
+} from '../../domain/snapshot/snapshot-repository.js';
 
 export interface CompetitorPollImplDeps {
   snapshots: SnapshotRepository;
@@ -96,12 +101,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
   /** The last finished poll before this one that is not FAILED. */
   private async findPrevious(snapshot: SnapshotRecord): Promise<SnapshotRecord | null> {
     const [previous] = await this.d.snapshots.find({
-      where: {
-        competitorId: snapshot.competitorId,
-        status: 'POLLED',
-        outcome: { not: 'FAILED' },
-        id: { lt: snapshot.id },
-      },
+      where: { ...COMPARABLE_POLL, competitorId: snapshot.competitorId, id: { lt: snapshot.id } },
       order: { by: 'id', direction: 'desc' },
       limit: 1,
     });

@@ -2,7 +2,11 @@ import type { Listing, PricePoint, Snapshot } from '@competitor-pulse/contracts'
 import { CompetitorNotTrackedError } from '../../domain/competitor/competitor-errors.js';
 import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
 import type { ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
-import type { SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
+import {
+  COMPARABLE_POLL,
+  type SnapshotRecord,
+  type SnapshotRepository,
+} from '../../domain/snapshot/snapshot-repository.js';
 import type {
   CurrentSnapshotServiceRequest,
   CurrentSnapshotServiceResponse,
@@ -130,17 +134,13 @@ export class SnapshotServiceImpl implements SnapshotService {
   }
 
   async lastPolls(req: LastPollsSnapshotServiceRequest): Promise<LastPollsSnapshotServiceResponse> {
-    const lastPolls: LastPollsSnapshotServiceResponse = [];
-    for (const competitorId of req.competitorIds) {
-      const poll = await this.findLast(competitorId);
-      if (poll !== null) {
-        lastPolls.push({
-          competitorId,
-          lastPoll: { fetchedAt: poll.fetchedAt!.toISOString(), outcome: poll.outcome!, failure: poll.failure },
-        });
-      }
-    }
-    return lastPolls;
+    const polls = await Promise.all(req.competitorIds.map((competitorId) => this.findLast(competitorId)));
+    return polls
+      .filter((poll) => poll !== null)
+      .map((poll) => ({
+        competitorId: poll.competitorId,
+        lastPoll: { fetchedAt: poll.fetchedAt!.toISOString(), outcome: poll.outcome!, failure: poll.failure },
+      }));
   }
 
   /** The newest finished poll of the competitor, failed ones included. */
@@ -156,7 +156,7 @@ export class SnapshotServiceImpl implements SnapshotService {
   /** The first finished poll of the competitor that is not FAILED. */
   private async findFirst(competitorId: string): Promise<SnapshotRecord | null> {
     const [first] = await this.d.snapshots.find({
-      where: { competitorId, status: 'POLLED', outcome: { not: 'FAILED' } },
+      where: { ...COMPARABLE_POLL, competitorId },
       order: { by: 'id', direction: 'asc' },
       limit: 1,
     });
@@ -167,9 +167,8 @@ export class SnapshotServiceImpl implements SnapshotService {
   private async findPrevious(competitorId: string, beforeId?: bigint): Promise<SnapshotRecord | null> {
     const [previous] = await this.d.snapshots.find({
       where: {
+        ...COMPARABLE_POLL,
         competitorId,
-        status: 'POLLED',
-        outcome: { not: 'FAILED' },
         ...(beforeId !== undefined && { id: { lt: beforeId } }),
       },
       order: { by: 'id', direction: 'desc' },
