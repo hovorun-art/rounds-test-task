@@ -16,4 +16,13 @@ describe('DomainError', () => {
 
     expect(error.details).toEqual({});
   });
+
+  it('is named after its subclass', () => {
+    class CompetitorNotFoundError extends DomainError {}
+
+    const error = new CompetitorNotFoundError({ code: 'NOT_FOUND', message: 'No such competitor' });
+
+    expect(error.name).toBe('CompetitorNotFoundError');
+    expect(error).toBeInstanceOf(DomainError);
+  });
 });

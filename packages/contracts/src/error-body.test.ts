@@ -8,9 +8,14 @@ describe('ErrorBodySchema', () => {
     expect(ErrorBodySchema.parse(body)).toEqual(body);
   });
 
-  it('rejects a code outside the closed list', () => {
-    const body = { code: 'TEAPOT', message: 'No', details: {} };
+  it.each([
+    ['a code outside the closed list', { code: 'TEAPOT', message: 'No', details: {} }, ['code']],
+    ['a body without a message', { code: 'NOT_FOUND', details: {} }, ['message']],
+    ['a body without details', { code: 'NOT_FOUND', message: 'No' }, ['details']],
+    ['details that are not an object', { code: 'NOT_FOUND', message: 'No', details: 'oops' }, ['details']],
+  ])('rejects %s', (_case, body, path) => {
+    const result = ErrorBodySchema.safeParse(body);
 
-    expect(ErrorBodySchema.safeParse(body).success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([path]);
   });
 });

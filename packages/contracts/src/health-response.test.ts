@@ -6,7 +6,12 @@ describe('HealthResponseSchema', () => {
     expect(HealthResponseSchema.parse({ status: 'ok' })).toEqual({ status: 'ok' });
   });
 
-  it('rejects any other status', () => {
-    expect(HealthResponseSchema.safeParse({ status: 'down' }).success).toBe(false);
+  it.each([
+    ['any other status', { status: 'down' }],
+    ['a body without a status', {}],
+  ])('rejects %s', (_case, body) => {
+    const result = HealthResponseSchema.safeParse(body);
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['status']]);
   });
 });
