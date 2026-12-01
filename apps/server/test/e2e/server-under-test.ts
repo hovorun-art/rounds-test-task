@@ -60,7 +60,7 @@ export class ServerUnderTest {
         config,
         polling: {
           listingSource: server.listingSource,
-          clock: { now: () => new Date(Date.now() + server.clockOffsetMs) },
+          clock: { now: () => server.pollingNow() },
           autoStart: false,
         },
       }),
@@ -133,7 +133,7 @@ export class ServerUnderTest {
     failure?: FailureReason;
   }): Promise<void> {
     const snapshots = this.provider<SnapshotRepository>(SNAPSHOT_REPOSITORY);
-    const poll = await snapshots.add({ competitorId: req.competitorId });
+    const poll = await snapshots.add({ competitorId: req.competitorId, startedAt: this.pollingNow() });
     await snapshots.finish({
       id: poll.id,
       fetchedAt: req.fetchedAt,
@@ -144,9 +144,17 @@ export class ServerUnderTest {
     });
   }
 
-  /** Stores a poll that is still in progress, started now. */
+  /** Stores a poll that is still in progress, started now by the polling clock. */
   async seedPollInProgress(req: { competitorId: string }): Promise<void> {
-    await this.provider<SnapshotRepository>(SNAPSHOT_REPOSITORY).add({ competitorId: req.competitorId });
+    await this.provider<SnapshotRepository>(SNAPSHOT_REPOSITORY).add({
+      competitorId: req.competitorId,
+      startedAt: this.pollingNow(),
+    });
+  }
+
+  /** The polling clock: the real time plus what `advanceTime` added. */
+  private pollingNow(): Date {
+    return new Date(Date.now() + this.clockOffsetMs);
   }
 
   /** A provider of the app, for data that no route can create. */

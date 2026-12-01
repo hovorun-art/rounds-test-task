@@ -16,8 +16,10 @@ export interface SnapshotRecord {
 
 export interface AddSnapshotRepositoryRequest {
   competitorId: string;
+  /** The poll's start by the poller's clock, stored as its `createdAt`. */
+  startedAt: Date;
 }
-/** The new poll, POLLING, started now. */
+/** The new poll, POLLING. */
 export type AddSnapshotRepositoryResponse = SnapshotRecord;
 
 export interface FinishSnapshotRepositoryRequest {

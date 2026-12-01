@@ -32,7 +32,7 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
   constructor(private readonly d: PrismaSnapshotRepositoryDeps) {}
 
   async add(req: AddSnapshotRepositoryRequest): Promise<AddSnapshotRepositoryResponse> {
-    const row = await this.d.prisma.snapshot.create({ data: { competitorId: req.competitorId, status: 'POLLING' } });
+    const row = await this.d.prisma.snapshot.create({ data: { competitorId: req.competitorId, status: 'POLLING', createdAt: req.startedAt } });
     return this.toRecord(row);
   }
 

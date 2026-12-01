@@ -39,7 +39,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
 
   async poll(req: PollCompetitorPollRequest): Promise<PollCompetitorPollResponse> {
     try {
-      const snapshot = await this.d.snapshots.add({ competitorId: req.competitorId });
+      const snapshot = await this.d.snapshots.add({ competitorId: req.competitorId, startedAt: this.d.clock.now() });
       const answer = await this.ask(req, snapshot);
       const finished = await this.d.snapshots.finish({ id: snapshot.id, fetchedAt: this.d.clock.now(), ...answer });
       if (!finished) {

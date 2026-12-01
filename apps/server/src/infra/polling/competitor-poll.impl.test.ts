@@ -60,7 +60,7 @@ describe('CompetitorPollImpl', () => {
     );
     snapshots.add.mockResolvedValueOnce(aPoll());
     snapshots.finish.mockResolvedValueOnce(true);
-    clock.now.mockReturnValueOnce(FINISHED);
+    clock.now.mockReturnValueOnce(STARTED).mockReturnValueOnce(FINISHED);
   });
 
   /** The source answers a listing titled `title`, which the normalizer turns into the state with `hash`. */
@@ -72,6 +72,15 @@ describe('CompetitorPollImpl', () => {
     });
     states.find.mockResolvedValueOnce(state);
   };
+
+  it('starts the poll at the time of its clock', async () => {
+    sourceListsTitle('Acme', aState(1, 'Acme'));
+    snapshots.findPrevious.mockResolvedValueOnce(null);
+
+    await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+    expect(snapshots.add).toHaveBeenCalledWith({ competitorId: 'acme-crm', startedAt: STARTED });
+  });
 
   describe('what the last poll was', () => {
     it('does not mark the first poll as changed', async () => {
@@ -228,9 +237,10 @@ describe('CompetitorPollImpl', () => {
   });
 
   describe('a 429', () => {
-    /** The clock answers these times to the questions "may I ask again?" and "when did the poll end?". */
+    /** After the start, the clock answers these times to "may I ask again?" and "when did the poll end?". */
     const clockSays = (...times: string[]) => {
       clock.now.mockReset();
+      clock.now.mockReturnValueOnce(STARTED);
       times.forEach((time) => clock.now.mockReturnValueOnce(new Date(time)));
     };
 
