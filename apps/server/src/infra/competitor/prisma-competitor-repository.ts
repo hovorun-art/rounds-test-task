@@ -3,54 +3,60 @@ import type {
   CompetitorRepository,
   CreateCompetitorRepositoryRequest,
   CreateCompetitorRepositoryResponse,
-  ListTrackedCompetitorRepositoryResponse,
+  ListCompetitorRepositoryResponse,
   RemoveCompetitorRepositoryRequest,
   RemoveCompetitorRepositoryResponse,
-  TrackAgainCompetitorRepositoryRequest,
-  TrackAgainCompetitorRepositoryResponse,
+  UpdateCompetitorRepositoryRequest,
+  UpdateCompetitorRepositoryResponse,
 } from '../../domain/competitor/competitor-repository.js';
 
 export interface PrismaCompetitorRepositoryDeps {
+  /** The client with the soft-delete extension: it supplies the "not deleted" filter and the soft delete. */
   prisma: PrismaClient;
 }
 
-const COMPETITOR_FIELDS = { id: true, addedAt: true } as const;
+const COMPETITOR_FIELDS = { id: true, createdAt: true } as const;
 
 export class PrismaCompetitorRepository implements CompetitorRepository {
   constructor(private readonly d: PrismaCompetitorRepositoryDeps) {}
 
   async create(req: CreateCompetitorRepositoryRequest): Promise<CreateCompetitorRepositoryResponse> {
     try {
-      return await this.d.prisma.competitor.create({ data: req, select: COMPETITOR_FIELDS });
+      return await this.d.prisma.competitor.create({ data: { id: req.id }, select: COMPETITOR_FIELDS });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      if (this.hasCode(error, 'P2002')) {
         return null;
       }
       throw error;
     }
   }
 
-  listTracked(): Promise<ListTrackedCompetitorRepositoryResponse> {
-    return this.d.prisma.competitor.findMany({
-      where: { removedAt: null },
-      orderBy: { id: 'asc' },
+  async update(req: UpdateCompetitorRepositoryRequest): Promise<UpdateCompetitorRepositoryResponse> {
+    const [competitor] = await this.d.prisma.competitor.updateManyAndReturn({
+      where: req.deleted ? { id: req.id, deletedAt: { not: null } } : { id: req.id },
+      data: req.data,
       select: COMPETITOR_FIELDS,
     });
-  }
-
-  async trackAgain(req: TrackAgainCompetitorRepositoryRequest): Promise<TrackAgainCompetitorRepositoryResponse> {
-    const { count } = await this.d.prisma.competitor.updateMany({
-      where: { id: req.id, removedAt: { not: null } },
-      data: { addedAt: req.addedAt, removedAt: null },
-    });
-    return count === 1 ? { id: req.id, addedAt: req.addedAt } : null;
+    return competitor ?? null;
   }
 
   async remove(req: RemoveCompetitorRepositoryRequest): Promise<RemoveCompetitorRepositoryResponse> {
-    const { count } = await this.d.prisma.competitor.updateMany({
-      where: { id: req.id, removedAt: null },
-      data: { removedAt: req.removedAt },
-    });
-    return count === 1;
+    try {
+      await this.d.prisma.competitor.delete({ where: { id: req.id } });
+      return true;
+    } catch (error) {
+      if (this.hasCode(error, 'P2025')) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  list(): Promise<ListCompetitorRepositoryResponse> {
+    return this.d.prisma.competitor.findMany({ orderBy: { id: 'asc' }, select: COMPETITOR_FIELDS });
+  }
+
+  private hasCode(error: unknown, code: string): boolean {
+    return error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
   }
 }

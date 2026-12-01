@@ -1,5 +1,5 @@
 import { CompetitorListSchema, CompetitorSchema } from '@competitor-pulse/contracts';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ServerUnderTest } from './server-under-test.js';
 
 describe('competitors', () => {
@@ -13,22 +13,18 @@ describe('competitors', () => {
 
   beforeEach(() => server.emptyDatabase());
 
-  afterEach(() => vi.useRealTimers());
-
   async function listedIds(): Promise<string[]> {
     const response = await server.get('/api/competitors');
     expect(response.status).toBe(200);
     return CompetitorListSchema.parse(await response.json()).map((competitor) => competitor.id);
   }
 
-  async function listed(): Promise<{ id: string; addedAt: string }[]> {
+  async function listed(): Promise<{ id: string; createdAt: string }[]> {
     return CompetitorListSchema.parse(await (await server.get('/api/competitors')).json());
   }
 
-  /** The server runs in this process, so a faked Date is the time it stamps. */
-  function setNow(iso: string): void {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(iso));
+  async function add(id: string): Promise<{ id: string; createdAt: string }> {
+    return CompetitorSchema.parse(await (await server.post('/api/competitors', { id })).json());
   }
 
   describe('add', () => {
@@ -49,14 +45,12 @@ describe('competitors', () => {
     });
 
     it('Add an id tracked now', async () => {
-      setNow('2026-12-01T10:00:00.000Z');
-      await server.post('/api/competitors', { id: 'acme-crm' });
-      setNow('2026-12-01T11:00:00.000Z');
+      const first = await add('acme-crm');
 
       const response = await server.post('/api/competitors', { id: 'acme-crm' });
 
       await server.expectErrorBody(response, 409, 'CONFLICT');
-      expect(await listed()).toEqual([{ id: 'acme-crm', addedAt: '2026-12-01T10:00:00.000Z' }]);
+      expect(await listed()).toEqual([first]);
     });
 
     it('Two adds of one id at once', async () => {
@@ -151,7 +145,7 @@ describe('competitors', () => {
     });
 
     it('Remove an id with special characters', async () => {
-      await server.post('/api/competitors', { id: 'Acme CRM_2.0' });
+      expect((await add('Acme CRM_2.0')).id).toBe('Acme CRM_2.0');
 
       const response = await server.delete(`/api/competitors/${encodeURIComponent('Acme CRM_2.0')}`);
 
@@ -160,15 +154,27 @@ describe('competitors', () => {
     });
 
     it('Add a removed id again', async () => {
-      setNow('2026-12-01T10:00:00.000Z');
-      await server.post('/api/competitors', { id: 'acme-crm' });
+      const first = await add('acme-crm');
       await server.delete('/api/competitors/acme-crm');
-      setNow('2026-12-02T09:00:00.000Z');
 
       const response = await server.post('/api/competitors', { id: 'acme-crm' });
 
       expect(response.status).toBe(201);
-      expect(await listed()).toEqual([{ id: 'acme-crm', addedAt: '2026-12-02T09:00:00.000Z' }]);
+      expect(CompetitorSchema.parse(await response.json())).toEqual(first);
+      expect(await listed()).toEqual([first]);
+    });
+
+    it('two adds of a removed id at once bring it back once', async () => {
+      await add('acme-crm');
+      await server.delete('/api/competitors/acme-crm');
+
+      const responses = await Promise.all([
+        server.post('/api/competitors', { id: 'acme-crm' }),
+        server.post('/api/competitors', { id: 'acme-crm' }),
+      ]);
+
+      expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+      expect(await listedIds()).toEqual(['acme-crm']);
     });
   });
 });

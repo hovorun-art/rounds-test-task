@@ -1,37 +1,37 @@
 export interface CompetitorRecord {
   id: string;
-  addedAt: Date;
+  createdAt: Date;
 }
 
 export interface CreateCompetitorRepositoryRequest {
   id: string;
-  addedAt: Date;
 }
-/** Null when a row with this id already exists, tracked or removed. */
+/** Null when a row with this id already exists, deleted or not. */
 export type CreateCompetitorRepositoryResponse = CompetitorRecord | null;
 
-export type ListTrackedCompetitorRepositoryResponse = CompetitorRecord[];
+export type ListCompetitorRepositoryResponse = CompetitorRecord[];
 
-export interface TrackAgainCompetitorRepositoryRequest {
+export interface UpdateCompetitorRepositoryRequest {
   id: string;
-  addedAt: Date;
+  /** Filter: true reaches only a deleted row; left out, only a row that is not deleted. */
+  deleted?: true;
+  data: { deletedAt: Date | null };
 }
-/** Null when the row is not removed (tracked now). */
-export type TrackAgainCompetitorRepositoryResponse = CompetitorRecord | null;
+/** Null when no row matched the id and the filter. */
+export type UpdateCompetitorRepositoryResponse = CompetitorRecord | null;
 
 export interface RemoveCompetitorRepositoryRequest {
   id: string;
-  removedAt: Date;
 }
-/** False when no tracked row has this id. */
+/** False when no row that is not deleted has this id. */
 export type RemoveCompetitorRepositoryResponse = boolean;
 
-/** The competitors table. Track-again and remove change a row only in the expected state. */
+/** The competitors table, plain CRUD; removing is a soft delete. */
 export interface CompetitorRepository {
   create(req: CreateCompetitorRepositoryRequest): Promise<CreateCompetitorRepositoryResponse>;
-  listTracked(): Promise<ListTrackedCompetitorRepositoryResponse>;
-  trackAgain(req: TrackAgainCompetitorRepositoryRequest): Promise<TrackAgainCompetitorRepositoryResponse>;
+  update(req: UpdateCompetitorRepositoryRequest): Promise<UpdateCompetitorRepositoryResponse>;
   remove(req: RemoveCompetitorRepositoryRequest): Promise<RemoveCompetitorRepositoryResponse>;
+  list(): Promise<ListCompetitorRepositoryResponse>;
 }
 
 export const COMPETITOR_REPOSITORY = Symbol('CompetitorRepository');

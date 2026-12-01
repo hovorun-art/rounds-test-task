@@ -14,11 +14,11 @@ const ADDED_AT = '2026-12-01T10:00:00.000Z';
 function serveCompetitors(ids: string[]): void {
   let tracked = [...ids];
   testServer.use(
-    http.get('/api/competitors', () => HttpResponse.json(tracked.map((id) => ({ id, addedAt: ADDED_AT })))),
+    http.get('/api/competitors', () => HttpResponse.json(tracked.map((id) => ({ id, createdAt: ADDED_AT })))),
     http.post('/api/competitors', async ({ request }) => {
       const { id } = (await request.json()) as { id: string };
       tracked = [...tracked, id].sort();
-      return HttpResponse.json({ id, addedAt: ADDED_AT }, { status: 201 });
+      return HttpResponse.json({ id, createdAt: ADDED_AT }, { status: 201 });
     }),
     http.delete('/api/competitors/:id', ({ params }) => {
       tracked = tracked.filter((id) => id !== params.id);
