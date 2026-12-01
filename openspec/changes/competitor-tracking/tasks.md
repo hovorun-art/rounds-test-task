@@ -32,3 +32,11 @@ Owns: apps/web/src/** · Depends on: 1 · Done when: npm run check, then npm run
 - [x] 3.3 Test "User removes a competitor" (apps/web/src/features/competitors/competitor-list-page.test.tsx)
 - [x] 3.4 features/competitors: API calls typed with the contracts (id URI-encoded in the DELETE path), TanStack Query hooks, CompetitorListPage under the app name; texts in src/locales/en.json
 - [x] 3.5 main.tsx renders CompetitorListPage; features/home removed, its "Web app shows its page" test moved into competitor-list-page.test.tsx
+
+## 4. createdAt and updatedAt on every model
+
+Owns: apps/server/prisma/**, apps/server/src/infra/competitor/prisma-competitor-repository.int.test.ts, .claude/rules/backend.md · Depends on: 2 · Done when: npm run check, then npm run check:full and npm run test:e2e in the main agent
+
+- [ ] 4.1 Rule in .claude/rules/backend.md: every model has `createdAt DateTime @default(now()) @map("created_at")` and `updatedAt DateTime @updatedAt @map("updated_at")`
+- [ ] 4.2 Test that adding a removed id again keeps `createdAt` and moves `updatedAt` (apps/server/src/infra/competitor/prisma-competitor-repository.int.test.ts, Testcontainers PostgreSQL)
+- [ ] 4.3 `createdAt` and `updatedAt` on Competitor in schema.prisma; the competitors migration generated again with `prisma migrate dev` (the old folder removed, never edited by hand)
