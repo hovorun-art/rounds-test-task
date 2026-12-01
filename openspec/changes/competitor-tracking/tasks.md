@@ -51,3 +51,9 @@ Owns: .claude/rules/backend.md, apps/server/prisma/**, apps/server/src/** (excep
 - [x] 5.4 Competitor model: drop addedAt, rename removedAt to deletedAt; the competitors migration generated again by Prisma
 - [x] 5.5 CompetitorRepository as create, update (with a deleted filter), remove, list; PrismaCompetitorRepository and CompetitorServiceImpl moved onto them; the int test moved to the new methods
 - [x] 5.6 CompetitorSchema `{ id, createdAt }`: contract, its test, the e2e tests ("Add an id tracked now", "Add a removed id again" on createdAt) and the web test data
+
+## 6. Ids that cannot be stored or removed are refused
+
+Owns: packages/contracts/src/competitor.ts, packages/contracts/src/competitor.test.ts, apps/web/src/locales/en.json · Depends on: 5 · Done when: npm run check
+
+- [x] 6.1 CompetitorIdSchema refuses `.`, `..`, control characters (`\u0000`-`\u001F`, `\u007F`) and lone surrogates, with rows in the "Invalid id is refused" contract test; the web's VALIDATION_FAILED text names the new rule

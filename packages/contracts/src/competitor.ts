@@ -5,7 +5,14 @@ export const CompetitorIdSchema = z
   .trim()
   .min(1)
   .max(100)
-  .refine((id) => !id.includes('/'), { message: 'A competitor id cannot contain "/"' });
+  .refine((id) => !id.includes('/'), { message: 'A competitor id cannot contain "/"' })
+  .refine((id) => id !== '.' && id !== '..', { message: 'A competitor id cannot be "." or ".."' })
+  // Control characters are invisible in an id, and NUL cannot be stored in PostgreSQL.
+  .refine((id) => ![...id].some((character) => character < ' ' || character === '\u007F'), {
+    message: 'A competitor id cannot contain control characters',
+  })
+  // A lone surrogate cannot be URI-encoded and is stored as U+FFFD.
+  .refine((id) => !/\p{Surrogate}/u.test(id), { message: 'A competitor id cannot contain broken Unicode' });
 
 export const AddCompetitorRequestSchema = z.object({ id: CompetitorIdSchema });
 

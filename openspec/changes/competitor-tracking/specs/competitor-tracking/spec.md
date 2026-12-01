@@ -26,7 +26,7 @@ The server SHALL start tracking the id sent in `POST /api/competitors` with body
 - **THEN** one answer is `201`, the other is `409` with code `CONFLICT`, and the id is listed once
 
 ### Requirement: Competitor id format
-The server SHALL strip surrounding spaces from an added id and accept it only when it is non-empty, contains no `/` and is at most 100 characters long, answering `400` with code `VALIDATION_FAILED` otherwise.
+The server SHALL strip surrounding spaces from an added id and accept it only when it is non-empty, at most 100 characters long, not `.` or `..`, and contains no `/`, no control character (`\u0000`-`\u001F`, `\u007F`) and no lone surrogate, answering `400` with code `VALIDATION_FAILED` otherwise.
 
 #### Scenario: Surrounding spaces are stripped
 - **WHEN** a client adds `"  acme-crm "`
@@ -37,7 +37,7 @@ The server SHALL strip surrounding spaces from an added id and accept it only wh
 - **THEN** the answer is `201` with `id` `Acme CRM_2.0`
 
 #### Scenario: Invalid id is refused
-- **WHEN** a client adds an id that is empty, only spaces, contains `/`, is longer than 100 characters, is not a string, or the body has no `id`
+- **WHEN** a client adds an id that is empty, only spaces, `.` or `..`, contains `/`, a control character or a lone surrogate, is longer than 100 characters, is not a string, or the body has no `id`
 - **THEN** the answer is `400` with code `VALIDATION_FAILED`, and nothing is added
 
 ### Requirement: List tracked competitors

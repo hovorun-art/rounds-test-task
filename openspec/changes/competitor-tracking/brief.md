@@ -9,7 +9,7 @@ Goal: a user keeps the list of competitors the system will track, so the polling
 Behaviour:
 - `POST /api/competitors {"id"}` starts tracking an id and answers `201` with `{ "id", "createdAt" }`; an id tracked now is refused with `409`.
 - The id is not checked against the listing source: an id it does not know is tracked, and its polls will show "not found".
-- An id is any non-empty string without `/`, at most 100 characters, with surrounding spaces stripped; anything else is refused with `400`.
+- An id is any non-empty string of at most 100 characters, with surrounding spaces stripped, that is not `.` or `..` and has no `/`, no control characters (`\u0000`-`\u001F`, `\u007F`) and no broken Unicode (a lone surrogate); anything else is refused with `400`, since such an id could not be stored as sent or removed through its URL.
 - `GET /api/competitors` lists the tracked competitors `[{ "id", "createdAt" }]`; deleted ones are not listed.
 - `DELETE /api/competitors/:id` stops tracking it and answers `204`; an id not tracked now answers `404`.
 - Removing keeps the competitor's history: adding the same id again tracks it again with its earlier history.

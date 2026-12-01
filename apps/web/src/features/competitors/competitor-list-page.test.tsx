@@ -91,7 +91,7 @@ describe('CompetitorListPage', () => {
 
   it.each([
     ['acme-crm', 409, 'CONFLICT', 'This competitor is already tracked.'],
-    ['acme/crm', 400, 'VALIDATION_FAILED', 'An id cannot be empty, contain "/" or be longer than 100 characters.'],
+    ['acme/crm', 400, 'VALIDATION_FAILED', 'An id cannot be empty, "." or "..", contain "/" or control characters, or be longer than 100 characters.'],
     ['orbit-hr', 500, 'INTERNAL', 'The competitor could not be added.'],
   ])('User sees why an add failed: %s answered %i %s', async (typedId, status, code, message) => {
     serveCompetitors(['acme-crm']);

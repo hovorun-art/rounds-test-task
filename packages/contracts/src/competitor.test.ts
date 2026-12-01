@@ -14,6 +14,10 @@ describe('AddCompetitorRequestSchema', () => {
     expect(request).toEqual({ id: 'Acme CRM_2.0' });
   });
 
+  it.each([['...'], ['a.'], ['Ärger 😀']])('accepts the id %s', (id) => {
+    expect(AddCompetitorRequestSchema.parse({ id })).toEqual({ id });
+  });
+
   it('accepts an id of exactly 100 characters', () => {
     const id = 'a'.repeat(100);
 
@@ -30,6 +34,12 @@ describe('AddCompetitorRequestSchema', () => {
     ['an empty id', { id: '' }],
     ['an id of only spaces', { id: '   ' }],
     ['an id with a slash', { id: 'acme/crm' }],
+    ['the id "."', { id: '.' }],
+    ['the id ".."', { id: '..' }],
+    ['an id with a NUL', { id: 'acme\u0000crm' }],
+    ['an id with a tab', { id: 'acme\tcrm' }],
+    ['an id with a DEL', { id: 'acme\u007Fcrm' }],
+    ['an id with a lone surrogate', { id: 'acme\uD800crm' }],
     ['an id longer than 100 characters', { id: 'a'.repeat(101) }],
     ['an id that is not a string', { id: 42 }],
     ['a body without an id', {}],
