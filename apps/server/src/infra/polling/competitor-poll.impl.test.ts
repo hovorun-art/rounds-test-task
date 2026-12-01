@@ -1,7 +1,7 @@
 import type { Clock } from '@competitor-pulse/kernel';
 import type { Logger } from '@competitor-pulse/service-kit';
 import type { Listing } from '@competitor-pulse/contracts';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockDeep, mockReset } from 'vitest-mock-extended';
 import type { ListingNormalizer } from '../../domain/listing/listing-normalizer.js';
 import type { ListingSource } from '../../domain/listing/listing-source.js';
@@ -66,7 +66,10 @@ describe('CompetitorPollImpl', () => {
   /** The source answers a listing titled `title`, which the normalizer turns into the state with `hash`. */
   const sourceListsTitle = (title: string, state: ListingStateRecord) => {
     source.fetch.mockResolvedValueOnce({ kind: 'LISTED', raw: { title } });
-    normalizer.normalize.mockReturnValueOnce({ listing: state.listing, hash: state.hash });
+    normalizer.normalize.mockReturnValueOnce({
+      listing: state.listing,
+      hash: state.hash,
+    });
     states.find.mockResolvedValueOnce(state);
   };
 
@@ -84,6 +87,18 @@ describe('CompetitorPollImpl', () => {
         failure: null,
         stateId: 1,
         changed: false,
+      });
+    });
+
+    it('asks the source for the competitor and normalizes what it answered', async () => {
+      sourceListsTitle('Acme', aState(1, 'Acme'));
+      snapshots.findPrevious.mockResolvedValueOnce(null);
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(source.fetch).toHaveBeenCalledWith({ competitorId: 'acme-crm' });
+      expect(normalizer.normalize).toHaveBeenCalledWith({
+        raw: { title: 'Acme' },
       });
     });
 
@@ -107,8 +122,14 @@ describe('CompetitorPollImpl', () => {
 
     it('adds the state when the listing is new and compares the added one', async () => {
       const added = aState(2, 'Acme CRM');
-      source.fetch.mockResolvedValueOnce({ kind: 'LISTED', raw: { title: 'Acme CRM' } });
-      normalizer.normalize.mockReturnValueOnce({ listing: added.listing, hash: added.hash });
+      source.fetch.mockResolvedValueOnce({
+        kind: 'LISTED',
+        raw: { title: 'Acme CRM' },
+      });
+      normalizer.normalize.mockReturnValueOnce({
+        listing: added.listing,
+        hash: added.hash,
+      });
       states.find.mockResolvedValueOnce(null);
       states.add.mockResolvedValueOnce(added);
       snapshots.findPrevious.mockResolvedValueOnce(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
@@ -122,6 +143,22 @@ describe('CompetitorPollImpl', () => {
         raw: { title: 'Acme CRM' },
       });
       expect(snapshots.finish).toHaveBeenCalledWith(expect.objectContaining({ stateId: 2, changed: true }));
+    });
+
+    it('does not mark a first poll that finds nothing as changed', async () => {
+      source.fetch.mockResolvedValueOnce({ kind: 'NOT_LISTED' });
+      snapshots.findPrevious.mockResolvedValueOnce(null);
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(snapshots.finish).toHaveBeenCalledWith({
+        id: 7n,
+        fetchedAt: FINISHED,
+        outcome: 'NOT_LISTED',
+        failure: null,
+        stateId: null,
+        changed: false,
+      });
     });
 
     it('marks a listing that went missing as changed', async () => {
@@ -164,11 +201,17 @@ describe('CompetitorPollImpl', () => {
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
-      expect(snapshots.findPrevious).toHaveBeenCalledWith({ competitorId: 'acme-crm', beforeId: 7n });
+      expect(snapshots.findPrevious).toHaveBeenCalledWith({
+        competitorId: 'acme-crm',
+        beforeId: 7n,
+      });
     });
 
     it('does not mark a failed poll as changed and keeps its reason', async () => {
-      source.fetch.mockResolvedValueOnce({ kind: 'FAILED', failure: 'TIMEOUT' });
+      source.fetch.mockResolvedValueOnce({
+        kind: 'FAILED',
+        failure: 'TIMEOUT',
+      });
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -185,40 +228,62 @@ describe('CompetitorPollImpl', () => {
   });
 
   describe('a 429', () => {
-    it('keeps the same poll, reports the wait and asks again', async () => {
-      const waits: number[] = [];
-      source.fetch.mockResolvedValueOnce({ kind: 'RATE_LIMITED', retryAfterSeconds: 5 });
+    /** The clock answers these times to the questions "may I ask again?" and "when did the poll end?". */
+    const clockSays = (...times: string[]) => {
       clock.now.mockReset();
-      clock.now.mockReturnValueOnce(new Date('2026-12-01T10:00:05.000Z')).mockReturnValueOnce(FINISHED);
+      times.forEach((time) => clock.now.mockReturnValueOnce(new Date(time)));
+    };
+
+    it('keeps the same poll, reports the wait and asks again', async () => {
+      const onWait = vi.fn(async () => undefined);
+      source.fetch.mockResolvedValueOnce({
+        kind: 'RATE_LIMITED',
+        retryAfterSeconds: 5,
+      });
+      clockSays('2026-12-01T10:00:05.000Z', '2026-12-01T10:00:06.000Z');
       sourceListsTitle('Acme', aState(1, 'Acme'));
       snapshots.findPrevious.mockResolvedValueOnce(null);
 
-      await poll.poll({
-        competitorId: 'acme-crm',
-        onRateLimited: async ({ retryAfterSeconds }) => {
-          waits.push(retryAfterSeconds);
-        },
-      });
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited: onWait });
 
-      expect(waits).toEqual([5]);
+      expect(onWait).toHaveBeenCalledWith({ retryAfterSeconds: 5 });
+      expect(source.fetch).toHaveBeenCalledTimes(2);
+      expect(source.fetch).toHaveBeenNthCalledWith(2, {
+        competitorId: 'acme-crm',
+      });
       expect(snapshots.add).toHaveBeenCalledTimes(1);
-      expect(snapshots.finish).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'LISTED' }));
+      expect(snapshots.finish).toHaveBeenCalledWith(expect.objectContaining({ id: 7n, outcome: 'LISTED' }));
     });
 
-    it('finishes as rate limited when no request could end by the deadline', async () => {
-      source.fetch.mockResolvedValueOnce({ kind: 'RATE_LIMITED', retryAfterSeconds: 30 });
-      clock.now.mockReset();
-      // 10:00:55 + the 10 s request timeout is past the 10:01:00 deadline
-      clock.now
-        .mockReturnValueOnce(new Date('2026-12-01T10:00:55.000Z'))
-        .mockReturnValueOnce(new Date('2026-12-01T10:00:55.000Z'));
+    it('asks again when the next request can end exactly at the deadline', async () => {
+      source.fetch.mockResolvedValueOnce({
+        kind: 'RATE_LIMITED',
+        retryAfterSeconds: 5,
+      });
+      clockSays('2026-12-01T10:00:50.000Z', FINISHED.toISOString());
+      sourceListsTitle('Acme', aState(1, 'Acme'));
+      snapshots.findPrevious.mockResolvedValueOnce(null);
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
+      expect(source.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('finishes as rate limited when the next request could end 1 ms after the deadline', async () => {
+      const onWait = vi.fn(async () => undefined);
+      source.fetch.mockResolvedValueOnce({
+        kind: 'RATE_LIMITED',
+        retryAfterSeconds: 30,
+      });
+      clockSays('2026-12-01T10:00:50.001Z', '2026-12-01T10:00:50.001Z');
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited: onWait });
+
+      expect(onWait).toHaveBeenCalledWith({ retryAfterSeconds: 30 });
       expect(source.fetch).toHaveBeenCalledTimes(1);
       expect(snapshots.finish).toHaveBeenCalledWith({
         id: 7n,
-        fetchedAt: new Date('2026-12-01T10:00:55.000Z'),
+        fetchedAt: new Date('2026-12-01T10:00:50.001Z'),
         outcome: 'FAILED',
         failure: 'RATE_LIMITED',
         stateId: null,
@@ -237,6 +302,10 @@ describe('CompetitorPollImpl', () => {
       await expect(poll.poll({ competitorId: 'acme-crm', onRateLimited })).resolves.toBeUndefined();
 
       expect(snapshots.finish).toHaveBeenCalledTimes(1);
+      expect(logger.info).toHaveBeenCalledWith({
+        message: 'Poll was already finished',
+        details: { competitorId: 'acme-crm' },
+      });
     });
 
     it('leaves the poll for the sweep when saving fails', async () => {
@@ -248,6 +317,50 @@ describe('CompetitorPollImpl', () => {
       await expect(poll.poll({ competitorId: 'acme-crm', onRateLimited })).resolves.toBeUndefined();
 
       expect(logger.error).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches nothing when the poll cannot be started', async () => {
+      snapshots.add.mockReset();
+      snapshots.add.mockRejectedValueOnce(new Error('database down'));
+
+      await expect(poll.poll({ competitorId: 'acme-crm', onRateLimited })).resolves.toBeUndefined();
+
+      expect(source.fetch).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the poll for the sweep when the listing cannot be normalized', async () => {
+      source.fetch.mockResolvedValueOnce({
+        kind: 'LISTED',
+        raw: { title: 'Acme' },
+      });
+      normalizer.normalize.mockImplementationOnce(() => {
+        throw new Error('bad listing');
+      });
+
+      await expect(poll.poll({ competitorId: 'acme-crm', onRateLimited })).resolves.toBeUndefined();
+
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(snapshots.finish).not.toHaveBeenCalled();
+    });
+
+    it('leaves the poll for the sweep when the state cannot be stored', async () => {
+      const state = aState(1, 'Acme');
+      source.fetch.mockResolvedValueOnce({
+        kind: 'LISTED',
+        raw: { title: 'Acme' },
+      });
+      normalizer.normalize.mockReturnValueOnce({
+        listing: state.listing,
+        hash: state.hash,
+      });
+      states.find.mockResolvedValueOnce(null);
+      states.add.mockRejectedValueOnce(new Error('database down'));
+
+      await expect(poll.poll({ competitorId: 'acme-crm', onRateLimited })).resolves.toBeUndefined();
+
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(snapshots.finish).not.toHaveBeenCalled();
     });
   });
 });
