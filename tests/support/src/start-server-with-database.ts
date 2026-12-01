@@ -1,6 +1,6 @@
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
-import { type StartedNetwork, type StartedTestContainer, Wait } from 'testcontainers';
-import { buildImage, SERVER_IMAGE } from './build-image.js';
+import { GenericContainer, type StartedNetwork, type StartedTestContainer, Wait } from 'testcontainers';
+import { IMAGES } from './images.js';
 
 /**
  * Starts PostgreSQL (alias `postgres`) and the server image (alias `server`) on the network.
@@ -21,8 +21,7 @@ export async function startServerWithDatabase({
     .withNetworkAliases('postgres')
     .start();
   started.push(database);
-  const serverImage = await buildImage(SERVER_IMAGE);
-  const server = await serverImage
+  const server = await new GenericContainer(IMAGES.server)
     .withNetwork(network)
     .withNetworkAliases('server')
     .withEnvironment({

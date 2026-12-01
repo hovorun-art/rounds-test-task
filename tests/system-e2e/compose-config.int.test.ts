@@ -17,6 +17,7 @@ describe('compose config', () => {
   it('Compose defines every service', async () => {
     const compose = await resolveCompose();
 
+    expect(compose.name).toBe('competitor-pulse');
     expect(Object.keys(compose.services).sort()).toEqual(['listing-source', 'mock-llm', 'postgres', 'server', 'web']);
     expect(compose.services['listing-source'].ports[0].published).toBe('4002');
     expect(compose.services['mock-llm'].ports[0].published).toBe('4001');

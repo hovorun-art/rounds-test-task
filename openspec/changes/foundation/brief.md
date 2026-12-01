@@ -34,7 +34,8 @@ New:
 - `compose.yaml` and Dockerfiles for the server, the web app, the listing source and the mock LLM; the provided apps are run as they are, never edited. Images: `node:26-alpine` (server, web build, listing source), `python:3.13-alpine` (mock LLM), `postgres:18-alpine`, `nginx:alpine`.
 - The web app is built once and served by nginx, which also proxies `/api` to the server (one origin, no CORS).
 - The server runs `prisma migrate deploy` itself before it listens, in Compose and outside it.
-- `tests/system-e2e`: tests of the Compose config and the built images.
+- `tests/system-e2e`: tests of the Compose config and the built images. The images are built once per run with `docker compose build` (BuildKit, Compose project `competitor-pulse`), and each Dockerfile installs only its own workspace.
+- `tsx` (4.23.15) runs the server's TypeScript directly, with no build step; the packages are read as source. NestJS DI uses explicit `@Inject(TOKEN)`, as decorator metadata is not emitted.
 Risks:
 - The Compose stack and the provided apps drift apart: the system-e2e tests check that each image starts and answers its health route.
 Capabilities: `service-health` (new), `system-runtime` (new)

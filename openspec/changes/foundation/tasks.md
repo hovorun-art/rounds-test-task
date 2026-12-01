@@ -40,3 +40,14 @@ Owns: compose.yaml, apps/server/Dockerfile, apps/web/Dockerfile, apps/web/nginx.
 - [x] 4.6 apps/server/Dockerfile (node:26-alpine, multi-stage build of the workspace)
 - [x] 4.7 Test "Web origin forwards the API" (tests/system-e2e/web-image.int.test.ts)
 - [x] 4.8 apps/web/Dockerfile (node:26-alpine build, nginx:alpine serve) and apps/web/nginx.conf proxying /api to the server
+
+## 5. tsx and the test optimizations from sentinel
+
+Owns: package.json, package-lock.json, turbo.json, vitest.config.ts, .dockerignore, compose.yaml, tooling/**, packages/*/package.json, packages/*/tsconfig*.json, packages/service-kit/**, apps/server/** (except prisma/), apps/web/Dockerfile, tests/support/**, tests/system-e2e/** · Depends on: 1, 2, 3, 4 · Done when: npm run check:full
+
+- [x] 5.1 Packages read as source: kernel, contracts, service-kit export ./src/index.ts; their build scripts and tsconfig.build.json go; turbo.json drops ^build, caches generate by its outputs (src/generated/**) and makes test:integration cacheable
+- [x] 5.2 tsx 4.23.15 in apps/server: start is migrate then tsx src/main.ts; experimentalDecorators without emitDecoratorMetadata; explicit @Inject(TOKEN) in every constructor of service-kit and server; unplugin-swc and @swc/core removed
+- [x] 5.3 apps/server/Dockerfile and apps/web/Dockerfile copy only the root manifests, tooling, packages and their own app, install only their workspace (npm cache mount), and run with node --import tsx (server); .dockerignore adds test output and generated code
+- [x] 5.4 compose.yaml `name: competitor-pulse` and test "Compose defines every service" asserts the project name
+- [x] 5.5 tests/system-e2e: Vitest globalSetup builds every image once with docker compose build; tests run the built images by name (no build in tests), files in parallel with short timeouts; the web image test runs next to a stub server in the server image
+- [x] 5.6 tests/system-e2e/turbo.json inputs with $TURBO_ROOT$ (package-lock.json and .dockerignore included); root vitest.config.ts caps maxWorkers

@@ -2,8 +2,11 @@
 **/dist
 **/.turbo
 **/coverage
+**/test-results
+**/playwright-report
 **/.eslintcache
 **/*.tsbuildinfo
+**/generated
 .git
 .claude
 docs

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { buildImage, SERVER_IMAGE, startServerWithDatabase } from '@competitor-pulse/test-support';
+import { IMAGES, startServerWithDatabase } from '@competitor-pulse/test-support';
 import { Network, type StartedNetwork, type StartedTestContainer } from 'testcontainers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -27,15 +27,13 @@ describe('server image', () => {
   });
 
   it('Missing variable', async () => {
-    await buildImage(SERVER_IMAGE);
-
     const run = promisify(execFile)('docker', [
       'run', '--rm',
       '-e', 'DATABASE_URL=postgresql://test:test@postgres:5432/test',
       '-e', 'LLM_BASE_URL=http://mock-llm:4001/v1',
       '-e', 'LLM_API_KEY=test-key',
       '-e', 'LLM_MODEL=test-model',
-      SERVER_IMAGE.name, 'node', 'dist/main.js',
+      IMAGES.server, 'node', '--import', 'tsx', 'src/main.ts',
     ]);
 
     await expect(run).rejects.toMatchObject({

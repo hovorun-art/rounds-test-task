@@ -1,15 +1,15 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "globalDependencies": ["tsconfig.json", "eslint.config.js", "tooling/**", ".nvmrc"],
+  "globalDependencies": ["tsconfig.json", "eslint.config.js", "tooling/**", ".nvmrc", ".npmrc"],
   "tasks": {
-    "generate": { "cache": false },
-    "build": { "dependsOn": ["^build", "generate"], "outputs": ["dist/**"] },
-    "typecheck": { "dependsOn": ["^build", "generate"] },
-    "lint": {},
-    "test:unit": { "dependsOn": ["^build", "generate"] },
-    "test:integration": { "dependsOn": ["^build", "generate"], "cache": false },
-    "test:e2e": { "dependsOn": ["^build", "generate"] },
-    "test:e2e:ui": { "dependsOn": ["^build"] },
-    "dev": { "cache": false, "persistent": true }
+    "generate": { "dependsOn": ["^generate"], "outputs": ["src/generated/**"] },
+    "build": { "dependsOn": ["generate"], "outputs": ["dist/**"] },
+    "typecheck": { "dependsOn": ["generate"] },
+    "lint": { "dependsOn": ["generate"] },
+    "test:unit": { "dependsOn": ["generate"] },
+    "test:integration": { "dependsOn": ["generate"] },
+    "test:e2e": { "dependsOn": ["generate"] },
+    "test:e2e:ui": { "dependsOn": ["generate"] },
+    "dev": { "dependsOn": ["generate"], "cache": false, "persistent": true }
   }
 }

@@ -33,10 +33,10 @@
   },
   "allowScripts": {
     "@prisma/engines@7.10.1": true,
-    "@swc/core@1.16.22": true,
-    "prisma@7.10.1": true,
     "cpu-features": false,
+    "esbuild": false,
     "fsevents": false,
+    "prisma@7.10.1": true,
     "protobufjs": false,
     "ssh2": false
   }

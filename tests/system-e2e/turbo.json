@@ -1,13 +1,22 @@
 {
+  "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
     "test:integration": {
       "inputs": [
         "$TURBO_DEFAULT$",
-        "../../{apps,packages,docker}/**",
-        "../../compose.yaml",
-        "!../../{apps,packages}/**/*.test.{ts,tsx}",
-        "!../../apps/*/test/**"
+        "$TURBO_ROOT$/compose.yaml",
+        "$TURBO_ROOT$/.dockerignore",
+        "$TURBO_ROOT$/package-lock.json",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/packages/**",
+        "$TURBO_ROOT$/apps/**",
+        "$TURBO_ROOT$/docker/**",
+        "$TURBO_ROOT$/tests/support/**",
+        "!$TURBO_ROOT$/**/*.test.ts",
+        "!$TURBO_ROOT$/**/*.test.tsx",
+        "!$TURBO_ROOT$/apps/*/test/**",
+        "!$TURBO_ROOT$/**/node_modules/**"
       ]
     }
   }
