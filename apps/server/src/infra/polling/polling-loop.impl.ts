@@ -75,30 +75,44 @@ export class PollingLoopImpl implements PollingLoop {
   private async finishStuckPolls(): Promise<void> {
     const now = this.d.clock.now();
     const startedBefore = new Date(now.getTime() - (this.p.deadlineSeconds + this.p.stuckMarginSeconds) * 1000);
-    for (const stuck of await this.d.snapshots.findPolling({ startedBefore })) {
-      await this.d.snapshots.finish({
-        id: stuck.id,
-        fetchedAt: now,
-        outcome: 'FAILED',
-        failure: 'INTERRUPTED',
-        stateId: null,
-        changed: false,
+    const stuckPolls = await this.d.snapshots.find({ where: { status: 'POLLING', createdAt: { lt: startedBefore } } });
+    for (const stuck of stuckPolls) {
+      await this.d.snapshots.update({
+        where: { id: stuck.id, status: 'POLLING' },
+        data: {
+          status: 'POLLED',
+          fetchedAt: now,
+          outcome: 'FAILED',
+          failure: 'INTERRUPTED',
+          stateId: null,
+          changed: false,
+        },
       });
     }
   }
 
   /** Tracked, no poll in progress and none started within the interval; never polled first, then the longest waiting. */
   private async findDueCompetitors(): Promise<string[]> {
-    const dueBefore = this.d.clock.now().getTime() - this.p.intervalSeconds * 1000;
-    const competitors = await this.d.competitors.list();
-    const startedAt = new Map(
-      (await this.d.snapshots.findLatestStarts()).map((start) => [start.competitorId, start.startedAt.getTime()]),
-    );
-    const inProgress = new Set((await this.d.snapshots.findPolling({})).map((poll) => poll.competitorId));
-    return competitors
-      .map((competitor) => competitor.id)
-      .filter((id) => !inProgress.has(id) && (startedAt.get(id) ?? 0) <= dueBefore)
-      .sort((a, b) => (startedAt.get(a) ?? 0) - (startedAt.get(b) ?? 0));
+    const dueBefore = new Date(this.d.clock.now().getTime() - this.p.intervalSeconds * 1000);
+    const competitors = await this.d.competitors.find({ where: {} });
+    const inProgress = await this.d.snapshots.find({ where: { status: 'POLLING' } });
+    const startedRecently = await this.d.snapshots.find({ where: { createdAt: { gt: dueBefore } } });
+    const notDue = new Set([...inProgress, ...startedRecently].map((poll) => poll.competitorId));
+    const startedAt = new Map<string, number>();
+    for (const { id } of competitors.filter((competitor) => !notDue.has(competitor.id))) {
+      startedAt.set(id, await this.findLatestStart(id));
+    }
+    return [...startedAt.keys()].sort((a, b) => startedAt.get(a)! - startedAt.get(b)!);
+  }
+
+  /** The start of the newest poll of the competitor, 0 when it was never polled. */
+  private async findLatestStart(competitorId: string): Promise<number> {
+    const [latest] = await this.d.snapshots.find({
+      where: { competitorId },
+      order: { by: 'createdAt', direction: 'desc' },
+      limit: 1,
+    });
+    return latest?.createdAt.getTime() ?? 0;
   }
 
   /** Waits for the pause of a 429 and the spacing of the rate, then takes the next request time. */

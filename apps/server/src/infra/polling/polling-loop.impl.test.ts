@@ -23,10 +23,6 @@ class FakeSleeper implements Sleeper {
 }
 
 const tracked = (...ids: string[]) => ids.map((id) => ({ id, createdAt: new Date(START) }));
-const startedSecondsAgo = (competitorId: string, seconds: number) => ({
-  competitorId,
-  startedAt: new Date(START - seconds * 1000),
-});
 const aPollInProgress = (competitorId: string, startedSecondsBefore: number): SnapshotRecord => ({
   id: 7n,
   competitorId,
@@ -37,6 +33,13 @@ const aPollInProgress = (competitorId: string, startedSecondsBefore: number): Sn
   failure: null,
   stateId: null,
   changed: null,
+});
+const aFinishedPoll = (competitorId: string, startedSecondsBefore: number): SnapshotRecord => ({
+  ...aPollInProgress(competitorId, startedSecondsBefore),
+  status: 'POLLED',
+  fetchedAt: new Date(START - startedSecondsBefore * 1000 + 5000),
+  outcome: 'LISTED',
+  changed: false,
 });
 
 describe('PollingLoopImpl', () => {
@@ -66,8 +69,24 @@ describe('PollingLoopImpl', () => {
         stuckMarginSeconds: 30,
       },
     );
-    snapshots.findPolling.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
   });
+
+  /**
+   * The polls one tick reads, in its order: the stuck ones, the ones in progress, the ones started within the
+   * interval, then the newest poll of each competitor left (one list per competitor, empty when never polled).
+   */
+  const stubReads = (reads: {
+    stuck?: SnapshotRecord[];
+    inProgress?: SnapshotRecord[];
+    startedWithinInterval?: SnapshotRecord[];
+    newest?: SnapshotRecord[][];
+  }) => {
+    snapshots.find
+      .mockResolvedValueOnce(reads.stuck ?? [])
+      .mockResolvedValueOnce(reads.inProgress ?? [])
+      .mockResolvedValueOnce(reads.startedWithinInterval ?? []);
+    (reads.newest ?? []).forEach((newest) => snapshots.find.mockResolvedValueOnce(newest));
+  };
 
   /** The competitor ids the loop asked to poll, in order, and the time (ms after the start) of each. */
   const recordPolls = (count: number) => {
@@ -81,27 +100,35 @@ describe('PollingLoopImpl', () => {
   };
 
   it('polls a competitor that was never polled', async () => {
-    competitors.list.mockResolvedValueOnce(tracked('acme-crm'));
-    snapshots.findLatestStarts.mockResolvedValueOnce([]);
+    competitors.find.mockResolvedValueOnce(tracked('acme-crm'));
+    stubReads({ newest: [[]] });
     const polled = recordPolls(1);
 
     await loop.tick();
 
     expect(polled).toEqual([{ id: 'acme-crm', at: 0 }]);
+    expect(snapshots.find).toHaveBeenNthCalledWith(4, {
+      where: { competitorId: 'acme-crm' },
+      order: { by: 'createdAt', direction: 'desc' },
+      limit: 1,
+    });
   });
 
   it('does not poll a competitor polled within the interval', async () => {
-    competitors.list.mockResolvedValueOnce(tracked('acme-crm'));
-    snapshots.findLatestStarts.mockResolvedValueOnce([startedSecondsAgo('acme-crm', 899)]);
+    competitors.find.mockResolvedValueOnce(tracked('acme-crm'));
+    stubReads({ startedWithinInterval: [aFinishedPoll('acme-crm', 899)] });
 
     await loop.tick();
 
     expect(poll.poll).not.toHaveBeenCalled();
+    expect(snapshots.find).toHaveBeenNthCalledWith(3, {
+      where: { createdAt: { gt: new Date(START - 900_000) } },
+    });
   });
 
   it('polls a competitor again after the interval', async () => {
-    competitors.list.mockResolvedValueOnce(tracked('acme-crm'));
-    snapshots.findLatestStarts.mockResolvedValueOnce([startedSecondsAgo('acme-crm', 901)]);
+    competitors.find.mockResolvedValueOnce(tracked('acme-crm'));
+    stubReads({ newest: [[aFinishedPoll('acme-crm', 901)]] });
     const polled = recordPolls(1);
 
     await loop.tick();
@@ -110,8 +137,8 @@ describe('PollingLoopImpl', () => {
   });
 
   it('polls a competitor whose last poll started exactly one interval ago', async () => {
-    competitors.list.mockResolvedValueOnce(tracked('acme-crm'));
-    snapshots.findLatestStarts.mockResolvedValueOnce([startedSecondsAgo('acme-crm', 900)]);
+    competitors.find.mockResolvedValueOnce(tracked('acme-crm'));
+    stubReads({ newest: [[aFinishedPoll('acme-crm', 900)]] });
     const polled = recordPolls(1);
 
     await loop.tick();
@@ -120,23 +147,18 @@ describe('PollingLoopImpl', () => {
   });
 
   it('does not poll a competitor with a poll in progress', async () => {
-    competitors.list.mockResolvedValueOnce(tracked('acme-crm'));
-    snapshots.findLatestStarts.mockResolvedValueOnce([startedSecondsAgo('acme-crm', 5000)]);
-    snapshots.findPolling.mockReset();
-    snapshots.findPolling.mockResolvedValueOnce([]).mockResolvedValueOnce([aPollInProgress('acme-crm', 5000)]);
+    competitors.find.mockResolvedValueOnce(tracked('acme-crm'));
+    stubReads({ inProgress: [aPollInProgress('acme-crm', 5000)] });
 
     await loop.tick();
 
     expect(poll.poll).not.toHaveBeenCalled();
-    expect(snapshots.findPolling).toHaveBeenNthCalledWith(2, {});
+    expect(snapshots.find).toHaveBeenNthCalledWith(2, { where: { status: 'POLLING' } });
   });
 
   it('polls the never polled first, then the longest waiting', async () => {
-    competitors.list.mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr', 'north-analytics'));
-    snapshots.findLatestStarts.mockResolvedValueOnce([
-      startedSecondsAgo('acme-crm', 1000),
-      startedSecondsAgo('orbit-hr', 5000),
-    ]);
+    competitors.find.mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr', 'north-analytics'));
+    stubReads({ newest: [[aFinishedPoll('acme-crm', 1000)], [aFinishedPoll('orbit-hr', 5000)], []] });
     const polled = recordPolls(3);
 
     await loop.tick();
@@ -149,8 +171,8 @@ describe('PollingLoopImpl', () => {
   });
 
   it('spaces requests by the rate', async () => {
-    competitors.list.mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr', 'north-analytics'));
-    snapshots.findLatestStarts.mockResolvedValueOnce([]);
+    competitors.find.mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr', 'north-analytics'));
+    stubReads({ newest: [[], [], []] });
     const polled = recordPolls(3);
 
     await loop.tick();
@@ -163,8 +185,8 @@ describe('PollingLoopImpl', () => {
   });
 
   it('sends no request for the Retry-After of a 429', async () => {
-    competitors.list.mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr'));
-    snapshots.findLatestStarts.mockResolvedValueOnce([]);
+    competitors.find.mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr'));
+    stubReads({ newest: [[], []] });
     const requests: { id: string; at: number }[] = [];
     poll.poll.mockImplementationOnce(async (req) => {
       requests.push({ id: req.competitorId, at: clock.ms - START });
@@ -184,8 +206,8 @@ describe('PollingLoopImpl', () => {
   });
 
   it('lets the retry of a 429 go once its Retry-After has passed', async () => {
-    competitors.list.mockResolvedValueOnce(tracked('acme-crm'));
-    snapshots.findLatestStarts.mockResolvedValueOnce([]);
+    competitors.find.mockResolvedValueOnce(tracked('acme-crm'));
+    stubReads({ newest: [[]] });
     let retryMayGoAt = 0;
     poll.poll.mockImplementationOnce(async (req) => {
       await req.onRateLimited({ retryAfterSeconds: 5 });
@@ -211,8 +233,8 @@ describe('PollingLoopImpl', () => {
       { competitors, snapshots, poll, clock, sleeper, logger },
       { intervalSeconds: 900, requestsPerSecond: 4, deadlineSeconds: 60, stuckMarginSeconds: 30 },
     );
-    competitors.list.mockResolvedValueOnce(tracked('acme-crm'));
-    snapshots.findLatestStarts.mockResolvedValueOnce([]);
+    competitors.find.mockResolvedValueOnce(tracked('acme-crm'));
+    stubReads({ newest: [[]] });
     poll.poll.mockImplementationOnce(async (req) => {
       await Promise.all([req.onRateLimited({ retryAfterSeconds: 10 }), req.onRateLimited({ retryAfterSeconds: 2 })]);
     });
@@ -223,8 +245,8 @@ describe('PollingLoopImpl', () => {
   });
 
   it('does not let a hanging source hold up other competitors', async () => {
-    competitors.list.mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr'));
-    snapshots.findLatestStarts.mockResolvedValueOnce([]);
+    competitors.find.mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr'));
+    stubReads({ newest: [[], []] });
     let release: () => void = () => undefined;
     let orbitPolled: () => void = () => undefined;
     const orbitWasPolled = new Promise<void>((resolve) => (orbitPolled = resolve));
@@ -241,9 +263,9 @@ describe('PollingLoopImpl', () => {
   });
 
   it('keeps the request spacing from one tick to the next', async () => {
-    competitors.list.mockResolvedValueOnce(tracked('acme-crm')).mockResolvedValueOnce(tracked('orbit-hr'));
-    snapshots.findLatestStarts.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-    snapshots.findPolling.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    competitors.find.mockResolvedValueOnce(tracked('acme-crm')).mockResolvedValueOnce(tracked('orbit-hr'));
+    stubReads({ newest: [[]] });
+    stubReads({ newest: [[]] });
     const polled = recordPolls(2);
 
     await loop.tick();
@@ -256,9 +278,9 @@ describe('PollingLoopImpl', () => {
   });
 
   it('keeps the pause of a 429 for the next tick', async () => {
-    competitors.list.mockResolvedValueOnce(tracked('acme-crm')).mockResolvedValueOnce(tracked('orbit-hr'));
-    snapshots.findLatestStarts.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-    snapshots.findPolling.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    competitors.find.mockResolvedValueOnce(tracked('acme-crm')).mockResolvedValueOnce(tracked('orbit-hr'));
+    stubReads({ newest: [[]] });
+    stubReads({ newest: [[]] });
     poll.poll.mockImplementationOnce(async (req) => {
       void req.onRateLimited({ retryAfterSeconds: 5 });
     });
@@ -271,54 +293,58 @@ describe('PollingLoopImpl', () => {
   });
 
   it('finishes a poll left by a crash as interrupted and polls its competitor again', async () => {
-    competitors.list.mockResolvedValueOnce(tracked('acme-crm'));
-    snapshots.findPolling.mockReset();
-    snapshots.findPolling.mockResolvedValueOnce([aPollInProgress('acme-crm', 91)]).mockResolvedValueOnce([]);
-    snapshots.findLatestStarts.mockResolvedValueOnce([startedSecondsAgo('acme-crm', 1000)]);
+    competitors.find.mockResolvedValueOnce(tracked('acme-crm'));
+    stubReads({ stuck: [aPollInProgress('acme-crm', 91)], newest: [[aFinishedPoll('acme-crm', 1000)]] });
+    snapshots.update.mockResolvedValueOnce(1);
     const polled = recordPolls(1);
 
     await loop.tick();
 
-    expect(snapshots.findPolling).toHaveBeenNthCalledWith(1, {
-      startedBefore: new Date(START - 90_000),
-    });
-    expect(snapshots.finish).toHaveBeenCalledWith({
-      id: 7n,
-      fetchedAt: new Date(START),
-      outcome: 'FAILED',
-      failure: 'INTERRUPTED',
-      stateId: null,
-      changed: false,
+    expect(snapshots.update).toHaveBeenCalledWith({
+      where: { id: 7n, status: 'POLLING' },
+      data: {
+        status: 'POLLED',
+        fetchedAt: new Date(START),
+        outcome: 'FAILED',
+        failure: 'INTERRUPTED',
+        stateId: null,
+        changed: false,
+      },
     });
     expect(polled.map((p) => p.id)).toEqual(['acme-crm']);
   });
 
   it('finishes every stuck poll as interrupted', async () => {
-    competitors.list.mockResolvedValueOnce([]);
-    snapshots.findPolling.mockReset();
-    snapshots.findPolling
-      .mockResolvedValueOnce([
+    competitors.find.mockResolvedValueOnce([]);
+    stubReads({
+      stuck: [
         { ...aPollInProgress('acme-crm', 120), id: 7n },
         { ...aPollInProgress('orbit-hr', 90), id: 8n },
-      ])
-      .mockResolvedValueOnce([]);
-    snapshots.findLatestStarts.mockResolvedValueOnce([]);
+      ],
+    });
+    snapshots.update.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
 
     await loop.tick();
 
-    expect(snapshots.finish).toHaveBeenCalledTimes(2);
-    expect(snapshots.finish).toHaveBeenNthCalledWith(1, expect.objectContaining({ id: 7n, failure: 'INTERRUPTED' }));
-    expect(snapshots.finish).toHaveBeenNthCalledWith(2, expect.objectContaining({ id: 8n, failure: 'INTERRUPTED' }));
+    expect(snapshots.update).toHaveBeenCalledTimes(2);
+    expect(snapshots.update).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ where: { id: 7n, status: 'POLLING' } }),
+    );
+    expect(snapshots.update).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ where: { id: 8n, status: 'POLLING' } }),
+    );
   });
 
   it('looks for stuck polls started before the deadline plus the margin', async () => {
-    competitors.list.mockResolvedValueOnce([]);
-    snapshots.findLatestStarts.mockResolvedValueOnce([]);
+    competitors.find.mockResolvedValueOnce([]);
+    stubReads({});
 
     await loop.tick();
 
-    expect(snapshots.findPolling).toHaveBeenNthCalledWith(1, {
-      startedBefore: new Date('2026-12-01T09:58:30.000Z'),
+    expect(snapshots.find).toHaveBeenNthCalledWith(1, {
+      where: { status: 'POLLING', createdAt: { lt: new Date('2026-12-01T09:58:30.000Z') } },
     });
   });
 
@@ -351,9 +377,9 @@ describe('PollingLoopImpl', () => {
     };
 
     it('ticks again after each sleep until stopped', async () => {
-      competitors.list.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-      snapshots.findLatestStarts.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-      snapshots.findPolling.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      competitors.find.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      stubReads({});
+      stubReads({});
       const first = holdNextSleep();
       const second = holdNextSleep();
 
@@ -365,14 +391,14 @@ describe('PollingLoopImpl', () => {
       second.release();
       await stopping;
 
-      expect(competitors.list).toHaveBeenCalledTimes(2);
+      expect(competitors.find).toHaveBeenCalledTimes(2);
       expect(sleeper.sleep).toHaveBeenNthCalledWith(1, { ms: 1000 });
     });
 
     it('logs a tick that throws and keeps ticking', async () => {
-      competitors.list.mockRejectedValueOnce(new Error('database down')).mockResolvedValueOnce([]);
-      snapshots.findLatestStarts.mockResolvedValueOnce([]);
-      snapshots.findPolling.mockResolvedValueOnce([]);
+      competitors.find.mockRejectedValueOnce(new Error('database down')).mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([]);
+      stubReads({});
       const first = holdNextSleep();
       const second = holdNextSleep();
 
@@ -389,12 +415,12 @@ describe('PollingLoopImpl', () => {
         message: 'Polling tick failed',
         details: { error: 'Error: database down' },
       });
-      expect(competitors.list).toHaveBeenCalledTimes(2);
+      expect(competitors.find).toHaveBeenCalledTimes(2);
     });
 
     it('starts no more polls once stopped, and lets the started ones finish', async () => {
-      competitors.list.mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr'));
-      snapshots.findLatestStarts.mockResolvedValueOnce([]);
+      competitors.find.mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr'));
+      stubReads({ newest: [[], []] });
       poll.poll.mockResolvedValueOnce(undefined);
       const spacing = holdNextSleep();
 
@@ -414,8 +440,8 @@ describe('PollingLoopImpl', () => {
       let finishPoll: () => void = () => undefined;
       let pollStarted: () => void = () => undefined;
       const pollWasStarted = new Promise<void>((resolve) => (pollStarted = resolve));
-      competitors.list.mockResolvedValueOnce(tracked('acme-crm'));
-      snapshots.findLatestStarts.mockResolvedValueOnce([]);
+      competitors.find.mockResolvedValueOnce(tracked('acme-crm'));
+      stubReads({ newest: [[]] });
       poll.poll.mockImplementationOnce(async () => {
         pollStarted();
         await new Promise<void>((resolve) => (finishPoll = resolve));
@@ -431,7 +457,7 @@ describe('PollingLoopImpl', () => {
       events.push('stopped');
 
       expect(events).toEqual(['poll finished', 'stopped']);
-      expect(competitors.list).toHaveBeenCalledTimes(1);
+      expect(competitors.find).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -23,7 +23,7 @@ export class CompetitorServiceImpl implements CompetitorService {
   async add(req: AddCompetitorServiceRequest): Promise<AddCompetitorServiceResponse> {
     const competitor =
       (await this.d.competitors.create({ id: req.id })) ??
-      (await this.d.competitors.update({ id: req.id, deleted: true, data: { deletedAt: null } }));
+      (await this.d.competitors.update({ where: { id: req.id, deleted: true }, data: { deletedAt: null } }));
     if (!competitor) {
       throw new CompetitorAlreadyTrackedError({ id: req.id });
     }
@@ -32,14 +32,14 @@ export class CompetitorServiceImpl implements CompetitorService {
   }
 
   async list(): Promise<ListCompetitorServiceResponse> {
-    const competitors = await this.d.competitors.list();
+    const competitors = await this.d.competitors.find({ where: {} });
     const lastPolls = await this.d.snapshots.lastPolls({ competitorIds: competitors.map((competitor) => competitor.id) });
     const lastPollOf = new Map(lastPolls.map((entry) => [entry.competitorId, entry.lastPoll]));
     return competitors.map((competitor) => this.toContract(competitor, lastPollOf.get(competitor.id) ?? null));
   }
 
   async remove(req: RemoveCompetitorServiceRequest): Promise<RemoveCompetitorServiceResponse> {
-    if (!(await this.d.competitors.remove({ id: req.id }))) {
+    if (!(await this.d.competitors.delete({ where: { id: req.id } }))) {
       throw new CompetitorNotTrackedError({ id: req.id });
     }
   }

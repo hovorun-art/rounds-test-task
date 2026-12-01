@@ -3,11 +3,10 @@ import type {
   CompetitorRepository,
   CreateCompetitorRepositoryRequest,
   CreateCompetitorRepositoryResponse,
+  DeleteCompetitorRepositoryRequest,
+  DeleteCompetitorRepositoryResponse,
   FindCompetitorRepositoryRequest,
   FindCompetitorRepositoryResponse,
-  ListCompetitorRepositoryResponse,
-  RemoveCompetitorRepositoryRequest,
-  RemoveCompetitorRepositoryResponse,
   UpdateCompetitorRepositoryRequest,
   UpdateCompetitorRepositoryResponse,
 } from '../../domain/competitor/competitor-repository.js';
@@ -35,16 +34,16 @@ export class PrismaCompetitorRepository implements CompetitorRepository {
 
   async update(req: UpdateCompetitorRepositoryRequest): Promise<UpdateCompetitorRepositoryResponse> {
     const [competitor] = await this.d.prisma.competitor.updateManyAndReturn({
-      where: req.deleted ? { id: req.id, deletedAt: { not: null } } : { id: req.id },
+      where: req.where.deleted ? { id: req.where.id, deletedAt: { not: null } } : { id: req.where.id },
       data: req.data,
       select: COMPETITOR_FIELDS,
     });
     return competitor ?? null;
   }
 
-  async remove(req: RemoveCompetitorRepositoryRequest): Promise<RemoveCompetitorRepositoryResponse> {
+  async delete(req: DeleteCompetitorRepositoryRequest): Promise<DeleteCompetitorRepositoryResponse> {
     try {
-      await this.d.prisma.competitor.delete({ where: { id: req.id } });
+      await this.d.prisma.competitor.delete({ where: req.where });
       return true;
     } catch (error) {
       if (this.hasCode(error, 'P2025')) {
@@ -55,11 +54,7 @@ export class PrismaCompetitorRepository implements CompetitorRepository {
   }
 
   find(req: FindCompetitorRepositoryRequest): Promise<FindCompetitorRepositoryResponse> {
-    return this.d.prisma.competitor.findFirst({ where: { id: req.id }, select: COMPETITOR_FIELDS });
-  }
-
-  list(): Promise<ListCompetitorRepositoryResponse> {
-    return this.d.prisma.competitor.findMany({ orderBy: { id: 'asc' }, select: COMPETITOR_FIELDS });
+    return this.d.prisma.competitor.findMany({ where: req.where, orderBy: { id: 'asc' }, select: COMPETITOR_FIELDS });
   }
 
   private hasCode(error: unknown, code: string): boolean {

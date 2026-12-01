@@ -47,16 +47,19 @@ describe('PrismaListingStateRepository', () => {
     await raw.competitor.createMany({ data: [{ id: 'acme-crm' }, { id: 'orbit-hr' }] });
   });
 
-  it('finds a state by competitor and hash, with its listing', async () => {
-    await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: { title: 'Acme CRM' } });
+  it('creates a state and answers it with its listing', async () => {
+    const created = await repository.create({
+      competitorId: 'acme-crm',
+      hash: 'h1',
+      listing: LISTING,
+      raw: { title: 'Acme CRM' },
+    });
 
-    const found = await repository.find({ competitorId: 'acme-crm', hash: 'h1' });
-
-    expect(found).toEqual({ id: expect.any(Number), competitorId: 'acme-crm', hash: 'h1', listing: LISTING });
+    expect(created).toEqual({ id: expect.any(Number), competitorId: 'acme-crm', hash: 'h1', listing: LISTING });
   });
 
   it('stores the raw payload', async () => {
-    await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: { title: 'Acme CRM' } });
+    await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: { title: 'Acme CRM' } });
 
     const row = await raw.listingState.findFirstOrThrow({ where: { competitorId: 'acme-crm', hash: 'h1' } });
 
@@ -66,96 +69,108 @@ describe('PrismaListingStateRepository', () => {
   it.each([
     { shape: 'an unreadable price', listing: UNREADABLE_PRICE_LISTING },
     { shape: 'a decimal amount and a tagline', listing: DECIMAL_PRICE_LISTING },
-  ])('gives back a listing with $shape as it was added', async ({ listing }) => {
-    const added = await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing, raw: {} });
+  ])('gives back a listing with $shape as it was created', async ({ listing }) => {
+    const created = await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing, raw: {} });
 
-    const found = await repository.find({ competitorId: 'acme-crm', hash: 'h1' });
+    const found = await repository.find({ where: { competitorId: 'acme-crm' } });
 
-    expect(added.listing).toEqual(listing);
-    expect(found?.listing).toEqual(listing);
-  });
-
-  it('finds the state of the given hash', async () => {
-    await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
-    await repository.add({ competitorId: 'acme-crm', hash: 'h2', listing: LISTING, raw: {} });
-
-    const found = await repository.find({ competitorId: 'acme-crm', hash: 'h2' });
-
-    expect(found?.hash).toBe('h2');
-  });
-
-  it('does not find the hash of another competitor', async () => {
-    await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
-
-    expect(await repository.find({ competitorId: 'orbit-hr', hash: 'h1' })).toBeNull();
-  });
-
-  it('does not find a deleted state', async () => {
-    const state = await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
-    await raw.listingState.update({ where: { id: state.id }, data: { deletedAt: new Date() } });
-
-    expect(await repository.find({ competitorId: 'acme-crm', hash: 'h1' })).toBeNull();
+    expect(created?.listing).toEqual(listing);
+    expect(found[0]?.listing).toEqual(listing);
   });
 
   it('creates a state for each competitor that has the same hash', async () => {
-    await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+    await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
 
-    await repository.add({ competitorId: 'orbit-hr', hash: 'h1', listing: LISTING, raw: {} });
+    await repository.create({ competitorId: 'orbit-hr', hash: 'h1', listing: LISTING, raw: {} });
 
     expect(await raw.listingState.count()).toBe(2);
   });
 
-  it('returns the first state when the same hash is added a second time', async () => {
-    const first = await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: { n: 1 } });
+  it('answers null and keeps the first state when the hash is created a second time', async () => {
+    await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: { n: 1 } });
 
-    const second = await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: { n: 2 } });
+    const second = await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: { n: 2 } });
 
-    expect(second).toEqual(first);
+    expect(second).toBeNull();
     expect(await raw.listingState.count()).toBe(1);
   });
 
-  it('returns one state when the same hash is added at the same time', async () => {
-    const [first, second] = await Promise.all([
-      repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} }),
-      repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} }),
+  it('creates one state when the same hash is created at the same time', async () => {
+    const created = await Promise.all([
+      repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} }),
+      repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} }),
     ]);
 
-    expect(second).toEqual(first);
+    expect(created.filter((state) => state === null)).toHaveLength(1);
     expect(await raw.listingState.count()).toBe(1);
   });
 
-  describe('find by ids', () => {
-    it('finds the states of the given ids only', async () => {
-      const first = await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
-      await repository.add({ competitorId: 'acme-crm', hash: 'h2', listing: LISTING, raw: {} });
-      const third = await repository.add({ competitorId: 'orbit-hr', hash: 'h3', listing: LISTING, raw: {} });
+  describe('find', () => {
+    it('finds the state of the given competitor and hash', async () => {
+      await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+      await repository.create({ competitorId: 'acme-crm', hash: 'h2', listing: LISTING, raw: {} });
 
-      const found = await repository.findByIds({ ids: [first.id, third.id] });
+      const found = await repository.find({ where: { competitorId: 'acme-crm', hash: 'h2' } });
+
+      expect(found).toEqual([expect.objectContaining({ competitorId: 'acme-crm', hash: 'h2' })]);
+    });
+
+    it('finds the states of the given hash of every competitor', async () => {
+      await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+      await repository.create({ competitorId: 'orbit-hr', hash: 'h1', listing: LISTING, raw: {} });
+      await repository.create({ competitorId: 'orbit-hr', hash: 'h2', listing: LISTING, raw: {} });
+
+      const found = await repository.find({ where: { hash: 'h1' } });
+
+      expect(found.map((state) => state.competitorId).sort()).toEqual(['acme-crm', 'orbit-hr']);
+    });
+
+    it('finds the states of the given competitor', async () => {
+      await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+      await repository.create({ competitorId: 'orbit-hr', hash: 'h1', listing: LISTING, raw: {} });
+
+      const found = await repository.find({ where: { competitorId: 'orbit-hr' } });
+
+      expect(found).toEqual([expect.objectContaining({ competitorId: 'orbit-hr' })]);
+    });
+
+    it('does not find the hash of another competitor', async () => {
+      await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+
+      expect(await repository.find({ where: { competitorId: 'orbit-hr', hash: 'h1' } })).toEqual([]);
+    });
+
+    it('finds the states of the given ids only', async () => {
+      const first = await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+      await repository.create({ competitorId: 'acme-crm', hash: 'h2', listing: LISTING, raw: {} });
+      const third = await repository.create({ competitorId: 'orbit-hr', hash: 'h3', listing: LISTING, raw: {} });
+
+      const found = await repository.find({ where: { id: { in: [first!.id, third!.id] } } });
 
       expect(found).toHaveLength(2);
       expect(found).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ id: first.id, hash: 'h1' }),
-          expect.objectContaining({ id: third.id, hash: 'h3' }),
+          expect.objectContaining({ id: first!.id, hash: 'h1' }),
+          expect.objectContaining({ id: third!.id, hash: 'h3' }),
         ]),
       );
     });
 
     it('finds nothing for no ids', async () => {
-      await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+      await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
 
-      expect(await repository.findByIds({ ids: [] })).toEqual([]);
+      expect(await repository.find({ where: { id: { in: [] } } })).toEqual([]);
     });
 
     it('finds nothing for ids that do not exist', async () => {
-      expect(await repository.findByIds({ ids: [987654] })).toEqual([]);
+      expect(await repository.find({ where: { id: { in: [987654] } } })).toEqual([]);
     });
 
     it('does not find a deleted state', async () => {
-      const state = await repository.add({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
-      await raw.listingState.update({ where: { id: state.id }, data: { deletedAt: new Date() } });
+      const state = await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+      await raw.listingState.update({ where: { id: state!.id }, data: { deletedAt: new Date() } });
 
-      expect(await repository.findByIds({ ids: [state.id] })).toEqual([]);
+      expect(await repository.find({ where: { competitorId: 'acme-crm', hash: 'h1' } })).toEqual([]);
     });
   });
 });

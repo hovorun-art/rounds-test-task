@@ -2,7 +2,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MigratedDatabase } from '../../../test/migrated-database.js';
 import { PrismaClient } from '../../generated/prisma/client.js';
-import type { FinishSnapshotRepositoryRequest } from '../../domain/snapshot/snapshot-repository.js';
+import type { SnapshotFinish, SnapshotRecord } from '../../domain/snapshot/snapshot-repository.js';
 import { softDelete } from '../database/soft-delete-extension.js';
 import { PrismaSnapshotRepository } from './prisma-snapshot-repository.js';
 
@@ -10,11 +10,10 @@ const at = (iso: string) => new Date(iso);
 const STARTED = at('2026-12-01T09:00:00Z');
 
 const listedAt = (
-  id: bigint,
   fetchedAt: string,
   { changed = false, stateId = null }: { changed?: boolean; stateId?: number | null } = {},
-): FinishSnapshotRepositoryRequest => ({
-  id,
+): SnapshotFinish => ({
+  status: 'POLLED',
   fetchedAt: at(fetchedAt),
   outcome: 'LISTED',
   failure: null,
@@ -22,8 +21,8 @@ const listedAt = (
   changed,
 });
 
-const notListedAt = (id: bigint, fetchedAt: string): FinishSnapshotRepositoryRequest => ({
-  id,
+const notListedAt = (fetchedAt: string): SnapshotFinish => ({
+  status: 'POLLED',
   fetchedAt: at(fetchedAt),
   outcome: 'NOT_LISTED',
   failure: null,
@@ -31,8 +30,8 @@ const notListedAt = (id: bigint, fetchedAt: string): FinishSnapshotRepositoryReq
   changed: true,
 });
 
-const failedAt = (id: bigint, fetchedAt: string): FinishSnapshotRepositoryRequest => ({
-  id,
+const failedAt = (fetchedAt: string): SnapshotFinish => ({
+  status: 'POLLED',
   fetchedAt: at(fetchedAt),
   outcome: 'FAILED',
   failure: 'TIMEOUT',
@@ -61,10 +60,13 @@ describe('PrismaSnapshotRepository', () => {
     await raw.competitor.createMany({ data: [{ id: 'acme-crm' }, { id: 'orbit-hr' }] });
   });
 
-  /** A finished poll of a competitor. */
-  const finished = async (competitorId: string, finish: (id: bigint) => FinishSnapshotRepositoryRequest) => {
-    const poll = await repository.add({ competitorId, startedAt: STARTED });
-    await repository.finish(finish(poll.id));
+  /** A poll in progress, started at the given time. */
+  const polling = (competitorId: string, startedAt = STARTED) => repository.create({ competitorId, startedAt });
+
+  /** A finished poll of a competitor, started at the given time. */
+  const finished = async (competitorId: string, finish: SnapshotFinish, startedAt = STARTED) => {
+    const poll = await polling(competitorId, startedAt);
+    await repository.update({ where: { id: poll.id }, data: finish });
     return poll;
   };
 
@@ -72,9 +74,11 @@ describe('PrismaSnapshotRepository', () => {
     await raw.snapshot.update({ where: { id }, data: { deletedAt: new Date() } });
   };
 
-  describe('a poll is added POLLING and finished only while still POLLING', () => {
+  const ids = (polls: SnapshotRecord[]) => polls.map((poll) => poll.id);
+
+  describe('create', () => {
     it('adds a poll in progress with no answer, started at the given time', async () => {
-      const poll = await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
+      const poll = await repository.create({ competitorId: 'acme-crm', startedAt: STARTED });
 
       expect(poll).toEqual({
         id: expect.any(BigInt),
@@ -88,25 +92,33 @@ describe('PrismaSnapshotRepository', () => {
         changed: null,
       });
     });
+  });
 
-    it('finishes a poll in progress with its answer', async () => {
-      const poll = await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
+  describe('update', () => {
+    it('finishes a poll in progress with its answer and counts it', async () => {
+      const poll = await polling('acme-crm');
 
-      const done = await repository.finish(failedAt(poll.id, '2026-12-01T10:00:00Z'));
+      const count = await repository.update({
+        where: { id: poll.id, status: 'POLLING' },
+        data: failedAt('2026-12-01T10:00:00Z'),
+      });
 
-      expect(done).toBe(true);
-      expect(await repository.list({ competitorId: 'acme-crm' })).toEqual([
+      expect(count).toBe(1);
+      expect(await repository.find({ where: { competitorId: 'acme-crm' } })).toEqual([
         expect.objectContaining({ status: 'POLLED', outcome: 'FAILED', failure: 'TIMEOUT', changed: false }),
       ]);
     });
 
     it('stores the listing state, the fetch time and the change of a poll', async () => {
       const state = await raw.listingState.create({ data: { competitorId: 'acme-crm', hash: 'h1', raw: {} } });
-      const poll = await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
+      const poll = await polling('acme-crm');
 
-      await repository.finish(listedAt(poll.id, '2026-12-01T10:00:00Z', { changed: true, stateId: state.id }));
+      await repository.update({
+        where: { id: poll.id, status: 'POLLING' },
+        data: listedAt('2026-12-01T10:00:00Z', { changed: true, stateId: state.id }),
+      });
 
-      expect(await repository.list({ competitorId: 'acme-crm' })).toEqual([
+      expect(await repository.find({ where: { competitorId: 'acme-crm' } })).toEqual([
         expect.objectContaining({
           status: 'POLLED',
           outcome: 'LISTED',
@@ -117,355 +129,257 @@ describe('PrismaSnapshotRepository', () => {
       ]);
     });
 
-    it('answers false for a poll that does not exist', async () => {
-      expect(await repository.finish(failedAt(987654n, '2026-12-01T10:00:00Z'))).toBe(false);
+    it('changes nothing for a poll that does not exist', async () => {
+      const count = await repository.update({
+        where: { id: 987654n, status: 'POLLING' },
+        data: failedAt('2026-12-01T10:00:00Z'),
+      });
+
+      expect(count).toBe(0);
     });
 
     it('leaves a poll that is no longer POLLING as it was', async () => {
-      const poll = await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
-      await repository.finish(failedAt(poll.id, '2026-12-01T10:00:00Z'));
+      const poll = await finished('acme-crm', failedAt('2026-12-01T10:00:00Z'));
 
-      const done = await repository.finish(listedAt(poll.id, '2026-12-01T11:00:00Z', { changed: true }));
+      const count = await repository.update({
+        where: { id: poll.id, status: 'POLLING' },
+        data: listedAt('2026-12-01T11:00:00Z', { changed: true }),
+      });
 
-      expect(done).toBe(false);
-      expect(await repository.list({ competitorId: 'acme-crm' })).toEqual([
+      expect(count).toBe(0);
+      expect(await repository.find({ where: { competitorId: 'acme-crm' } })).toEqual([
         expect.objectContaining({ outcome: 'FAILED', fetchedAt: at('2026-12-01T10:00:00Z') }),
       ]);
     });
-  });
 
-  it('answers the latest poll start per competitor', async () => {
-    await repository.add({ competitorId: 'acme-crm', startedAt: at('2026-12-01T09:00:00Z') });
-    await repository.add({ competitorId: 'acme-crm', startedAt: at('2026-12-01T09:15:00Z') });
-    await repository.add({ competitorId: 'orbit-hr', startedAt: at('2026-12-01T09:05:00Z') });
-
-    const starts = await repository.findLatestStarts();
-
-    expect(starts).toEqual(
-      expect.arrayContaining([
-        { competitorId: 'acme-crm', startedAt: at('2026-12-01T09:15:00Z') },
-        { competitorId: 'orbit-hr', startedAt: at('2026-12-01T09:05:00Z') },
-      ]),
-    );
-    expect(starts).toHaveLength(2);
-  });
-
-  it('leaves out a deleted poll from the latest poll start', async () => {
-    await repository.add({ competitorId: 'acme-crm', startedAt: at('2026-12-01T09:00:00Z') });
-    const removed = await repository.add({ competitorId: 'acme-crm', startedAt: at('2026-12-01T09:15:00Z') });
-    await softDeleted(removed.id);
-
-    expect(await repository.findLatestStarts()).toEqual([
-      { competitorId: 'acme-crm', startedAt: at('2026-12-01T09:00:00Z') },
-    ]);
-  });
-
-  it('answers no poll start when there are no polls', async () => {
-    expect(await repository.findLatestStarts()).toEqual([]);
-  });
-
-  describe('the POLLING polls', () => {
-    it('finds the POLLING polls started before a time', async () => {
-      const old = await repository.add({ competitorId: 'acme-crm', startedAt: at('2026-12-01T09:00:00Z') });
-      await repository.add({ competitorId: 'orbit-hr', startedAt: at('2026-12-01T10:30:00Z') });
-      await finished('orbit-hr', (id) => failedAt(id, '2026-12-01T08:00:00Z'));
-
-      const stuck = await repository.findPolling({ startedBefore: at('2026-12-01T10:00:00Z') });
-
-      expect(stuck.map((poll) => poll.id)).toEqual([old.id]);
-    });
-
-    it('finds every POLLING poll when no time is given', async () => {
-      const first = await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
-      const second = await repository.add({ competitorId: 'orbit-hr', startedAt: STARTED });
-      await finished('orbit-hr', (id) => failedAt(id, '2026-12-01T08:00:00Z'));
-
-      const polling = await repository.findPolling({});
-
-      expect(polling.map((poll) => poll.id)).toEqual([first.id, second.id]);
-    });
-
-    it('leaves out a poll started exactly at the given time', async () => {
-      await repository.add({ competitorId: 'acme-crm', startedAt: at('2026-12-01T10:00:00Z') });
-
-      expect(await repository.findPolling({ startedBefore: at('2026-12-01T10:00:00Z') })).toEqual([]);
-    });
-
-    it('leaves out a deleted poll', async () => {
-      const poll = await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
+    it('leaves a deleted poll as it was', async () => {
+      const poll = await polling('acme-crm');
       await softDeleted(poll.id);
 
-      expect(await repository.findPolling({})).toEqual([]);
+      const count = await repository.update({
+        where: { id: poll.id, status: 'POLLING' },
+        data: failedAt('2026-12-01T10:00:00Z'),
+      });
+
+      expect(count).toBe(0);
     });
   });
 
-  describe('a page of finished polls newest first, before a time, changed only', () => {
-    it('lists finished polls newest first and leaves out one in progress', async () => {
-      const first = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const second = await finished('acme-crm', (id) => failedAt(id, '2026-12-01T11:00:00Z'));
-      await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
-      await finished('orbit-hr', (id) => listedAt(id, '2026-12-01T12:00:00Z'));
+  describe('find', () => {
+    it('finds the polls of the given id only', async () => {
+      await polling('acme-crm');
+      const second = await polling('acme-crm');
 
-      const page = await repository.list({ competitorId: 'acme-crm' });
-
-      expect(page.map((poll) => poll.id)).toEqual([second.id, first.id]);
+      expect(ids(await repository.find({ where: { id: second.id } }))).toEqual([second.id]);
     });
 
-    it('lists polls finished before a time', async () => {
-      const first = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
+    it('finds the polls with an id below the given one', async () => {
+      const first = await polling('acme-crm');
+      const second = await polling('acme-crm');
+      await polling('acme-crm');
 
-      const page = await repository.list({ competitorId: 'acme-crm', before: at('2026-12-01T11:00:00Z') });
-
-      expect(page.map((poll) => poll.id)).toEqual([first.id]);
+      expect(ids(await repository.find({ where: { id: { lt: second.id } } }))).toEqual([first.id]);
     });
 
-    it('lists up to a limit', async () => {
-      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const newest = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
+    it('finds the polls with an id from the given one on, itself included', async () => {
+      await polling('acme-crm');
+      const second = await polling('acme-crm');
+      const third = await polling('acme-crm');
 
-      const page = await repository.list({ competitorId: 'acme-crm', limit: 1 });
-
-      expect(page.map((poll) => poll.id)).toEqual([newest.id]);
+      expect(ids(await repository.find({ where: { id: { gte: second.id } } }))).toEqual([second.id, third.id]);
     });
 
-    it('lists only the changed polls', async () => {
-      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const changed = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z', { changed: true }));
+    it('finds the polls of the given competitor only', async () => {
+      const acme = await polling('acme-crm');
+      await polling('orbit-hr');
 
-      const page = await repository.list({ competitorId: 'acme-crm', changed: true });
-
-      expect(page.map((poll) => poll.id)).toEqual([changed.id]);
+      expect(ids(await repository.find({ where: { competitorId: 'acme-crm' } }))).toEqual([acme.id]);
     });
 
-    it('lists polls fetched at the same time by id, newest first', async () => {
-      const first = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const second = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
+    it('finds the polls of the given status only', async () => {
+      await finished('acme-crm', listedAt('2026-12-01T10:00:00Z'));
+      const inProgress = await polling('acme-crm');
 
-      const page = await repository.list({ competitorId: 'acme-crm' });
-
-      expect(page.map((poll) => poll.id)).toEqual([second.id, first.id]);
+      expect(ids(await repository.find({ where: { status: 'POLLING' } }))).toEqual([inProgress.id]);
     });
 
-    it('lists polls fetched at the same time by id, oldest first', async () => {
-      const first = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const second = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
+    it('finds the polls of the given outcome only', async () => {
+      await finished('acme-crm', listedAt('2026-12-01T10:00:00Z'));
+      const notListed = await finished('acme-crm', notListedAt('2026-12-01T11:00:00Z'));
+      await polling('acme-crm');
 
-      const page = await repository.list({ competitorId: 'acme-crm', order: 'OLDEST' });
+      expect(ids(await repository.find({ where: { outcome: 'NOT_LISTED' } }))).toEqual([notListed.id]);
+    });
 
-      expect(page.map((poll) => poll.id)).toEqual([first.id, second.id]);
+    it('finds the finished polls that have an outcome other than the given one', async () => {
+      const listed = await finished('acme-crm', listedAt('2026-12-01T10:00:00Z'));
+      const notListed = await finished('acme-crm', notListedAt('2026-12-01T11:00:00Z'));
+      await finished('acme-crm', failedAt('2026-12-01T12:00:00Z'));
+      await polling('acme-crm');
+
+      const found = await repository.find({ where: { status: 'POLLED', outcome: { not: 'FAILED' } } });
+
+      expect(ids(found)).toEqual([listed.id, notListed.id]);
+    });
+
+    it('finds the changed polls only', async () => {
+      await finished('acme-crm', listedAt('2026-12-01T10:00:00Z'));
+      const changed = await finished('acme-crm', listedAt('2026-12-01T11:00:00Z', { changed: true }));
+
+      expect(ids(await repository.find({ where: { changed: true } }))).toEqual([changed.id]);
+    });
+
+    it('finds the polls started before a time, and not one started exactly then', async () => {
+      const old = await polling('acme-crm', at('2026-12-01T09:00:00Z'));
+      await polling('acme-crm', at('2026-12-01T10:00:00Z'));
+
+      const found = await repository.find({ where: { createdAt: { lt: at('2026-12-01T10:00:00Z') } } });
+
+      expect(ids(found)).toEqual([old.id]);
+    });
+
+    it('finds the polls started after a time, and not one started exactly then', async () => {
+      await polling('acme-crm', at('2026-12-01T09:00:00Z'));
+      const recent = await polling('acme-crm', at('2026-12-01T10:30:00Z'));
+
+      const found = await repository.find({ where: { createdAt: { gt: at('2026-12-01T09:00:00Z') } } });
+
+      expect(ids(found)).toEqual([recent.id]);
+    });
+
+    it('finds the polls fetched before a time, and not one fetched exactly then', async () => {
+      const first = await finished('acme-crm', listedAt('2026-12-01T10:00:00Z'));
+      await finished('acme-crm', listedAt('2026-12-01T11:00:00Z'));
+      await polling('acme-crm');
+
+      const found = await repository.find({ where: { fetchedAt: { lt: at('2026-12-01T11:00:00Z') } } });
+
+      expect(ids(found)).toEqual([first.id]);
+    });
+
+    it('finds the polls that match every field of the filter', async () => {
+      await finished('orbit-hr', listedAt('2026-12-01T10:00:00Z', { changed: true }));
+      await finished('acme-crm', listedAt('2026-12-01T10:00:00Z'));
+      const match = await finished('acme-crm', listedAt('2026-12-01T10:00:00Z', { changed: true }));
+
+      const found = await repository.find({ where: { competitorId: 'acme-crm', changed: true, status: 'POLLED' } });
+
+      expect(ids(found)).toEqual([match.id]);
+    });
+
+    it('finds nothing when no poll matches', async () => {
+      await polling('acme-crm');
+
+      expect(await repository.find({ where: { competitorId: 'orbit-hr' } })).toEqual([]);
     });
 
     it('leaves out a deleted poll', async () => {
-      const kept = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const removed = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
+      const kept = await polling('acme-crm');
+      const removed = await polling('acme-crm');
       await softDeleted(removed.id);
 
-      const page = await repository.list({ competitorId: 'acme-crm' });
-
-      expect(page.map((poll) => poll.id)).toEqual([kept.id]);
+      expect(ids(await repository.find({ where: { competitorId: 'acme-crm' } }))).toEqual([kept.id]);
     });
 
-    it('lists the oldest first when asked', async () => {
-      const first = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const second = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
+    describe('order and limit', () => {
+      it('orders by id ascending when no order is given', async () => {
+        const first = await polling('acme-crm');
+        const second = await polling('orbit-hr');
 
-      const page = await repository.list({ competitorId: 'acme-crm', order: 'OLDEST' });
+        expect(ids(await repository.find({ where: {} }))).toEqual([first.id, second.id]);
+      });
 
-      expect(page.map((poll) => poll.id)).toEqual([first.id, second.id]);
+      it('orders by id descending', async () => {
+        const first = await polling('acme-crm');
+        const second = await polling('acme-crm');
+
+        const found = await repository.find({ where: {}, order: { by: 'id', direction: 'desc' } });
+
+        expect(ids(found)).toEqual([second.id, first.id]);
+      });
+
+      it('orders by fetch time descending', async () => {
+        const first = await finished('acme-crm', listedAt('2026-12-01T12:00:00Z'));
+        const second = await finished('acme-crm', listedAt('2026-12-01T10:00:00Z'));
+
+        const found = await repository.find({ where: {}, order: { by: 'fetchedAt', direction: 'desc' } });
+
+        expect(ids(found)).toEqual([first.id, second.id]);
+      });
+
+      it('orders by fetch time ascending', async () => {
+        const first = await finished('acme-crm', listedAt('2026-12-01T12:00:00Z'));
+        const second = await finished('acme-crm', listedAt('2026-12-01T10:00:00Z'));
+
+        const found = await repository.find({ where: {}, order: { by: 'fetchedAt', direction: 'asc' } });
+
+        expect(ids(found)).toEqual([second.id, first.id]);
+      });
+
+      it('orders polls fetched at the same time by id in the same direction, descending', async () => {
+        const first = await finished('acme-crm', listedAt('2026-12-01T10:00:00Z'));
+        const second = await finished('acme-crm', listedAt('2026-12-01T10:00:00Z'));
+
+        const found = await repository.find({ where: {}, order: { by: 'fetchedAt', direction: 'desc' } });
+
+        expect(ids(found)).toEqual([second.id, first.id]);
+      });
+
+      it('orders polls fetched at the same time by id in the same direction, ascending', async () => {
+        const first = await finished('acme-crm', listedAt('2026-12-01T10:00:00Z'));
+        const second = await finished('acme-crm', listedAt('2026-12-01T10:00:00Z'));
+
+        const found = await repository.find({ where: {}, order: { by: 'fetchedAt', direction: 'asc' } });
+
+        expect(ids(found)).toEqual([first.id, second.id]);
+      });
+
+      it('orders by start time descending', async () => {
+        const early = await polling('acme-crm', at('2026-12-01T09:00:00Z'));
+        const late = await polling('orbit-hr', at('2026-12-01T09:15:00Z'));
+
+        const found = await repository.find({ where: {}, order: { by: 'createdAt', direction: 'desc' } });
+
+        expect(ids(found)).toEqual([late.id, early.id]);
+      });
+
+      it('answers only the first polls up to the limit', async () => {
+        await polling('acme-crm');
+        const newest = await polling('acme-crm');
+
+        const found = await repository.find({ where: {}, order: { by: 'id', direction: 'desc' }, limit: 1 });
+
+        expect(ids(found)).toEqual([newest.id]);
+      });
     });
   });
 
-  describe('the last finished poll that is not FAILED before a poll', () => {
-    it('skips failed polls and polls in progress', async () => {
-      const listed = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      await finished('acme-crm', (id) => failedAt(id, '2026-12-01T11:00:00Z'));
-      const current = await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
+  describe('count', () => {
+    it('counts the polls that match the filter', async () => {
+      await finished('acme-crm', notListedAt('2026-12-01T10:00:00Z'));
+      const from = await finished('acme-crm', notListedAt('2026-12-01T11:00:00Z'));
+      await finished('acme-crm', failedAt('2026-12-01T12:00:00Z'));
+      await finished('acme-crm', notListedAt('2026-12-01T13:00:00Z'));
+      await finished('acme-crm', listedAt('2026-12-01T14:00:00Z'));
+      await finished('orbit-hr', notListedAt('2026-12-01T15:00:00Z'));
 
-      const previous = await repository.findPrevious({ competitorId: 'acme-crm', beforeId: current.id });
+      const count = await repository.count({
+        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: 'NOT_LISTED', id: { gte: from.id } },
+      });
 
-      expect(previous?.id).toBe(listed.id);
+      expect(count).toBe(2);
     });
 
-    it('leaves out the polls after the named one', async () => {
-      const earlier = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const current = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
-      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T12:00:00Z'));
-
-      const previous = await repository.findPrevious({ competitorId: 'acme-crm', beforeId: current.id });
-
-      expect(previous?.id).toBe(earlier.id);
+    it('counts nothing when no poll matches', async () => {
+      expect(await repository.count({ where: { competitorId: 'acme-crm' } })).toBe(0);
     });
 
-    it('answers the newest such poll when no poll is named', async () => {
-      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const newest = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
-
-      const previous = await repository.findPrevious({ competitorId: 'acme-crm' });
-
-      expect(previous?.id).toBe(newest.id);
-    });
-
-    it('answers a not-listed poll as the previous one', async () => {
-      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const notListed = await finished('acme-crm', (id) => notListedAt(id, '2026-12-01T11:00:00Z'));
-      const current = await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
-
-      const previous = await repository.findPrevious({ competitorId: 'acme-crm', beforeId: current.id });
-
-      expect(previous?.id).toBe(notListed.id);
-    });
-
-    it('answers null when the competitor has no poll', async () => {
-      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-
-      expect(await repository.findPrevious({ competitorId: 'orbit-hr' })).toBeNull();
-    });
-
-    it('answers null when the competitor has only failed polls', async () => {
-      await finished('acme-crm', (id) => failedAt(id, '2026-12-01T10:00:00Z'));
-
-      expect(await repository.findPrevious({ competitorId: 'acme-crm' })).toBeNull();
-    });
-
-    it('answers null when the competitor has only a poll in progress', async () => {
-      await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
-
-      expect(await repository.findPrevious({ competitorId: 'acme-crm' })).toBeNull();
-    });
-
-    it('skips a deleted poll', async () => {
-      const kept = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const removed = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
+    it('leaves out a deleted poll', async () => {
+      await polling('acme-crm');
+      const removed = await polling('acme-crm');
       await softDeleted(removed.id);
 
-      const previous = await repository.findPrevious({ competitorId: 'acme-crm' });
-
-      expect(previous?.id).toBe(kept.id);
-    });
-  });
-
-  describe('the first finished poll that is not FAILED', () => {
-    it('skips failed polls', async () => {
-      await finished('acme-crm', (id) => failedAt(id, '2026-12-01T09:00:00Z'));
-      const first = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
-
-      const found = await repository.findFirst({ competitorId: 'acme-crm' });
-
-      expect(found?.id).toBe(first.id);
-    });
-
-    it('answers a not-listed poll as the first one', async () => {
-      const notListed = await finished('acme-crm', (id) => notListedAt(id, '2026-12-01T10:00:00Z'));
-      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
-
-      const found = await repository.findFirst({ competitorId: 'acme-crm' });
-
-      expect(found?.id).toBe(notListed.id);
-    });
-
-    it('answers null when the competitor has no poll', async () => {
-      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-
-      expect(await repository.findFirst({ competitorId: 'orbit-hr' })).toBeNull();
-    });
-
-    it('answers null when the competitor has only failed polls', async () => {
-      await finished('acme-crm', (id) => failedAt(id, '2026-12-01T10:00:00Z'));
-
-      expect(await repository.findFirst({ competitorId: 'acme-crm' })).toBeNull();
-    });
-
-    it('answers null when the competitor has only a poll in progress', async () => {
-      await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
-
-      expect(await repository.findFirst({ competitorId: 'acme-crm' })).toBeNull();
-    });
-
-    it('skips a deleted poll', async () => {
-      const removed = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const kept = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
-      await softDeleted(removed.id);
-
-      const found = await repository.findFirst({ competitorId: 'acme-crm' });
-
-      expect(found?.id).toBe(kept.id);
-    });
-  });
-
-  describe('the newest finished poll of each competitor', () => {
-    it('includes failed polls and leaves out polls in progress', async () => {
-      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const acme = await finished('acme-crm', (id) => failedAt(id, '2026-12-01T11:00:00Z'));
-      await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
-      const orbit = await finished('orbit-hr', (id) => listedAt(id, '2026-12-01T12:00:00Z'));
-
-      const last = await repository.findLast({ competitorIds: ['acme-crm', 'orbit-hr'] });
-
-      expect(last).toHaveLength(2);
-      expect(last).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ id: acme.id, competitorId: 'acme-crm' }),
-          expect.objectContaining({ id: orbit.id, competitorId: 'orbit-hr' }),
-        ]),
-      );
-    });
-
-    it('leaves out a competitor that has no finished poll', async () => {
-      const acme = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      await repository.add({ competitorId: 'orbit-hr', startedAt: STARTED });
-
-      const last = await repository.findLast({ competitorIds: ['acme-crm', 'orbit-hr'] });
-
-      expect(last).toEqual([expect.objectContaining({ id: acme.id })]);
-    });
-
-    it('leaves out competitors not asked for', async () => {
-      const acme = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      await finished('orbit-hr', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
-
-      const last = await repository.findLast({ competitorIds: ['acme-crm'] });
-
-      expect(last).toEqual([expect.objectContaining({ id: acme.id })]);
-    });
-
-    it('answers nothing for no competitors', async () => {
-      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-
-      expect(await repository.findLast({ competitorIds: [] })).toEqual([]);
-    });
-
-    it('skips a deleted poll', async () => {
-      const kept = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T10:00:00Z'));
-      const removed = await finished('acme-crm', (id) => listedAt(id, '2026-12-01T11:00:00Z'));
-      await softDeleted(removed.id);
-
-      const last = await repository.findLast({ competitorIds: ['acme-crm'] });
-
-      expect(last).toEqual([expect.objectContaining({ id: kept.id })]);
-    });
-  });
-
-  describe('countNotListed', () => {
-    it('counts the finished not-listed polls from the given poll on, itself included', async () => {
-      await finished('acme-crm', (id) => notListedAt(id, '2026-12-01T10:00:00Z'));
-      const from = await finished('acme-crm', (id) => notListedAt(id, '2026-12-01T11:00:00Z'));
-      await finished('acme-crm', (id) => failedAt(id, '2026-12-01T12:00:00Z'));
-      await finished('acme-crm', (id) => notListedAt(id, '2026-12-01T13:00:00Z'));
-      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T14:00:00Z'));
-      await finished('orbit-hr', (id) => notListedAt(id, '2026-12-01T15:00:00Z'));
-
-      expect(await repository.countNotListed({ competitorId: 'acme-crm', fromId: from.id })).toBe(2);
-    });
-
-    it('skips a deleted poll and a poll in progress', async () => {
-      const from = await finished('acme-crm', (id) => notListedAt(id, '2026-12-01T10:00:00Z'));
-      const removed = await finished('acme-crm', (id) => notListedAt(id, '2026-12-01T11:00:00Z'));
-      await softDeleted(removed.id);
-      await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
-
-      expect(await repository.countNotListed({ competitorId: 'acme-crm', fromId: from.id })).toBe(1);
+      expect(await repository.count({ where: { competitorId: 'acme-crm' } })).toBe(1);
     });
   });
 });

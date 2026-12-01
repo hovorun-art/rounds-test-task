@@ -14,86 +14,65 @@ export interface SnapshotRecord {
   changed: boolean | null;
 }
 
-export interface AddSnapshotRepositoryRequest {
+export interface SnapshotWhere {
+  id?: bigint | { lt?: bigint; gte?: bigint };
+  competitorId?: string;
+  status?: SnapshotRecord['status'];
+  outcome?: PollOutcome | { not: PollOutcome };
+  changed?: boolean;
+  createdAt?: { lt?: Date; gt?: Date };
+  fetchedAt?: { lt?: Date };
+}
+
+export interface CreateSnapshotRepositoryRequest {
   competitorId: string;
   /** The poll's start by the poller's clock, stored as its `createdAt`. */
   startedAt: Date;
 }
 /** The new poll, POLLING. */
-export type AddSnapshotRepositoryResponse = SnapshotRecord;
+export type CreateSnapshotRepositoryResponse = SnapshotRecord;
 
-export interface FinishSnapshotRepositoryRequest {
-  id: bigint;
+export interface FindSnapshotRepositoryRequest {
+  where: SnapshotWhere;
+  /** Left out, by id ascending. Ordering by `fetchedAt` or `createdAt` breaks ties by id in the same direction. */
+  order?: { by: 'id' | 'fetchedAt' | 'createdAt'; direction: 'asc' | 'desc' };
+  /** Left out, every match. */
+  limit?: number;
+}
+/** The polls that are not deleted and match. */
+export type FindSnapshotRepositoryResponse = SnapshotRecord[];
+
+/** What a poll gets when it finishes. */
+export interface SnapshotFinish {
+  status: 'POLLED';
   fetchedAt: Date;
   outcome: PollOutcome;
   failure: FailureReason | null;
   stateId: number | null;
   changed: boolean;
 }
-/** False when the poll was no longer POLLING, so it was left as it was. */
-export type FinishSnapshotRepositoryResponse = boolean;
 
-/** The start of the newest poll of each competitor that has one. */
-export type FindLatestStartsSnapshotRepositoryResponse = { competitorId: string; startedAt: Date }[];
-
-export interface FindPollingSnapshotRepositoryRequest {
-  /** Only polls started before this time; left out, every poll in progress. */
-  startedBefore?: Date;
+export interface UpdateSnapshotRepositoryRequest {
+  where: SnapshotWhere;
+  data: SnapshotFinish;
 }
-export type FindPollingSnapshotRepositoryResponse = SnapshotRecord[];
+/** The number of polls changed; 0 when none matched, e.g. the poll was no longer POLLING. */
+export type UpdateSnapshotRepositoryResponse = number;
 
-export interface ListSnapshotRepositoryRequest {
-  competitorId: string;
-  /** Only polls finished before this time. */
-  before?: Date;
-  changed?: true;
-  /** Left out, every poll. */
-  limit?: number;
-  /** Default NEWEST. */
-  order?: 'NEWEST' | 'OLDEST';
+export interface CountSnapshotRepositoryRequest {
+  where: SnapshotWhere;
 }
-/** Finished polls (not POLLING) of one competitor. */
-export type ListSnapshotRepositoryResponse = SnapshotRecord[];
+export type CountSnapshotRepositoryResponse = number;
 
-export interface FindPreviousSnapshotRepositoryRequest {
-  competitorId: string;
-  /** Left out, the newest. */
-  beforeId?: bigint;
-}
-/** The last finished poll that is not FAILED, before the given poll. */
-export type FindPreviousSnapshotRepositoryResponse = SnapshotRecord | null;
-
-export interface FindFirstSnapshotRepositoryRequest {
-  competitorId: string;
-}
-/** The first finished poll that is not FAILED. */
-export type FindFirstSnapshotRepositoryResponse = SnapshotRecord | null;
-
-export interface FindLastSnapshotRepositoryRequest {
-  competitorIds: string[];
-}
-/** The newest finished poll of each competitor that has one. */
-export type FindLastSnapshotRepositoryResponse = SnapshotRecord[];
-
-export interface CountNotListedSnapshotRepositoryRequest {
-  competitorId: string;
-  /** Counts from this poll on, itself included. */
-  fromId: bigint;
-}
-/** The finished NOT_LISTED polls of the competitor from the given poll on. */
-export type CountNotListedSnapshotRepositoryResponse = number;
-
-/** The snapshots table (one row per poll): plain reads and writes. */
+/** The snapshots table (one row per poll): plain CRUD; polls are never deleted. */
 export interface SnapshotRepository {
-  add(req: AddSnapshotRepositoryRequest): Promise<AddSnapshotRepositoryResponse>;
-  finish(req: FinishSnapshotRepositoryRequest): Promise<FinishSnapshotRepositoryResponse>;
-  findLatestStarts(): Promise<FindLatestStartsSnapshotRepositoryResponse>;
-  findPolling(req: FindPollingSnapshotRepositoryRequest): Promise<FindPollingSnapshotRepositoryResponse>;
-  list(req: ListSnapshotRepositoryRequest): Promise<ListSnapshotRepositoryResponse>;
-  findPrevious(req: FindPreviousSnapshotRepositoryRequest): Promise<FindPreviousSnapshotRepositoryResponse>;
-  findFirst(req: FindFirstSnapshotRepositoryRequest): Promise<FindFirstSnapshotRepositoryResponse>;
-  findLast(req: FindLastSnapshotRepositoryRequest): Promise<FindLastSnapshotRepositoryResponse>;
-  countNotListed(req: CountNotListedSnapshotRepositoryRequest): Promise<CountNotListedSnapshotRepositoryResponse>;
+  create(req: CreateSnapshotRepositoryRequest): Promise<CreateSnapshotRepositoryResponse>;
+  find(req: FindSnapshotRepositoryRequest): Promise<FindSnapshotRepositoryResponse>;
+  update(req: UpdateSnapshotRepositoryRequest): Promise<UpdateSnapshotRepositoryResponse>;
+  count(req: CountSnapshotRepositoryRequest): Promise<CountSnapshotRepositoryResponse>;
 }
 
 export const SNAPSHOT_REPOSITORY = Symbol('SnapshotRepository');
+
+/** The finished polls a new poll is compared with: every one but FAILED. */
+export const COMPARABLE_POLL = { status: 'POLLED', outcome: { not: 'FAILED' } } as const satisfies SnapshotWhere;
