@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PricePointListSchema, SnapshotListQuerySchema, SnapshotSchema } from './snapshot.js';
+import { CurrentListingSchema, PricePointListSchema, SnapshotListQuerySchema, SnapshotSchema } from './snapshot.js';
 
 const aListing = {
   title: 'Acme CRM',
@@ -110,5 +110,54 @@ describe('PricePointListSchema', () => {
     const result = PricePointListSchema.safeParse(points);
 
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([path]);
+  });
+});
+
+const aCurrentListing = {
+  listing: aListing,
+  listedAt: '2026-12-01T10:00:00.000Z',
+  since: {
+    title: '2026-11-20T10:00:00.000Z',
+    tagline: '2026-12-01T03:00:00.000Z',
+    description: '2026-11-20T10:00:00.000Z',
+    price: '2026-11-27T10:00:00.000Z',
+  },
+  lastPoll: { fetchedAt: '2026-12-01T10:00:00.000Z', outcome: 'LISTED', failure: null },
+  notListed: null,
+};
+
+describe('CurrentListingSchema', () => {
+  it('accepts a listed competitor with the time of each field', () => {
+    expect(CurrentListingSchema.parse(aCurrentListing)).toEqual(aCurrentListing);
+  });
+
+  it('accepts a competitor not listed now, with its run', () => {
+    const notListed = {
+      ...aCurrentListing,
+      lastPoll: { fetchedAt: '2026-12-01T11:00:00.000Z', outcome: 'NOT_LISTED', failure: null },
+      notListed: { since: '2026-12-01T10:30:00.000Z', polls: 3 },
+    };
+
+    expect(CurrentListingSchema.parse(notListed)).toEqual(notListed);
+  });
+
+  it('accepts a competitor never listed', () => {
+    const neverListed = {
+      listing: null,
+      listedAt: null,
+      since: { title: null, tagline: null, description: null, price: null },
+      lastPoll: null,
+      notListed: null,
+    };
+
+    expect(CurrentListingSchema.parse(neverListed)).toEqual(neverListed);
+  });
+
+  it('rejects a since time that is not UTC', () => {
+    const since = { ...aCurrentListing.since, price: '2026-11-27T12:00:00+02:00' };
+
+    const result = CurrentListingSchema.safeParse({ ...aCurrentListing, since });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['since', 'price']]);
   });
 });

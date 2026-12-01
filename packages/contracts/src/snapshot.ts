@@ -58,6 +58,27 @@ export const PricePointSchema = z.object({
 
 export const PricePointListSchema = z.array(PricePointSchema);
 
+export const LastPollSchema = z.object({
+  fetchedAt: z.iso.datetime(),
+  outcome: PollOutcomeSchema,
+  failure: FailureReasonSchema.nullable(),
+});
+
+/** The last listing of a competitor, when each field got its value, and how its last polls went. */
+export const CurrentListingSchema = z.object({
+  listing: ListingSchema.nullable(),
+  listedAt: z.iso.datetime().nullable(),
+  since: z.object({
+    title: z.iso.datetime().nullable(),
+    tagline: z.iso.datetime().nullable(),
+    description: z.iso.datetime().nullable(),
+    price: z.iso.datetime().nullable(),
+  }),
+  lastPoll: LastPollSchema.nullable(),
+  /** While the competitor is not listed: the poll that delisted it and the not-listed polls since. */
+  notListed: z.object({ since: z.iso.datetime(), polls: z.number().int().positive() }).nullable(),
+});
+
 export type PollOutcome = z.infer<typeof PollOutcomeSchema>;
 export type FailureReason = z.infer<typeof FailureReasonSchema>;
 export type Price = z.infer<typeof PriceSchema>;
@@ -68,3 +89,5 @@ export type SnapshotList = z.infer<typeof SnapshotListSchema>;
 export type SnapshotListQuery = z.infer<typeof SnapshotListQuerySchema>;
 export type PricePoint = z.infer<typeof PricePointSchema>;
 export type PricePointList = z.infer<typeof PricePointListSchema>;
+export type LastPoll = z.infer<typeof LastPollSchema>;
+export type CurrentListing = z.infer<typeof CurrentListingSchema>;

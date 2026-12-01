@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FailureReasonSchema, PollOutcomeSchema } from './snapshot.js';
+import { LastPollSchema } from './snapshot.js';
 
 export const CompetitorIdSchema = z
   .string()
@@ -17,12 +17,6 @@ export const CompetitorIdSchema = z
 
 export const AddCompetitorRequestSchema = z.object({ id: CompetitorIdSchema });
 
-export const LastPollSchema = z.object({
-  fetchedAt: z.iso.datetime(),
-  outcome: PollOutcomeSchema,
-  failure: FailureReasonSchema.nullable(),
-});
-
 export const CompetitorSchema = z.object({
   id: z.string(),
   createdAt: z.iso.datetime(),
@@ -32,6 +26,5 @@ export const CompetitorSchema = z.object({
 export const CompetitorListSchema = z.array(CompetitorSchema);
 
 export type AddCompetitorRequest = z.infer<typeof AddCompetitorRequestSchema>;
-export type LastPoll = z.infer<typeof LastPollSchema>;
 export type Competitor = z.infer<typeof CompetitorSchema>;
 export type CompetitorList = z.infer<typeof CompetitorListSchema>;

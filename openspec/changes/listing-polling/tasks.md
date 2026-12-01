@@ -67,8 +67,8 @@ Owns: apps/web/src/** · Depends on: 1 · Done when: npm run check
 
 Owns: packages/contracts/src/snapshot*.ts · Depends on: 1 · Done when: npm run check
 
-- [ ] 6.1 Test that `CurrentListingSchema` accepts a listed, a not-listed and a never-listed answer and rejects a `since` that is not UTC (snapshot.test.ts)
-- [ ] 6.2 `CurrentListingSchema`: `{ listing, listedAt, since: { title, tagline, description, price }, lastPoll: { fetchedAt, outcome, failure } | null, notListed: { since, polls } | null }`, times as ISO 8601 UTC
+- [x] 6.1 Test that `CurrentListingSchema` accepts a listed, a not-listed and a never-listed answer and rejects a `since` that is not UTC (snapshot.test.ts)
+- [x] 6.2 `CurrentListingSchema`: `{ listing, listedAt, since: { title, tagline, description, price }, lastPoll: { fetchedAt, outcome, failure } | null, notListed: { since, polls } | null }`, times as ISO 8601 UTC
 
 ## 7. API of the current listing
 
