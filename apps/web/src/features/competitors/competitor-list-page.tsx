@@ -46,6 +46,12 @@ export function CompetitorListPage() {
         {addError ? (
           <p role="alert" className="form-error">
             {t(`competitors.addError.${addError}`)}
+            {addError === 'CONFLICT' && (
+              <>
+                {' '}
+                <Link to={`/competitors/${encodeURIComponent(add.variables!.id)}`}>{t('competitors.addError.openTimeline')}</Link>
+              </>
+            )}
           </p>
         ) : (
           <p className="muted small">{t('competitors.idHint')}</p>
@@ -69,6 +75,11 @@ export function CompetitorListPage() {
       {competitors.data && competitors.data.length > 0 && (
         <section className="card list-card">
           <h3 className="list-title">{t('competitors.listLabel')}</h3>
+          {remove.isError && (
+            <p role="alert" className="form-error">
+              {t('competitors.removeError')}
+            </p>
+          )}
           <div className="row list-head" aria-hidden="true">
             <span>{t('competitors.columns.competitor')}</span>
             <span>{t('competitors.columns.since')}</span>

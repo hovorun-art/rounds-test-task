@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diffWords } from './word-diff';
+import { abridge, diffWords } from './word-diff';
 
 describe('diffWords', () => {
   it('A change shows before and after: replaced words are marked removed and added', () => {
@@ -22,9 +22,11 @@ describe('diffWords', () => {
   });
 
   it('marks a whole removed text', () => {
-    const segments = diffWords('Free forever', '');
+    expect(diffWords('Free forever', '')).toEqual([{ type: 'removed', text: 'Free forever' }]);
+  });
 
-    expect(segments).toEqual([{ type: 'removed', text: 'Free forever' }]);
+  it('marks a whole added text', () => {
+    expect(diffWords('', 'Free forever')).toEqual([{ type: 'added', text: 'Free forever' }]);
   });
 
   it('keeps the common words between two changes', () => {
@@ -37,5 +39,74 @@ describe('diffWords', () => {
       { type: 'removed', text: 'd' },
       { type: 'added', text: 'y' },
     ]);
+  });
+
+  it('gives one same segment for identical texts', () => {
+    expect(diffWords('Track deals.', 'Track deals.')).toEqual([{ type: 'same', text: 'Track deals.' }]);
+  });
+
+  it('gives no segments for two empty texts', () => {
+    expect(diffWords('', '')).toEqual([]);
+  });
+
+  it('ignores repeated and extra whitespace', () => {
+    expect(diffWords('  Track   deals. ', 'Track\ndeals.')).toEqual([{ type: 'same', text: 'Track deals.' }]);
+  });
+
+  it('marks a word removed from the middle', () => {
+    expect(diffWords('a b c', 'a c')).toEqual([
+      { type: 'same', text: 'a' },
+      { type: 'removed', text: 'b' },
+      { type: 'same', text: 'c' },
+    ]);
+  });
+
+  it('marks a word added at the start', () => {
+    expect(diffWords('b c', 'a b c')).toEqual([
+      { type: 'added', text: 'a' },
+      { type: 'same', text: 'b c' },
+    ]);
+  });
+});
+
+describe('abridge', () => {
+  it('keeps a short diff as it is', () => {
+    const segments = diffWords('a b c', 'a x c');
+
+    expect(abridge(segments)).toEqual({ segments, trimmed: false });
+  });
+
+  it('keeps the last words before the first change and the first words after the last', () => {
+    const segments = [
+      { type: 'same' as const, text: 'a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12' },
+      { type: 'added' as const, text: 'new' },
+      { type: 'same' as const, text: 'b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12' },
+    ];
+
+    expect(abridge(segments)).toEqual({
+      trimmed: true,
+      segments: [
+        { type: 'same', text: '… a5 a6 a7 a8 a9 a10 a11 a12' },
+        { type: 'added', text: 'new' },
+        { type: 'same', text: 'b1 b2 b3 b4 b5 b6 b7 b8 …' },
+      ],
+    });
+  });
+
+  it('cuts the middle of a long run of common words between two changes', () => {
+    const segments = [
+      { type: 'removed' as const, text: 'old' },
+      { type: 'same' as const, text: 'm1 m2 m3 m4 m5 m6 m7 m8 m9 m10 m11 m12 m13 m14 m15 m16 m17 m18' },
+      { type: 'added' as const, text: 'new' },
+    ];
+
+    expect(abridge(segments)).toEqual({
+      trimmed: true,
+      segments: [
+        { type: 'removed', text: 'old' },
+        { type: 'same', text: 'm1 m2 m3 m4 m5 m6 m7 m8 … m11 m12 m13 m14 m15 m16 m17 m18' },
+        { type: 'added', text: 'new' },
+      ],
+    });
   });
 });

@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { AppShell } from '../../app-shell';
-import { formatDate, timeAgo } from '../../time';
+import { formatDate, formatMonthDay, timeAgo } from '../../time';
 import { errorCodeOf } from '../competitors/competitors-api';
 import { useCompetitors } from '../competitors/use-competitors';
 import { PriceChart } from './price-chart';
+import { formatDelta, priceDelta } from './price-delta';
 import { buildEntries } from './timeline-entries';
 import { TimelineItem } from './timeline-item';
 import { usePrices, useSnapshots } from './use-timeline';
@@ -33,6 +34,7 @@ export function CompetitorTimelinePage() {
   const pollList = snapshots.data?.pages.flat() ?? [];
   const lastPoll = competitor?.lastPoll;
   const currentPrice = prices.data?.at(-1);
+  const delta = prices.data ? priceDelta(prices.data) : null;
 
   return (
     <AppShell>
@@ -55,6 +57,7 @@ export function CompetitorTimelinePage() {
             {t('timeline.price')}
           </h3>
           <p className="price-now">{currentPrice?.price?.text ?? t('timeline.priceNotListed')}</p>
+          {delta && <p className="price-delta">{t('timeline.priceDelta', { delta: formatDelta(delta), date: formatMonthDay(delta.since) })}</p>}
           <PriceChart points={prices.data} />
         </section>
       )}

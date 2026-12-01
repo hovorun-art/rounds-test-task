@@ -13,6 +13,7 @@ function format(iso: string, options: Intl.DateTimeFormatOptions): string {
 
 export const formatDate = (iso: string) => format(iso, { dateStyle: 'medium' });
 
+export const formatMonthDay = (iso: string) => format(iso, { month: 'short', day: 'numeric' });
 export const formatTime = (iso: string) => format(iso, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 export const formatDateTime = (iso: string) =>

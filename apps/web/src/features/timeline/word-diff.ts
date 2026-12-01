@@ -37,3 +37,25 @@ export function diffWords(before: string, after: string): DiffSegment[] {
   }
   return segments;
 }
+
+const CONTEXT_WORDS = 8;
+
+/** The diff without the long stretches of unchanged words: only a few words are kept around each change. */
+export function abridge(segments: DiffSegment[]): { segments: DiffSegment[]; trimmed: boolean } {
+  let trimmed = false;
+  const abridged = segments.map((segment, index): DiffSegment => {
+    if (segment.type !== 'same' || segments.length === 1) return segment;
+    const list = words(segment.text);
+    const first = index === 0;
+    const last = index === segments.length - 1;
+    let text = segment.text;
+    if (first && list.length > CONTEXT_WORDS) text = `… ${list.slice(-CONTEXT_WORDS).join(' ')}`;
+    else if (last && list.length > CONTEXT_WORDS) text = `${list.slice(0, CONTEXT_WORDS).join(' ')} …`;
+    else if (!first && !last && list.length > 2 * CONTEXT_WORDS) {
+      text = `${list.slice(0, CONTEXT_WORDS).join(' ')} … ${list.slice(-CONTEXT_WORDS).join(' ')}`;
+    }
+    trimmed ||= text !== segment.text;
+    return { type: 'same', text };
+  });
+  return { segments: abridged, trimmed };
+}

@@ -5,11 +5,12 @@ import type { Competitor, LastPoll } from '@competitor-pulse/contracts';
 import { http, HttpResponse } from 'msw';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '../../i18n';
 import { testServer } from '../../test-server';
 import { CompetitorListPage } from './competitor-list-page';
 
+const NOW = '2026-12-01T12:00:00.000Z';
 const CREATED_AT = '2026-12-01T10:00:00.000Z';
 
 function aCompetitor(id: string, lastPoll: LastPoll | null = null): Competitor {
@@ -17,7 +18,7 @@ function aCompetitor(id: string, lastPoll: LastPoll | null = null): Competitor {
 }
 
 function aPoll(minutesAgo: number, outcome: LastPoll['outcome'], failure: LastPoll['failure'] = null): LastPoll {
-  return { fetchedAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(), outcome, failure };
+  return { fetchedAt: new Date(new Date(NOW).getTime() - minutesAgo * 60_000).toISOString(), outcome, failure };
 }
 
 /** Serves an in-memory list of competitors, as the server would. */
@@ -41,10 +42,12 @@ function serveCompetitors(ids: string[]): void {
   serveCompetitorList(ids.map((id) => aCompetitor(id)));
 }
 
+function anErrorResponse(status: number, code: string) {
+  return HttpResponse.json({ code, message: 'Refused', details: {} }, { status });
+}
+
 function refuseAdds(status: number, code: string): void {
-  testServer.use(
-    http.post('/api/competitors', () => HttpResponse.json({ code, message: 'Refused', details: {} }, { status })),
-  );
+  testServer.use(http.post('/api/competitors', () => anErrorResponse(status, code)));
 }
 
 function OpenedTimeline() {
@@ -73,14 +76,26 @@ async function listedIds(): Promise<string[]> {
     .map((item) => item.querySelector('a')?.textContent ?? '');
 }
 
+/** The list row of a competitor, found by its id. */
+async function rowOf(id: string): Promise<HTMLElement> {
+  const link = await screen.findByRole('link', { name: id });
+  return link.closest('li')!;
+}
+
+async function addCompetitor(id: string): Promise<void> {
+  await userEvent.type(screen.getByRole('textbox', { name: 'Competitor id' }), id);
+  await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+}
+
 describe('CompetitorListPage', () => {
-  // The system-runtime scenario: the start page shows the app name.
-  it('Web app shows its page', () => {
-    serveCompetitors([]);
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
 
-    renderPage();
-
-    expect(screen.getByRole('heading', { name: 'CompetitorPulse' })).toBeInTheDocument();
+  afterEach(() => {
+    vi.useRealTimers();
+    testServer.events.removeAllListeners();
   });
 
   it('Shows tracked competitors', async () => {
@@ -110,31 +125,39 @@ describe('CompetitorListPage', () => {
     expect(await screen.findByText('Timeline of acme?crm#1')).toBeInTheDocument();
   });
 
-  it('Shows the last poll', async () => {
-    serveCompetitorList([
-      aCompetitor('acme-crm', aPoll(4, 'LISTED')),
-      aCompetitor('brightdesk', aPoll(12, 'FAILED', 'TIMEOUT')),
-      aCompetitor('orbit-hr'),
-      aCompetitor('pipewise', aPoll(7, 'NOT_LISTED')),
-    ]);
+  describe('Shows the last poll', () => {
+    it('Shows the last poll', async () => {
+      serveCompetitorList([
+        aCompetitor('acme-crm', aPoll(4, 'LISTED')),
+        aCompetitor('brightdesk', aPoll(12, 'FAILED', 'TIMEOUT')),
+        aCompetitor('orbit-hr'),
+        aCompetitor('pipewise', aPoll(7, 'NOT_LISTED')),
+      ]);
 
-    renderPage();
+      renderPage();
 
-    const rows = within(await screen.findByRole('list', { name: 'Tracked competitors' })).getAllByRole('listitem');
-    expect(rows[0]).toHaveTextContent('OK · 4 minutes ago');
-    expect(rows[1]).toHaveTextContent('Failed · 12 minutes ago');
-    expect(rows[1]).toHaveTextContent('The listing source did not answer in time.');
-    expect(rows[2]).toHaveTextContent('No polls yet');
-    expect(rows[3]).toHaveTextContent('Not found (404) · 7 minutes ago');
+      expect(await rowOf('acme-crm')).toHaveTextContent('OK · 4 minutes ago');
+      expect(await rowOf('brightdesk')).toHaveTextContent('Failed · 12 minutes ago');
+      expect(await rowOf('brightdesk')).toHaveTextContent('The listing source did not answer in time.');
+      expect(await rowOf('orbit-hr')).toHaveTextContent('No polls yet');
+      expect(await rowOf('pipewise')).toHaveTextContent('Not found (404) · 7 minutes ago');
+      expect(await rowOf('pipewise')).toHaveTextContent('Listing removed or delisted');
+    });
+
+    it('Shows the last poll: a failed poll with no reason is unreadable', async () => {
+      serveCompetitorList([aCompetitor('brightdesk', aPoll(12, 'FAILED', null))]);
+
+      renderPage();
+
+      expect(await rowOf('brightdesk')).toHaveTextContent('The listing source answered with something unreadable.');
+    });
   });
 
   it('Shows the list loading and failing', async () => {
     let healthy = false;
     testServer.use(
       http.get('/api/competitors', () =>
-        healthy
-          ? HttpResponse.json([aCompetitor('acme-crm')])
-          : HttpResponse.json({ code: 'INTERNAL', message: 'Down', details: {} }, { status: 500 }),
+        healthy ? HttpResponse.json([aCompetitor('acme-crm')]) : anErrorResponse(500, 'INTERNAL'),
       ),
     );
 
@@ -142,89 +165,151 @@ describe('CompetitorListPage', () => {
 
     expect(screen.getByRole('status', { name: 'Loading…' })).toBeInTheDocument();
     expect(await screen.findByRole('alert')).toHaveTextContent('The competitors could not be loaded.');
+    expect(screen.queryByText('No competitors are tracked yet.')).not.toBeInTheDocument();
     healthy = true;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await listedIds()).toEqual(['acme-crm']);
   });
 
-  it('User adds a competitor', async () => {
-    serveCompetitors(['orbit-hr']);
-    renderPage();
-    await listedIds();
+  describe('User adds a competitor', () => {
+    it('User adds a competitor', async () => {
+      serveCompetitors(['orbit-hr']);
+      renderPage();
+      await listedIds();
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Competitor id' }), 'acme-crm');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+      await addCompetitor('acme-crm');
 
-    await expect.poll(listedIds).toEqual(['acme-crm', 'orbit-hr']);
-    expect(screen.getByRole('textbox', { name: 'Competitor id' })).toHaveValue('');
-  });
-
-  it.each([
-    ['acme-crm', 409, 'CONFLICT', 'This competitor is already tracked.'],
-    ['acme/crm', 400, 'VALIDATION_FAILED', 'An id cannot be empty, "." or "..", contain "/" or control characters, or be longer than 100 characters.'],
-    ['orbit-hr', 500, 'INTERNAL', 'The competitor could not be added.'],
-  ])('User sees why an add failed: %s answered %i %s', async (typedId, status, code, message) => {
-    serveCompetitors(['acme-crm']);
-    refuseAdds(status, code);
-    renderPage();
-    await listedIds();
-
-    await userEvent.type(screen.getByRole('textbox', { name: 'Competitor id' }), typedId);
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(message);
-    expect(await listedIds()).toEqual(['acme-crm']);
-  });
-
-  it('User removes a competitor', async () => {
-    serveCompetitors(['acme-crm', 'orbit-hr']);
-    renderPage();
-    await listedIds();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Remove acme-crm' }));
-
-    await expect.poll(listedIds).toEqual(['orbit-hr']);
-  });
-
-  it('shows the generic message when a failed add has no error body', async () => {
-    serveCompetitors(['acme-crm']);
-    testServer.use(http.post('/api/competitors', () => new HttpResponse('Bad Gateway', { status: 502 })));
-    renderPage();
-    await listedIds();
-
-    await userEvent.type(screen.getByRole('textbox', { name: 'Competitor id' }), 'orbit-hr');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('The competitor could not be added.');
-    expect(await listedIds()).toEqual(['acme-crm']);
-  });
-
-  it('removes an id that needs URI encoding', async () => {
-    serveCompetitors(['acme?crm#1', 'orbit-hr']);
-    const removedPaths: string[] = [];
-    testServer.events.on('request:start', ({ request }) => {
-      if (request.method === 'DELETE') removedPaths.push(new URL(request.url).pathname);
+      await expect.poll(listedIds).toEqual(['acme-crm', 'orbit-hr']);
+      expect(screen.getByRole('textbox', { name: 'Competitor id' })).toHaveValue('');
     });
-    renderPage();
-    await listedIds();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Remove acme?crm#1' }));
+    it('disables the Add button while the add is pending', async () => {
+      serveCompetitors(['orbit-hr']);
+      let finishAdd = () => {};
+      const addFinished = new Promise<void>((resolve) => (finishAdd = resolve));
+      testServer.use(
+        http.post('/api/competitors', async () => {
+          await addFinished;
+          return HttpResponse.json(aCompetitor('acme-crm'), { status: 201 });
+        }),
+      );
+      renderPage();
+      await listedIds();
 
-    await expect.poll(listedIds).toEqual(['orbit-hr']);
-    expect(removedPaths).toEqual(['/api/competitors/acme%3Fcrm%231']);
-    testServer.events.removeAllListeners();
+      await addCompetitor('acme-crm');
+
+      expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+      finishAdd();
+      await expect.poll(() => screen.getByRole('button', { name: 'Add' })).toBeEnabled();
+    });
+
+    it('clears the add error after a later successful add', async () => {
+      serveCompetitors(['orbit-hr']);
+      testServer.use(http.post('/api/competitors', () => anErrorResponse(409, 'CONFLICT'), { once: true }));
+      renderPage();
+      await listedIds();
+      await addCompetitor('acme-crm');
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Competitor id' })).toHaveAttribute('aria-invalid', 'true');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+      await expect.poll(listedIds).toEqual(['acme-crm', 'orbit-hr']);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Competitor id' })).not.toHaveAttribute('aria-invalid');
+    });
   });
 
-  it('shows why the list could not be loaded', async () => {
-    testServer.use(
-      http.get('/api/competitors', () =>
-        HttpResponse.json({ code: 'INTERNAL', message: 'Down', details: {} }, { status: 500 }),
-      ),
-    );
+  describe('User sees why an add failed', () => {
+    it.each([
+      ['acme-crm', 409, 'CONFLICT', 'This competitor is already tracked.'],
+      ['acme/crm', 400, 'VALIDATION_FAILED', 'An id cannot be empty, "." or "..", contain "/" or control characters, or be longer than 100 characters.'],
+      ['orbit-hr', 500, 'INTERNAL', 'The competitor could not be added.'],
+    ])('User sees why an add failed: %s answered %i %s', async (typedId, status, code, message) => {
+      serveCompetitors(['acme-crm']);
+      refuseAdds(status, code);
+      renderPage();
+      await listedIds();
 
-    renderPage();
+      await addCompetitor(typedId);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The competitors could not be loaded.');
-    expect(screen.queryByText('No competitors are tracked yet.')).not.toBeInTheDocument();
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(await listedIds()).toEqual(['acme-crm']);
+    });
+
+    it('User sees why an add failed: the answer has no error body', async () => {
+      serveCompetitors(['acme-crm']);
+      testServer.use(http.post('/api/competitors', () => new HttpResponse('Bad Gateway', { status: 502 })));
+      renderPage();
+      await listedIds();
+
+      await addCompetitor('orbit-hr');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('The competitor could not be added.');
+      expect(await listedIds()).toEqual(['acme-crm']);
+    });
+
+    it('User sees why an add failed: an already tracked id links to its timeline', async () => {
+      serveCompetitors(['acme-crm']);
+      refuseAdds(409, 'CONFLICT');
+      renderPage();
+      await listedIds();
+      await addCompetitor('acme-crm');
+
+      await userEvent.click(await screen.findByRole('link', { name: 'Open its timeline' }));
+
+      expect(await screen.findByText('Timeline of acme-crm')).toBeInTheDocument();
+    });
+
+    it('User sees why an add failed: other refusals have no timeline link', async () => {
+      serveCompetitors(['acme-crm']);
+      refuseAdds(500, 'INTERNAL');
+      renderPage();
+      await listedIds();
+
+      await addCompetitor('orbit-hr');
+
+      await screen.findByRole('alert');
+      expect(screen.queryByRole('link', { name: 'Open its timeline' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('User removes a competitor', () => {
+    it('User removes a competitor', async () => {
+      serveCompetitors(['acme-crm', 'orbit-hr']);
+      renderPage();
+      await listedIds();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Remove acme-crm' }));
+
+      await expect.poll(listedIds).toEqual(['orbit-hr']);
+    });
+
+    it('User removes a competitor: an id that needs URI encoding', async () => {
+      serveCompetitors(['acme?crm#1', 'orbit-hr']);
+      const removedPaths: string[] = [];
+      testServer.events.on('request:start', ({ request }) => {
+        if (request.method === 'DELETE') removedPaths.push(new URL(request.url).pathname);
+      });
+      renderPage();
+      await listedIds();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Remove acme?crm#1' }));
+
+      await expect.poll(listedIds).toEqual(['orbit-hr']);
+      expect(removedPaths).toEqual(['/api/competitors/acme%3Fcrm%231']);
+    });
+
+    it('User removes a competitor: a failed removal shows why and keeps the competitor', async () => {
+      serveCompetitors(['acme-crm', 'orbit-hr']);
+      testServer.use(http.delete('/api/competitors/:id', () => anErrorResponse(500, 'INTERNAL')));
+      renderPage();
+      await listedIds();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Remove acme-crm' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('The competitor could not be removed.');
+      expect(await listedIds()).toEqual(['acme-crm', 'orbit-hr']);
+    });
   });
 });

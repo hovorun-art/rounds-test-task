@@ -23,6 +23,7 @@
     "empty": "No competitors are tracked yet.",
     "emptyHint": "Add a competitor id in the field above. Its listing is polled on schedule and every poll is kept.",
     "loadError": "The competitors could not be loaded.",
+    "removeError": "The competitor could not be removed.",
     "lastPoll": {
       "ok": "OK · {{ago}}",
       "failed": "Failed · {{ago}}",
@@ -32,6 +33,7 @@
     },
     "addError": {
       "CONFLICT": "This competitor is already tracked.",
+      "openTimeline": "Open its timeline",
       "VALIDATION_FAILED": "An id cannot be empty, \".\" or \"..\", contain \"/\" or control characters, or be longer than 100 characters.",
       "NOT_FOUND": "The competitor could not be added.",
       "INTERNAL": "The competitor could not be added."
@@ -56,6 +58,9 @@
     "changeAt": "Change at {{time}}",
     "failed": "Poll failed",
     "absent": "Not set",
+    "showFull": "Show full description",
+    "hideFull": "Hide full description",
+    "priceDelta": "{{delta}} since {{date}}",
     "fields": { "title": "Title", "tagline": "Tagline", "description": "Description", "price": "Price", "status": "Status" },
     "status": { "LISTED": "OK", "NOT_LISTED": "Not found (404)", "FAILED": "Failed" },
     "empty": "No polls yet",

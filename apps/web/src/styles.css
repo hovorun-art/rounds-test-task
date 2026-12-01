@@ -341,6 +341,35 @@ a:focus-visible,
   font-weight: 600;
   letter-spacing: -0.02em;
 }
+.price-delta {
+  align-self: flex-start;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #eff4ff;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+.price-axis {
+  font-size: 11px;
+  fill: var(--muted);
+}
+.price-axis-end {
+  text-anchor: end;
+}
+.link-button {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.list-card .form-error {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
 .price-chart {
   width: 100%;
   height: auto;

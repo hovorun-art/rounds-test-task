@@ -1,10 +1,11 @@
 import type { PricePoint } from '@competitor-pulse/contracts';
 import { useTranslation } from 'react-i18next';
-import { formatDateTime } from '../../time';
+import { formatDateTime, formatMonthDay } from '../../time';
 
 const WIDTH = 640;
 const HEIGHT = 120;
 const PADDING = 16;
+const AXIS_HEIGHT = 18;
 
 /** The price as a step line from the first point to the last; a point that is not listed leaves a gap. */
 export function PriceChart({ points }: { points: PricePoint[] }) {
@@ -36,7 +37,7 @@ export function PriceChart({ points }: { points: PricePoint[] }) {
     .join('');
 
   return (
-    <svg className="price-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={t('timeline.priceChart')}>
+    <svg className="price-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT + AXIS_HEIGHT}`} role="img" aria-label={t('timeline.priceChart')}>
       <path d={line} className="price-line" fill="none" />
       {plotted.map(({ point, x, y }) => {
         if (point.price === null) {
@@ -53,6 +54,14 @@ export function PriceChart({ points }: { points: PricePoint[] }) {
           </circle>
         );
       })}
+      <text x={PADDING} y={HEIGHT + AXIS_HEIGHT - 4} className="price-axis price-axis-start">
+        {formatMonthDay(points[0]!.fetchedAt)}
+      </text>
+      {span > 0 && (
+        <text x={WIDTH - PADDING} y={HEIGHT + AXIS_HEIGHT - 4} className="price-axis price-axis-end">
+          {formatMonthDay(points.at(-1)!.fetchedAt)}
+        </text>
+      )}
     </svg>
   );
 }

@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDate, formatDateTime, formatTime } from '../../time';
 import { changedFields, type FieldChange, type TimelineEntry } from './timeline-entries';
+import { abridge } from './word-diff';
 
 export function TimelineItem({ entry }: { entry: TimelineEntry }) {
   if (entry.kind === 'run') {
@@ -82,18 +83,27 @@ function ChangeCard({ snapshot }: { snapshot: Snapshot }) {
 
 function FieldValue({ change }: { change: FieldChange }) {
   const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
   if ('segments' in change) {
+    const abridged = change.field === 'description' ? abridge(change.segments) : { segments: change.segments, trimmed: false };
     return (
-      <p className="tl-text">
-        {change.segments.map((segment, index) => (
-          <span key={index}>
-            {index > 0 && ' '}
-            {segment.type === 'removed' && <del className="tl-del">{segment.text}</del>}
-            {segment.type === 'added' && <ins className="tl-ins">{segment.text}</ins>}
-            {segment.type === 'same' && segment.text}
-          </span>
-        ))}
-      </p>
+      <div>
+        <p className="tl-text">
+          {(expanded ? change.segments : abridged.segments).map((segment, index) => (
+            <span key={index}>
+              {index > 0 && ' '}
+              {segment.type === 'removed' && <del className="tl-del">{segment.text}</del>}
+              {segment.type === 'added' && <ins className="tl-ins">{segment.text}</ins>}
+              {segment.type === 'same' && segment.text}
+            </span>
+          ))}
+        </p>
+        {abridged.trimmed && (
+          <button type="button" className="link-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {t(expanded ? 'timeline.hideFull' : 'timeline.showFull')}
+          </button>
+        )}
+      </div>
     );
   }
   const show = (value: string | null) =>
