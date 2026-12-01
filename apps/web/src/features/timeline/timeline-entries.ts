@@ -1,0 +1,50 @@
+import type { Snapshot } from '@competitor-pulse/contracts';
+import { type DiffSegment, diffWords } from './word-diff';
+
+/** What the timeline shows for one poll or for a run of them. */
+export type TimelineEntry =
+  | { kind: 'change' | 'failed'; snapshot: Snapshot }
+  | { kind: 'run'; notListed: boolean; snapshots: Snapshot[] };
+
+export type FieldChange =
+  | { field: 'title' | 'tagline' | 'description'; segments: DiffSegment[] }
+  | { field: 'price' | 'status'; before: string | null; after: string | null };
+
+const TEXT_FIELDS = ['title', 'tagline', 'description'] as const;
+
+/** Changed and failed polls stand alone; the unchanged ones around each other fold into a run. */
+export function buildEntries(snapshots: Snapshot[]): TimelineEntry[] {
+  const entries: TimelineEntry[] = [];
+  for (const snapshot of snapshots) {
+    if (snapshot.changed) {
+      entries.push({ kind: 'change', snapshot });
+    } else if (snapshot.outcome === 'FAILED') {
+      entries.push({ kind: 'failed', snapshot });
+    } else {
+      const notListed = snapshot.outcome === 'NOT_LISTED';
+      const last = entries.at(-1);
+      if (last?.kind === 'run' && last.notListed === notListed) last.snapshots.push(snapshot);
+      else entries.push({ kind: 'run', notListed, snapshots: [snapshot] });
+    }
+  }
+  return entries;
+}
+
+/** The fields of a changed poll that differ from the listing before it. */
+export function changedFields({ listing, previous, outcome }: Snapshot): FieldChange[] {
+  const fields: FieldChange[] = [];
+  if (previous && previous.outcome !== outcome) {
+    fields.push({ field: 'status', before: previous.outcome, after: outcome });
+  }
+  if (listing && previous?.listing) {
+    for (const field of TEXT_FIELDS) {
+      if (listing[field] !== previous.listing[field]) {
+        fields.push({ field, segments: diffWords(previous.listing[field] ?? '', listing[field] ?? '') });
+      }
+    }
+    if (listing.price.text !== previous.listing.price.text) {
+      fields.push({ field: 'price', before: previous.listing.price.text, after: listing.price.text });
+    }
+  }
+  return fields;
+}

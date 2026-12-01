@@ -52,13 +52,13 @@ Owns: apps/server/src/infra/snapshot/snapshot-service.impl*.ts, apps/server/src/
 
 Owns: apps/web/src/** · Depends on: 1 · Done when: npm run check
 
-- [ ] 5.1 Test "An id opens its timeline" (competitor-list-page.test.tsx)
-- [ ] 5.2 `react-router` routes `/` and `/competitors/:id` in the app entry; ids URI-encoded in links
-- [ ] 5.3 Test "Shows the last poll", "Shows the list loading and failing"; "Shows tracked competitors", "Shows the empty state", "User adds a competitor", "User sees why an add failed", "User removes a competitor" stay green (competitor-list-page.test.tsx)
-- [ ] 5.4 List page restyled after `design/Main.dc.html` and `design/ListStates.dc.html` (desktop, no 24-hour parts) in `src/styles.css`, texts in the locale files
-- [ ] 5.5 Test "Header with the current price and its chart", "Polls newest first with times", "Unchanged polls are folded", "Not-listed polls" (features/timeline/competitor-timeline-page.test.tsx)
-- [ ] 5.6 Timeline page after `design/Timeline.dc.html`: header, SVG price chart from `/prices`, polls from `/snapshots` (infinite query), runs folded
-- [ ] 5.7 Test "A change shows before and after" (competitor-timeline-page.test.tsx and features/timeline/word-diff.test.ts)
-- [ ] 5.8 Changed poll card with fields before and after and a word diff (`word-diff.ts`, a longest-common-subsequence over words)
-- [ ] 5.9 Test "A failed poll shows its reason", "Changes only", "Older polls", "Timeline states" (competitor-timeline-page.test.tsx)
-- [ ] 5.10 Failed and not-found rows, "All polls / Changes only", "Load older polls", the states from `design/TimelineStates.dc.html`
+- [x] 5.1 Test "An id opens its timeline" (competitor-list-page.test.tsx)
+- [x] 5.2 `react-router` routes `/` and `/competitors/:id` in the app entry; ids URI-encoded in links
+- [x] 5.3 Test "Shows the last poll", "Shows the list loading and failing"; "Shows tracked competitors", "Shows the empty state", "User adds a competitor", "User sees why an add failed", "User removes a competitor" stay green (competitor-list-page.test.tsx)
+- [x] 5.4 List page restyled after `design/Main.dc.html` and `design/ListStates.dc.html` (desktop, no 24-hour parts) in `src/styles.css`, texts in the locale files
+- [x] 5.5 Test "Header with the current price and its chart", "Polls newest first with times", "Unchanged polls are folded", "Not-listed polls" (features/timeline/competitor-timeline-page.test.tsx)
+- [x] 5.6 Timeline page after `design/Timeline.dc.html`: header, SVG price chart from `/prices`, polls from `/snapshots` (infinite query), runs folded
+- [x] 5.7 Test "A change shows before and after" (competitor-timeline-page.test.tsx and features/timeline/word-diff.test.ts)
+- [x] 5.8 Changed poll card with fields before and after and a word diff (`word-diff.ts`, a longest-common-subsequence over words)
+- [x] 5.9 Test "A failed poll shows its reason", "Changes only", "Older polls", "Timeline states" (competitor-timeline-page.test.tsx)
+- [x] 5.10 Failed and not-found rows, "All polls / Changes only", "Load older polls", the states from `design/TimelineStates.dc.html`

@@ -1,17 +1,69 @@
 {
-  "app": { "name": "CompetitorPulse" },
+  "app": { "name": "CompetitorPulse", "loading": "Loading…", "tryAgain": "Try again", "backToCompetitors": "Back to competitors" },
+  "failure": {
+    "TIMEOUT": "The listing source did not answer in time.",
+    "UNREACHABLE": "The listing source could not be reached.",
+    "ERROR_STATUS": "The listing source answered with an error.",
+    "UNREADABLE": "The listing source answered with something unreadable.",
+    "RATE_LIMITED": "Rate limited by the listing source (HTTP 429).",
+    "INTERRUPTED": "The poll was interrupted by a server restart."
+  },
   "competitors": {
+    "title": "Competitors",
+    "tracked_one": "{{count}} tracked",
+    "tracked_other": "{{count}} tracked",
     "idLabel": "Competitor id",
+    "idHint": "Any text up to 100 characters. Not \".\" or \"..\", no \"/\" or control characters.",
     "add": "Add",
     "remove": "Remove {{id}}",
+    "removeLabel": "Remove",
+    "removeHint": "Stop tracking. History is kept.",
     "listLabel": "Tracked competitors",
+    "columns": { "competitor": "Competitor", "since": "Tracked since", "lastPoll": "Last poll" },
     "empty": "No competitors are tracked yet.",
+    "emptyHint": "Add a competitor id in the field above. Its listing is polled on schedule and every poll is kept.",
     "loadError": "The competitors could not be loaded.",
+    "lastPoll": {
+      "ok": "OK · {{ago}}",
+      "failed": "Failed · {{ago}}",
+      "notFound": "Not found (404) · {{ago}}",
+      "notFoundHint": "Listing removed or delisted",
+      "none": "No polls yet"
+    },
     "addError": {
       "CONFLICT": "This competitor is already tracked.",
       "VALIDATION_FAILED": "An id cannot be empty, \".\" or \"..\", contain \"/\" or control characters, or be longer than 100 characters.",
       "NOT_FOUND": "The competitor could not be added.",
       "INTERNAL": "The competitor could not be added."
     }
+  },
+  "timeline": {
+    "lastPoll": "Last poll {{ago}} · {{status}}",
+    "trackedSince": "Tracked since {{date}}",
+    "price": "Price",
+    "priceNotListed": "Not listed",
+    "priceChart": "Price history",
+    "chartNotListed": "404",
+    "polls": "Polls",
+    "show": "Show",
+    "allPolls": "All polls",
+    "changesOnly": "Changes only",
+    "loadOlder": "Load older polls",
+    "run_one": "{{count}} poll, no change",
+    "run_other": "{{count}} polls, no change",
+    "gone_one": "{{count}} poll · listing still not found (404)",
+    "gone_other": "{{count}} polls · listing still not found (404)",
+    "changeAt": "Change at {{time}}",
+    "failed": "Poll failed",
+    "absent": "Not set",
+    "fields": { "title": "Title", "tagline": "Tagline", "description": "Description", "price": "Price", "status": "Status" },
+    "status": { "LISTED": "OK", "NOT_LISTED": "Not found (404)", "FAILED": "Failed" },
+    "empty": "No polls yet",
+    "emptyHint": "The first poll appears here after the next scheduled poll. Changes are found from the second poll on.",
+    "noChanges": "No changes yet",
+    "noChangesHint": "None of the polls changed anything that matters.",
+    "loadError": "Couldn’t load the timeline",
+    "notFound": "No competitor “{{id}}”",
+    "notFoundHint": "It isn’t tracked. If it was removed, add the same id again on the list page to bring its history back."
   }
 }

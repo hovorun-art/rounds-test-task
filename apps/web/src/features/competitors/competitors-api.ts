@@ -15,7 +15,7 @@ export function errorCodeOf(error: unknown): ErrorBody['code'] {
   return code.success ? code.data : 'INTERNAL';
 }
 
-async function send(path: string, init?: RequestInit): Promise<Response> {
+export async function send(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(path, init);
   if (!response.ok) {
     const body = ErrorBodySchema.safeParse(await response.json().catch(() => null));
