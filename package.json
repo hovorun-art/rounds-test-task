@@ -15,7 +15,8 @@
     "check": "TURBO_CACHE_DIR=\"$(git rev-parse --path-format=absolute --git-common-dir)/turbo-cache\" scripts/one-at-a-time.sh --any-base turbo run typecheck lint test:unit",
     "check:full": "TURBO_CACHE_DIR=\"$(git rev-parse --path-format=absolute --git-common-dir)/turbo-cache\" scripts/one-at-a-time.sh sh -c 'turbo run typecheck lint test:unit && turbo run test:integration --concurrency=1'",
     "test:e2e": "TURBO_CACHE_DIR=\"$(git rev-parse --path-format=absolute --git-common-dir)/turbo-cache\" scripts/one-at-a-time.sh turbo run test:e2e test:e2e:ui --concurrency=1",
-    "db:migrate": "npm run migrate --workspace @competitor-pulse/server"
+    "db:migrate": "npm run migrate --workspace @competitor-pulse/server",
+    "audit": "scripts/one-at-a-time.sh scripts/audit.sh"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
