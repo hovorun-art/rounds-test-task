@@ -3,16 +3,13 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { BrowserRouter, Route, Routes } from 'react-router';
-import { errorCodeOf } from './features/competitors/competitors-api';
 import { CompetitorListPage } from './features/competitors/competitor-list-page';
 import { CompetitorTimelinePage } from './features/timeline/competitor-timeline-page';
 import { i18n } from './i18n';
+import { shouldRetryQuery } from './retry-query';
 import './styles.css';
 
-// A competitor that is not tracked will not appear by asking again.
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: (failures, error) => errorCodeOf(error) !== 'NOT_FOUND' && failures < 3 } },
-});
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: shouldRetryQuery } } });
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

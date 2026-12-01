@@ -107,6 +107,14 @@ describe('CompetitorListPage', () => {
     expect(screen.getByRole('button', { name: 'Remove acme-crm' })).toBeInTheDocument();
   });
 
+  it('shows the date a competitor has been tracked since', async () => {
+    serveCompetitors(['acme-crm']);
+
+    renderPage();
+
+    expect(await rowOf('acme-crm')).toHaveTextContent('Dec 1, 2026');
+  });
+
   it('Shows the empty state', async () => {
     serveCompetitors([]);
 
@@ -153,22 +161,34 @@ describe('CompetitorListPage', () => {
     });
   });
 
-  it('Shows the list loading and failing', async () => {
-    let healthy = false;
-    testServer.use(
-      http.get('/api/competitors', () =>
-        healthy ? HttpResponse.json([aCompetitor('acme-crm')]) : anErrorResponse(500, 'INTERNAL'),
-      ),
-    );
+  describe('Shows the list loading and failing', () => {
+    it('shows a loading state while the list loads', () => {
+      serveCompetitors(['acme-crm']);
 
-    renderPage();
+      renderPage();
 
-    expect(screen.getByRole('status', { name: 'Loading…' })).toBeInTheDocument();
-    expect(await screen.findByRole('alert')).toHaveTextContent('The competitors could not be loaded.');
-    expect(screen.queryByText('No competitors are tracked yet.')).not.toBeInTheDocument();
-    healthy = true;
-    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await listedIds()).toEqual(['acme-crm']);
+      expect(screen.getByRole('status', { name: 'Loading…' })).toBeInTheDocument();
+    });
+
+    it('shows why the list could not be loaded', async () => {
+      testServer.use(http.get('/api/competitors', () => anErrorResponse(500, 'INTERNAL')));
+
+      renderPage();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('The competitors could not be loaded.');
+      expect(screen.queryByText('No competitors are tracked yet.')).not.toBeInTheDocument();
+    });
+
+    it('loads the list again on Try again', async () => {
+      serveCompetitors(['acme-crm']);
+      testServer.use(http.get('/api/competitors', () => anErrorResponse(500, 'INTERNAL'), { once: true }));
+      renderPage();
+      await screen.findByRole('alert');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(await listedIds()).toEqual(['acme-crm']);
+    });
   });
 
   describe('User adds a competitor', () => {
@@ -259,6 +279,18 @@ describe('CompetitorListPage', () => {
       await userEvent.click(await screen.findByRole('link', { name: 'Open its timeline' }));
 
       expect(await screen.findByText('Timeline of acme-crm')).toBeInTheDocument();
+    });
+
+    it('User sees why an add failed: the timeline link of an id that needs URI encoding', async () => {
+      serveCompetitors(['acme?crm#1']);
+      refuseAdds(409, 'CONFLICT');
+      renderPage();
+      await listedIds();
+      await addCompetitor('acme?crm#1');
+
+      await userEvent.click(await screen.findByRole('link', { name: 'Open its timeline' }));
+
+      expect(await screen.findByText('Timeline of acme?crm#1')).toBeInTheDocument();
     });
 
     it('User sees why an add failed: other refusals have no timeline link', async () => {

@@ -56,7 +56,7 @@ export function CompetitorTimelinePage() {
           <h3 id="price-heading" className="small muted">
             {t('timeline.price')}
           </h3>
-          <p className="price-now">{currentPrice?.price?.text ?? t('timeline.priceNotListed')}</p>
+          <p className="price-now">{currentPrice?.price ? (currentPrice.price.text ?? t('timeline.absent')) : t('timeline.priceNotListed')}</p>
           {delta && <p className="price-delta">{t('timeline.priceDelta', { delta: formatDelta(delta), date: formatMonthDay(delta.since) })}</p>}
           <PriceChart points={prices.data} />
         </section>

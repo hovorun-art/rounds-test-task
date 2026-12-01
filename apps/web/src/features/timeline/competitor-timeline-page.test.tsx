@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '../../i18n';
 import { testServer } from '../../test-server';
 import { CompetitorTimelinePage } from './competitor-timeline-page';
-import { PAGE_SIZE } from './timeline-api';
 
 const NOW = '2026-03-06T12:00:00.000Z';
 const SINCE = '2026-02-10T08:00:00.000Z';
@@ -61,11 +60,17 @@ function aChangedPoll(fetchedAt: string, listing: Listing | null, before: Listin
   });
 }
 
-type Served = { polls?: Snapshot[]; prices?: PricePoint[]; lastPollMinutesAgo?: number };
+type Served = {
+  polls?: Snapshot[];
+  prices?: PricePoint[];
+  lastPollMinutesAgo?: number;
+  lastPollOutcome?: Snapshot['outcome'];
+};
 
 /** Serves the list (for the header), the prices and the polls of `acme-crm`; `changed=true` keeps the changed polls. */
-function serveTimeline({ polls = [], prices = [], lastPollMinutesAgo = 4 }: Served = {}): void {
-  const lastPoll = { fetchedAt: new Date(new Date(NOW).getTime() - lastPollMinutesAgo * 60_000).toISOString(), outcome: 'LISTED', failure: null };
+function serveTimeline({ polls = [], prices = [], lastPollMinutesAgo = 4, lastPollOutcome = 'LISTED' }: Served = {}): void {
+  const fetchedAt = new Date(new Date(NOW).getTime() - lastPollMinutesAgo * 60_000).toISOString();
+  const lastPoll = { fetchedAt, outcome: lastPollOutcome, failure: null };
   testServer.use(
     http.get('/api/competitors', () => HttpResponse.json([{ id: 'acme-crm', createdAt: SINCE, lastPoll }])),
     http.get('/api/competitors/acme-crm/prices', () => HttpResponse.json(prices)),
@@ -93,6 +98,10 @@ function renderTimeline(id = 'acme-crm'): void {
 async function pollRows(): Promise<HTMLElement[]> {
   const list = await screen.findByRole('list', { name: 'Polls' });
   return within(list).getAllByRole('listitem');
+}
+
+function anInternalErrorResponse() {
+  return HttpResponse.json({ code: 'INTERNAL', message: 'Down', details: {} }, { status: 500 });
 }
 
 function aNotFoundResponse() {
@@ -124,9 +133,20 @@ describe('CompetitorTimelinePage', () => {
       expect(screen.getByRole('heading', { name: 'acme-crm' })).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Back to competitors' })).toHaveAttribute('href', '/');
       expect(await screen.findByText('Tracked since Feb 10, 2026')).toBeInTheDocument();
-      expect(await screen.findByText(/Last poll 4 minutes ago/)).toBeInTheDocument();
+      expect(await screen.findByText('Last poll 4 minutes ago · OK')).toBeInTheDocument();
       expect(await screen.findByText('$59/mo')).toBeInTheDocument();
       expect(screen.getByRole('img', { name: 'Price history' })).toBeInTheDocument();
+    });
+
+    it.each<[Snapshot['outcome'], string]>([
+      ['FAILED', 'Last poll 4 minutes ago · Failed'],
+      ['NOT_LISTED', 'Last poll 4 minutes ago · Not found (404)'],
+    ])('shows the status of the last poll: %s', async (lastPollOutcome, expected) => {
+      serveTimeline({ lastPollOutcome });
+
+      renderTimeline();
+
+      expect(await screen.findByText(expected)).toBeInTheDocument();
     });
 
     it('shows how much the price changed and since when', async () => {
@@ -179,6 +199,50 @@ describe('CompetitorTimelinePage', () => {
       expect(await screen.findByText('Not listed')).toBeInTheDocument();
     });
 
+    it('says the price is not set when the listing is there but has no price text', async () => {
+      serveTimeline({ prices: [{ fetchedAt: '2026-03-01T09:00:00.000Z', price: NO_PRICE }] });
+
+      renderTimeline();
+
+      expect(await screen.findByText('Not set')).toBeInTheDocument();
+      expect(screen.queryByText('Not listed')).not.toBeInTheDocument();
+    });
+
+    it('marks a point that is not listed in the price chart', async () => {
+      serveTimeline({
+        prices: [
+          { fetchedAt: '2026-02-10T09:00:00.000Z', price: aPrice('$39/mo', 39) },
+          { fetchedAt: '2026-03-01T09:00:00.000Z', price: null },
+        ],
+      });
+
+      renderTimeline();
+
+      const chart = await screen.findByRole('img', { name: 'Price history' });
+      expect(within(chart).getByText('404')).toBeInTheDocument();
+    });
+
+    it('labels the price chart with one date when there is a single price point', async () => {
+      serveTimeline({ prices: [{ fetchedAt: '2026-02-10T09:00:00.000Z', price: aPrice('$39/mo', 39) }] });
+
+      renderTimeline();
+
+      const chart = await screen.findByRole('img', { name: 'Price history' });
+      expect(within(chart).getAllByText(/^[A-Z][a-z]{2} \d+$/)).toHaveLength(1);
+      expect(within(chart).getByText('Feb 10')).toBeInTheDocument();
+    });
+
+    it('shows the polls and no price card when the prices cannot be loaded', async () => {
+      serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z')] });
+      testServer.use(http.get('/api/competitors/acme-crm/prices', anInternalErrorResponse));
+
+      renderTimeline();
+
+      expect(await pollRows()).toHaveLength(1);
+      expect(screen.queryByRole('heading', { name: 'Price' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('img', { name: 'Price history' })).not.toBeInTheDocument();
+    });
+
     it('shows no price card when there are no price points', async () => {
       serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z')], prices: [] });
 
@@ -213,10 +277,14 @@ describe('CompetitorTimelinePage', () => {
         polls: [aPoll('2026-03-05T10:16:00.000Z'), aPoll('2026-03-05T09:16:00.000Z'), aPoll('2026-03-05T08:16:00.000Z')],
       });
       renderTimeline();
+      const fold = await screen.findByRole('button', { name: /3 polls, no change/ });
+      expect(fold).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByText('Mar 5, 09:16')).not.toBeInTheDocument();
 
-      await userEvent.click(await screen.findByRole('button', { name: /3 polls, no change/ }));
+      await userEvent.click(fold);
 
       const row = (await pollRows())[0]!;
+      expect(fold).toHaveAttribute('aria-expanded', 'true');
       expect(row).toHaveTextContent('Mar 5, 08:16 – 10:16');
       expect(within(row).getByText('Mar 5, 10:16')).toBeInTheDocument();
       expect(within(row).getByText('Mar 5, 09:16')).toBeInTheDocument();
@@ -378,7 +446,7 @@ describe('CompetitorTimelinePage', () => {
       expect(screen.getByRole('button', { name: 'All polls' })).toHaveAttribute('aria-pressed', 'false');
     });
 
-    it('shows that nothing changed when no poll changed, and all polls again on request', async () => {
+    it('shows that nothing changed when no poll changed', async () => {
       serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z')] });
       renderTimeline();
       await screen.findByText('1 poll, no change');
@@ -386,37 +454,78 @@ describe('CompetitorTimelinePage', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Changes only' }));
 
       expect(await screen.findByText('No changes yet')).toBeInTheDocument();
+    });
+
+    it('shows every poll again on All polls', async () => {
+      serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z')] });
+      renderTimeline();
+      await userEvent.click(await screen.findByRole('button', { name: 'Changes only' }));
+      await screen.findByText('No changes yet');
+
       await userEvent.click(screen.getByRole('button', { name: 'All polls' }));
+
       expect(await screen.findByText('1 poll, no change')).toBeInTheDocument();
     });
   });
 
   describe('Older polls', () => {
     function aFullPage(): Snapshot[] {
-      return Array.from({ length: PAGE_SIZE }, (_, minute) =>
+      return Array.from({ length: 100 }, (_, minute) =>
         aFailedPoll(new Date(Date.UTC(2026, 2, 5, 12, 0) - minute * 60_000).toISOString(), 'TIMEOUT'),
       );
     }
 
-    it('Older polls', async () => {
+    /** Serves a full page, and one older failed poll to whoever asks for polls `before` it; logs every request's query. */
+    function serveOlderPoll(requested: URLSearchParams[]): void {
       const newestPage = aFullPage();
-      const oldestOfNewest = newestPage.at(-1)!.fetchedAt;
-      const requestedBefore: (string | null)[] = [];
       serveTimeline({ polls: newestPage });
       testServer.use(
         http.get('/api/competitors/acme-crm/snapshots', ({ request }) => {
-          const before = new URL(request.url).searchParams.get('before');
-          requestedBefore.push(before);
-          return HttpResponse.json(before ? [aFailedPoll('2026-03-01T08:00:00.000Z', 'UNREACHABLE')] : newestPage);
+          const params = new URL(request.url).searchParams;
+          requested.push(params);
+          return HttpResponse.json(params.has('before') ? [aFailedPoll('2026-03-01T08:00:00.000Z', 'UNREACHABLE')] : newestPage);
         }),
       );
+    }
+
+    it('Older polls', async () => {
+      serveOlderPoll([]);
       renderTimeline();
 
       await userEvent.click(await screen.findByRole('button', { name: 'Load older polls' }));
 
-      expect(await screen.findByText('The listing source could not be reached.')).toBeInTheDocument();
-      expect(requestedBefore).toEqual([null, oldestOfNewest]);
+      await screen.findByText('The listing source could not be reached.');
+      const rows = await pollRows();
+      expect(rows).toHaveLength(101);
+      expect(rows.at(-1)).toHaveTextContent('The listing source could not be reached.');
       expect(screen.queryByRole('button', { name: 'Load older polls' })).not.toBeInTheDocument();
+    });
+
+    it('asks for the polls before the oldest one loaded', async () => {
+      const requested: URLSearchParams[] = [];
+      serveOlderPoll(requested);
+      renderTimeline();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Load older polls' }));
+
+      await screen.findByText('The listing source could not be reached.');
+      expect(requested.map((params) => params.get('before'))).toEqual([null, '2026-03-05T10:21:00.000Z']);
+    });
+
+    it('asks for the older polls that changed while Changes only is on', async () => {
+      const requested: URLSearchParams[] = [];
+      serveOlderPoll(requested);
+      renderTimeline();
+      await userEvent.click(await screen.findByRole('button', { name: 'Changes only' }));
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Load older polls' }));
+
+      await screen.findByText('The listing source could not be reached.');
+      const [first, older] = requested.slice(-2);
+      expect(first!.get('changed')).toBe('true');
+      expect(first!.has('before')).toBe(false);
+      expect(older!.get('changed')).toBe('true');
+      expect(older!.get('before')).toBe('2026-03-05T10:21:00.000Z');
     });
 
     it('offers no older polls when the first page is not full', async () => {
@@ -433,7 +542,7 @@ describe('CompetitorTimelinePage', () => {
       testServer.use(
         http.get('/api/competitors/acme-crm/snapshots', ({ request }) =>
           new URL(request.url).searchParams.has('before')
-            ? HttpResponse.json({ code: 'INTERNAL', message: 'Down', details: {} }, { status: 500 })
+            ? anInternalErrorResponse()
             : HttpResponse.json(aFullPage()),
         ),
       );
@@ -442,7 +551,7 @@ describe('CompetitorTimelinePage', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Load older polls' }));
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the timeline');
-      expect(await pollRows()).toHaveLength(PAGE_SIZE);
+      expect(await pollRows()).toHaveLength(100);
     });
   });
 
@@ -465,19 +574,13 @@ describe('CompetitorTimelinePage', () => {
     });
 
     it('shows a load error with a way to try again', async () => {
-      let healthy = false;
       serveTimeline({ polls: [aFailedPoll('2026-03-05T10:16:00.000Z', 'TIMEOUT')] });
       testServer.use(
-        http.get('/api/competitors/acme-crm/snapshots', () =>
-          healthy
-            ? HttpResponse.json([aFailedPoll('2026-03-05T10:16:00.000Z', 'TIMEOUT')])
-            : HttpResponse.json({ code: 'INTERNAL', message: 'Down', details: {} }, { status: 500 }),
-        ),
+        http.get('/api/competitors/acme-crm/snapshots', anInternalErrorResponse, { once: true }),
       );
       renderTimeline();
       expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the timeline');
 
-      healthy = true;
       await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
       expect(await screen.findByText('Poll failed')).toBeInTheDocument();
