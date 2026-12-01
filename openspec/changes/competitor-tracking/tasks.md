@@ -27,8 +27,8 @@ Owns: apps/server/prisma/**, apps/server/src/** (except main.ts), apps/server/te
 
 Owns: apps/web/src/** · Depends on: 1 · Done when: npm run check, then npm run test:e2e in the main agent
 
-- [ ] 3.1 Test "Shows tracked competitors" and "Shows the empty state" (apps/web/src/features/competitors/competitor-list-page.test.tsx, MSW)
-- [ ] 3.2 Test "User adds a competitor" and "User sees why an add failed" (apps/web/src/features/competitors/competitor-list-page.test.tsx)
-- [ ] 3.3 Test "User removes a competitor" (apps/web/src/features/competitors/competitor-list-page.test.tsx)
-- [ ] 3.4 features/competitors: API calls typed with the contracts (id URI-encoded in the DELETE path), TanStack Query hooks, CompetitorListPage under the app name; texts in src/locales/en.json
-- [ ] 3.5 main.tsx renders CompetitorListPage; features/home removed, its "Web app shows its page" test moved into competitor-list-page.test.tsx
+- [x] 3.1 Test "Shows tracked competitors" and "Shows the empty state" (apps/web/src/features/competitors/competitor-list-page.test.tsx, MSW)
+- [x] 3.2 Test "User adds a competitor" and "User sees why an add failed" (apps/web/src/features/competitors/competitor-list-page.test.tsx)
+- [x] 3.3 Test "User removes a competitor" (apps/web/src/features/competitors/competitor-list-page.test.tsx)
+- [x] 3.4 features/competitors: API calls typed with the contracts (id URI-encoded in the DELETE path), TanStack Query hooks, CompetitorListPage under the app name; texts in src/locales/en.json
+- [x] 3.5 main.tsx renders CompetitorListPage; features/home removed, its "Web app shows its page" test moved into competitor-list-page.test.tsx

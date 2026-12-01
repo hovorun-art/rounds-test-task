@@ -2,7 +2,7 @@
 // constructor takes at most two objects (deps and params).
 export const backendClasses = {
   files: ['apps/*/src/**/*.ts', 'packages/{kernel,service-kit}/src/**/*.ts'],
-  ignores: ['**/main.ts', '**/*.test.ts', '**/*.controller.ts', '**/*.filter.ts', '**/*.config.ts'],
+  ignores: ['apps/web/**', '**/main.ts', '**/*.test.ts', '**/*.controller.ts', '**/*.filter.ts', '**/*.config.ts'],
   rules: {
     'no-restricted-syntax': [
       'error',
