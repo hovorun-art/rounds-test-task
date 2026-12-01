@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { IMAGES, startServerWithDatabase } from '@competitor-pulse/test-support';
 import { Network, type StartedNetwork, type StartedTestContainer } from 'testcontainers';
@@ -7,11 +8,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 describe('server image', () => {
   let network: StartedNetwork;
   const started: StartedTestContainer[] = [];
+  const refusedServer = `competitor-pulse-refused-${randomUUID()}`;
 
   beforeAll(async () => {
     network = await new Network().start();
   });
   afterAll(async () => {
+    await promisify(execFile)('docker', ['rm', '-f', refusedServer]);
     await Promise.all(started.map((container) => container.stop()));
     await network.stop();
   });
@@ -23,23 +26,27 @@ describe('server image', () => {
     const logs = await promisify(execFile)('docker', ['logs', server.getId()]);
 
     expect(response.status).toBe(200);
-    expect(logs.stdout + logs.stderr).toContain('prisma migrate deploy');
+    expect(logs.stdout).toContain('"msg":"Database migrated"');
   });
 
   it('Missing variable', async () => {
-    const run = promisify(execFile)('docker', [
-      'run', '--rm',
-      '-e', 'DATABASE_URL=postgresql://test:test@postgres:5432/test',
-      '-e', 'LLM_BASE_URL=http://mock-llm:4001/v1',
-      '-e', 'LLM_API_KEY=test-key',
-      '-e', 'LLM_MODEL=test-model',
-      IMAGES.server, 'node', '--import', 'tsx', 'src/main.ts',
-    ]);
+    // Every variable but LISTING_SOURCE_BASE_URL, and a database nobody listens on: the config is checked first.
+    const env = {
+      DATABASE_URL: 'postgresql://test:test@nowhere:5432/test',
+      LLM_BASE_URL: 'http://mock-llm:4001/v1',
+      LLM_API_KEY: 'test-key',
+      LLM_MODEL: 'test-model',
+    };
 
-    const failure = await run.then(() => ({ code: 0, stdout: '' }), (error: { code: number; stdout: string }) => error);
+    const run = promisify(execFile)(
+      'docker',
+      ['run', '--name', refusedServer, ...Object.entries(env).flatMap(([name, value]) => ['-e', `${name}=${value}`]), IMAGES.server],
+      { timeout: 30_000 },
+    );
 
-    expect(failure.code).toBe(1);
-    expect(failure.stdout).toContain('LISTING_SOURCE_BASE_URL');
-    expect(failure.stdout).not.toContain('LLM_BASE_URL');
+    await expect(run).rejects.toMatchObject({
+      code: 1,
+      stdout: expect.stringContaining('Invalid configuration: LISTING_SOURCE_BASE_URL'),
+    });
   });
 });
