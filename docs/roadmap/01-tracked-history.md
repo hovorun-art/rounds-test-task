@@ -7,16 +7,16 @@ with the polls that changed something that matters marked.
 
 | Change | Intent | Depends on | Status |
 | --- | --- | --- | --- |
-| `foundation` | Monorepo, tooling, shared packages, a server with health and a database with migrations, and `docker compose up` running the server, the web app, the listing source and the mock LLM | — | planned |
-| `competitor-tracking` | Add, list and remove tracked competitors through the API and the competitor list view | `foundation` | planned |
-| `listing-polling` | Poll every tracked competitor on a configurable interval within the source's rate limit, keep every poll (failed ones included), decide which polls changed something that matters, and show them on the competitor timeline view | `competitor-tracking` | planned |
+| `foundation` | Monorepo, tooling, shared packages, a server with health and a database with migrations, and `docker compose up` running the server, the web app, the listing source and the mock LLM | — | done |
+| `competitor-tracking` | Add, list and remove tracked competitors through the API and the competitor list view | `foundation` | done |
+| `listing-polling` | Poll every tracked competitor on a configurable interval within the source's rate limit, keep every poll (failed ones included), decide which polls changed something that matters, and show them on the competitor timeline view | `competitor-tracking` | done |
 
 ## Open questions
 
-- [ ] What happens when a user adds an id the source does not know (reject, or track and wait for it).
-- [ ] What counts as a change that matters (which fields, how formats are compared, how partial listings and delisting are treated).
-- [ ] The queue between polling and post-processing: a table in PostgreSQL (`FOR UPDATE SKIP LOCKED`, written in the snapshot's transaction) or a separate broker.
-- [ ] How much the raw `JSONB` costs at 52 million polls in 90 days, and whether identical raw payloads are stored once by hash.
+- [x] What happens when a user adds an id the source does not know: it is tracked without asking the source, and its polls show `404` (`competitor-tracking`).
+- [x] What counts as a change that matters: title, tagline, description and price after normalizing, plus delisting and coming back; the first and failed polls never count (`listing-polling`).
+- [x] The queue between polling and post-processing: no separate queue; the summaries pick the changed polls that have no summary yet (`listing-polling`).
+- [x] How much the raw `JSONB` costs at 52 million polls in 90 days: each distinct listing is stored once with its first raw answer, and a poll row holds no text (`listing-polling`).
 - [ ] A field missing, empty or `null` in an answer: `listing-polling` counts it as removed, so the source's partial answers (about 3%) show as a change and its return; revisit (e.g. removed only after several polls in a row).
 - [ ] What to do with fields beyond title, tagline, price and description (e.g. `promoBanner`, which changes on almost every poll): ignore, or track as a separate signal once it is stable over several polls.
 
