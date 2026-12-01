@@ -6,3 +6,11 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+model Competitor {
+  id        String    @id
+  addedAt   DateTime  @default(now()) @map("added_at")
+  removedAt DateTime? @map("removed_at")
+
+  @@map("competitors")
+}

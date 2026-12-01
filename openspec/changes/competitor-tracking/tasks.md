@@ -13,15 +13,15 @@ Owns: packages/kernel/src/error-codes.ts, packages/service-kit/src/errors/**, pa
 
 Owns: apps/server/prisma/**, apps/server/src/** (except main.ts), apps/server/test/e2e/** · Depends on: 1 · Done when: npm run check, then npm run check:full and npm run test:e2e in the main agent
 
-- [ ] 2.1 Competitor model in apps/server/prisma/schema.prisma as in brief.md, and its migration generated with `prisma migrate dev --name competitors` (never edited by hand)
-- [ ] 2.2 ServerUnderTest starts a Testcontainers PostgreSQL per file, migrates it with the app's migrations, empties it before each test, and gains post/delete helpers (apps/server/test/e2e/server-under-test.ts)
-- [ ] 2.3 Test "Add a new id", "Add an id the source does not know", "Add an id tracked now", "Two adds of one id at once" (apps/server/test/e2e/competitors.e2e.test.ts)
-- [ ] 2.4 Test "List sorted by id", "Removed competitors are not listed", "Empty list" (apps/server/test/e2e/competitors.e2e.test.ts)
-- [ ] 2.5 Test "Remove a tracked id", "Remove an id not tracked", "Two removes of one id at once", "Remove an id with special characters", "Add a removed id again" (apps/server/test/e2e/competitors.e2e.test.ts)
-- [ ] 2.6 Prisma client provider for the app (apps/server/src/infra/database/), wired in apps/server/src/app/app.module.ts and closed on shutdown
-- [ ] 2.7 domain/competitor: CompetitorRepository (create, list tracked, re-track if removed, remove if tracked; returns the changed row or nothing), CompetitorService (add, list, remove) with Request/Response types, tokens and the ConflictError/NotFoundError they throw
-- [ ] 2.8 infra/competitor: PrismaCompetitorRepository (create mapping P2002 to an "exists" result; conditional `updateMany` for re-track and remove) and CompetitorServiceImpl (add: create, else re-track, else ConflictError; remove: else NotFoundError)
-- [ ] 2.9 app/competitor: CompetitorController (`GET`, `POST`, `DELETE /api/competitors/:id`, Zod validation of the body at the edge) and competitor.module.ts, imported in app.module.ts
+- [x] 2.1 Competitor model in apps/server/prisma/schema.prisma as in brief.md, and its migration generated with `prisma migrate dev --name competitors` (never edited by hand)
+- [x] 2.2 ServerUnderTest starts a Testcontainers PostgreSQL per file, migrates it with the app's migrations, empties it before each test, and gains post/delete helpers (apps/server/test/e2e/server-under-test.ts)
+- [x] 2.3 Test "Add a new id", "Add an id the source does not know", "Add an id tracked now", "Two adds of one id at once" (apps/server/test/e2e/competitors.e2e.test.ts)
+- [x] 2.4 Test "List sorted by id", "Removed competitors are not listed", "Empty list" (apps/server/test/e2e/competitors.e2e.test.ts)
+- [x] 2.5 Test "Remove a tracked id", "Remove an id not tracked", "Two removes of one id at once", "Remove an id with special characters", "Add a removed id again" (apps/server/test/e2e/competitors.e2e.test.ts)
+- [x] 2.6 Prisma client provider for the app (apps/server/src/infra/database/), wired in apps/server/src/app/app.module.ts and closed on shutdown
+- [x] 2.7 domain/competitor: CompetitorRepository (create, list tracked, re-track if removed, remove if tracked; returns the changed row or nothing), CompetitorService (add, list, remove) with Request/Response types, tokens and the ConflictError/NotFoundError they throw
+- [x] 2.8 infra/competitor: PrismaCompetitorRepository (create mapping P2002 to an "exists" result; conditional `updateMany` for re-track and remove) and CompetitorServiceImpl (add: create, else re-track, else ConflictError; remove: else NotFoundError)
+- [x] 2.9 app/competitor: CompetitorController (`GET`, `POST`, `DELETE /api/competitors/:id`, Zod validation of the body at the edge) and competitor.module.ts, imported in app.module.ts
 
 ## 3. Competitor list view
 
