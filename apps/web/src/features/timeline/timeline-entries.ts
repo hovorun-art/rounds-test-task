@@ -1,4 +1,4 @@
-import type { Snapshot } from '@competitor-pulse/contracts';
+import type { Price, Snapshot } from '@competitor-pulse/contracts';
 import { type DiffSegment, diffWords } from './word-diff';
 
 /** What the timeline shows for one poll or for a run of them. */
@@ -11,6 +11,12 @@ export type FieldChange =
   | { field: 'price' | 'status'; before: string | null; after: string | null };
 
 const TEXT_FIELDS = ['title', 'tagline', 'description'] as const;
+
+/** The same price however it is written; the text counts only when there is no amount (like the server's hash). */
+function samePrice(a: Price, b: Price): boolean {
+  if (a.amount === null || b.amount === null) return a.amount === b.amount && a.text === b.text;
+  return a.amount === b.amount && a.currency === b.currency && a.period === b.period;
+}
 
 /** Changed and failed polls stand alone; the unchanged ones around each other fold into a run. */
 export function buildEntries(snapshots: Snapshot[]): TimelineEntry[] {
@@ -42,7 +48,7 @@ export function changedFields({ listing, previous, outcome }: Snapshot): FieldCh
         fields.push({ field, segments: diffWords(previous.listing[field] ?? '', listing[field] ?? '') });
       }
     }
-    if (listing.price.text !== previous.listing.price.text) {
+    if (!samePrice(listing.price, previous.listing.price)) {
       fields.push({ field: 'price', before: previous.listing.price.text, after: listing.price.text });
     }
   }

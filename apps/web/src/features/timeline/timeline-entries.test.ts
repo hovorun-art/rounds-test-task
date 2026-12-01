@@ -90,6 +90,44 @@ describe('changedFields', () => {
     expect(changedFields(poll)).toEqual([{ field: 'price', before: null, after: '$49/mo' }]);
   });
 
+  it('gives no price field when the price is the same but written differently', () => {
+    const poll = aPoll('a', {
+      changed: true,
+      listing: aListing({ price: { text: '$49 / month', amount: 49, currency: 'USD', period: 'MONTH' } }),
+      previous: { outcome: 'LISTED', listing: aListing() },
+    });
+
+    expect(changedFields(poll)).toEqual([]);
+  });
+
+  it('gives a price field when the amount changed', () => {
+    const poll = aPoll('a', {
+      changed: true,
+      listing: aListing({ price: { text: '$59/mo', amount: 59, currency: 'USD', period: 'MONTH' } }),
+      previous: { outcome: 'LISTED', listing: aListing() },
+    });
+
+    expect(changedFields(poll)).toEqual([{ field: 'price', before: '$49/mo', after: '$59/mo' }]);
+  });
+
+  it('gives a price field when only the period changed', () => {
+    const poll = aPoll('a', {
+      changed: true,
+      listing: aListing({ price: { text: '$49/yr', amount: 49, currency: 'USD', period: 'YEAR' } }),
+      previous: { outcome: 'LISTED', listing: aListing() },
+    });
+
+    expect(changedFields(poll)).toEqual([{ field: 'price', before: '$49/mo', after: '$49/yr' }]);
+  });
+
+  it('compares the text of a price that has no amount', () => {
+    const before = aListing({ price: { text: 'Contact us', amount: null, currency: null, period: null } });
+    const after = aListing({ price: { text: 'Call us', amount: null, currency: null, period: null } });
+    const poll = aPoll('a', { changed: true, listing: after, previous: { outcome: 'LISTED', listing: before } });
+
+    expect(changedFields(poll)).toEqual([{ field: 'price', before: 'Contact us', after: 'Call us' }]);
+  });
+
   it('gives no fields for a poll with nothing before it', () => {
     expect(changedFields(aPoll('a'))).toEqual([]);
   });

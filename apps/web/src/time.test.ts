@@ -36,6 +36,10 @@ describe('timeAgo', () => {
     ['2026-03-05T11:59:00.000Z', '1 minute ago'],
     ['2026-03-05T09:00:00.000Z', '3 hours ago'],
     ['2026-03-02T12:00:00.000Z', '3 days ago'],
+    ['2026-03-05T11:00:20.000Z', '59 minutes ago'],
+    ['2026-03-05T11:00:00.000Z', '1 hour ago'],
+    ['2026-03-04T12:10:00.000Z', '23 hours ago'],
+    ['2026-03-04T12:00:00.000Z', '1 day ago'],
   ])('says %s was %s', (iso, expected) => {
     expect(timeAgo(iso)).toBe(expected);
   });
