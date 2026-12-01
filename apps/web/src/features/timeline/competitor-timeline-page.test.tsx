@@ -619,6 +619,7 @@ describe('CompetitorTimelinePage', () => {
         http.get('/api/competitors', () => HttpResponse.json([])),
         http.get('/api/competitors/acme-cmr/prices', () => HttpResponse.json([])),
         http.get('/api/competitors/acme-cmr/snapshots', () => aNotFoundResponse()),
+        http.get('/api/competitors/acme-cmr/current', () => aNotFoundResponse()),
       );
 
       renderTimeline('acme-cmr');
