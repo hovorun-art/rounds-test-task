@@ -99,8 +99,14 @@ describe('listing polling', () => {
   });
 
   describe('run with the app', () => {
+    let running: ServerUnderTest;
+
+    // Starting a server takes a fresh PostgreSQL, longer than a test may take.
+    beforeAll(async () => {
+      running = await ServerUnderTest.start({ autoStart: true });
+    });
+
     it('The loop starts with the app and stops when it closes', async () => {
-      const running = await ServerUnderTest.start({ autoStart: true });
       running.listingSource.fetch.mockResolvedValueOnce(running.listed());
       await running.track('acme-crm');
       await vi.waitFor(() => expect(running.listingSource.fetch).toHaveBeenCalledWith({ competitorId: 'acme-crm' }), {
@@ -110,6 +116,6 @@ describe('listing polling', () => {
       await running.stop();
 
       expect(running.listingSource.fetch).toHaveBeenCalledTimes(1);
-    });
+    }, 30_000); // stopping it also stops its PostgreSQL
   });
 });
