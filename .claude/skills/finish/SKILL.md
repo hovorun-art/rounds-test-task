@@ -31,8 +31,8 @@ started it runs to the end without asking. Stop only for what the steps name.
    - **A fix:** `npm run check`, the `test-case-reviewer` (Sonnet, its default) on the test files it
      changed, with a findings file (below), and `npm run test:e2e -- --filter=<workspace>` for the workspaces it touched.
    - **A change, slow checks**, started first: `npm run check:full` (adds integration tests),
-     `npm run test:e2e` and `npm run audit` (no known vulnerability in the packages, none critical or
-     high in the images), in the background, in the same message as the reviews below, and waited for
+     `npm run test:e2e` and `npm run audit` (no known vulnerability in the packages; the images are
+     only reported), in the background, in the same message as the reviews below, and waited for
      after them.
    - **A change, reviews**, in one message (both only read): the `test-case-reviewer` subagent on Opus
      (`model: "opus"` on the Agent call), one call per test area the branch touched

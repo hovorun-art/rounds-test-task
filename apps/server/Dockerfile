@@ -2,6 +2,8 @@
 # Built from the repository root (see compose.yaml). Installs only the server's runtime dependencies
 # and runs its TypeScript with tsx; the migrations run before it listens (npm run start).
 FROM node:26-alpine
+# Security fixes of the base packages that the base image does not have yet.
+RUN apk upgrade --no-cache
 WORKDIR /repo
 COPY package.json package-lock.json .npmrc tsconfig.json ./
 COPY tooling ./tooling
