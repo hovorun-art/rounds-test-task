@@ -62,3 +62,25 @@ Owns: apps/web/src/** · Depends on: 1 · Done when: npm run check
 - [x] 5.8 Changed poll card with fields before and after and a word diff (`word-diff.ts`, a longest-common-subsequence over words)
 - [x] 5.9 Test "A failed poll shows its reason", "Changes only", "Older polls", "Timeline states" (competitor-timeline-page.test.tsx)
 - [x] 5.10 Failed and not-found rows, "All polls / Changes only", "Load older polls", the states from `design/TimelineStates.dc.html`
+
+## 6. Contract of the current listing
+
+Owns: packages/contracts/src/snapshot*.ts · Depends on: 1 · Done when: npm run check
+
+- [ ] 6.1 Test that `CurrentListingSchema` accepts a listed, a not-listed and a never-listed answer and rejects a `since` that is not UTC (snapshot.test.ts)
+- [ ] 6.2 `CurrentListingSchema`: `{ listing, listedAt, since: { title, tagline, description, price }, lastPoll: { fetchedAt, outcome, failure } | null, notListed: { since, polls } | null }`, times as ISO 8601 UTC
+
+## 7. API of the current listing
+
+Owns: apps/server/src/domain/snapshot/**, apps/server/src/infra/snapshot/**, apps/server/src/app/snapshot/**, apps/server/test/** · Depends on: 6 · Done when: npm run check
+
+- [ ] 7.1 Test "Each field with the time it got its value", "A value kept across a delisting", "Not listed now", "Last poll failed", "No listing yet" (snapshot-service.impl.test.ts) and "Current listing of an id not tracked" plus one listed case (test/e2e/competitor-snapshots.e2e.test.ts)
+- [ ] 7.2 `SnapshotService.current` from the last finished poll, the last listed poll, the changed polls and their states, and the not-listed run; new repository reads with int tests where needed
+- [ ] 7.3 `GET /api/competitors/:id/current` in `app/snapshot/snapshot.controller.ts`
+
+## 8. Web: the current listing card
+
+Owns: apps/web/src/** · Depends on: 6 · Done when: npm run check
+
+- [ ] 8.1 Test "Current listing card", "Current listing when not listed", "Current listing when the last poll failed" and the description toggle (features/timeline/competitor-timeline-page.test.tsx or a test of the card's own file)
+- [ ] 8.2 The card after `design/Timeline.dc.html` ("Current listing") and `design/TimelineStates.dc.html` ("Current listing when the last poll isn't OK"), above the price chart, read from `/current`, without the promo banner row; texts in the locale files

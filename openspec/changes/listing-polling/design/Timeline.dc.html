@@ -50,7 +50,40 @@ a{color:#0A0A0A}a:hover{color:#1D4ED8}
 <p style="margin: 0; color: #6B6B6B; font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center"><span>Tracked since Sep 2, 2026</span><span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #16A34A"></span>Last poll 4 min ago · OK</span><span>6 changes in the last 30 days</span></p>
 </div>
 
-<section aria-labelledby="tl-price-h" style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 16px 20px 14px; display: flex; flex-direction: column; gap: 14px">
+<section aria-labelledby="tl-now-h" style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 16px">
+<h2 id="tl-now-h" style="margin: 0; font-size: 15px; font-weight: 600">Current listing</h2>
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #6B6B6B"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #16A34A"></span>Live · as of Today, 14:16</span>
+</div>
+<dl style="margin: 0; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid #F0F0F0; padding-top: 14px">
+<div class="tl-field">
+<dt style="font-size: 12px; font-weight: 500; color: #6B6B6B">Title</dt>
+<dd style="margin: 0; font-size: 14px; font-weight: 500; overflow-wrap: anywhere">Acme CRM</dd>
+</div>
+<div class="tl-field">
+<dt style="font-size: 12px; font-weight: 500; color: #6B6B6B">Tagline</dt>
+<dd style="margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px"><span style="font-size: 14px; overflow-wrap: anywhere">The CRM that sells for you</span><span style="display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; background: #EFF4FF; color: #1D4ED8; font-size: 12px; font-weight: 500; white-space: nowrap">Changed Today, 03:16</span></dd>
+</div>
+<div class="tl-field">
+<dt style="font-size: 12px; font-weight: 500; color: #6B6B6B">Price</dt>
+<dd style="margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px"><span style="font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums">$59/mo</span><span style="font-size: 12px; color: #6B6B6B">59 · USD · month</span><span style="font-size: 12px; color: #6B6B6B; white-space: nowrap">since Nov 27</span></dd>
+</div>
+<div class="tl-field">
+<dt style="font-size: 12px; font-weight: 500; color: #6B6B6B">Description</dt>
+<dd style="margin: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0">
+<sc-if value="{{descClosed}}" hint-placeholder-val="{{ true }}"><p style="margin: 0; font-size: 14px; line-height: 1.6; color: #262626; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">Acme CRM uses AI to score every lead and draft follow-up emails for you. Track deals, log calls and see your pipeline at a glance. Now syncs with Gmail and Outlook. Import contacts from a CSV and invite your whole team on any plan.</p></sc-if>
+<sc-if value="{{descOpen}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; font-size: 14px; line-height: 1.6; color: #262626">Acme CRM uses AI to score every lead and draft follow-up emails for you. Track deals, log calls and see your pipeline at a glance. Now syncs with Gmail and Outlook. Import contacts from a CSV and invite your whole team on any plan.</p></sc-if>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px"><button type="button" class="tl-link" onClick="{{toggleDesc}}" aria-expanded="{{descOpenAttr}}">{{descLabel}}</button><span style="font-size: 12px; color: #6B6B6B">since Nov 29</span></div>
+</dd>
+</div>
+<div class="tl-field">
+<dt style="font-size: 12px; font-weight: 500; color: #6B6B6B">Promo banner</dt>
+<dd style="margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px"><span style="font-size: 13px; color: #404040; overflow-wrap: anywhere">Black Friday: 20% off annual plans</span><span style="font-size: 12px; color: #6B6B6B; white-space: nowrap">since Nov 28 · changes often</span></dd>
+</div>
+</dl>
+</section>
+
+<section aria-labelledby="tl-price-h"style="background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; padding: 16px 20px 14px; display: flex; flex-direction: column; gap: 14px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px 16px">
 <div style="display: flex; flex-direction: column; gap: 2px">
 <h2 id="tl-price-h" style="margin: 0; font-size: 12px; font-weight: 500; color: #6B6B6B">Price</h2>
@@ -176,7 +209,7 @@ a{color:#0A0A0A}a:hover{color:#1D4ED8}
 </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":2560}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":2860}}'>
 var TL_M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function tlD(m, d, h) { return Date.UTC(2026, m - 1, d, h, 16); }
 function tlPad(n) { return n < 10 ? '0' + n : '' + n; }
@@ -280,7 +313,11 @@ class Component extends DCLogic {
       }
       return out;
     });
+    var dOpen = !!s.open.desc;
     return {
+      descOpen: dOpen, descClosed: !dOpen, descOpenAttr: dOpen ? 'true' : 'false',
+      descLabel: dOpen ? 'Show less' : 'Show full description',
+      toggleDesc: function () { self.toggle('desc'); },
       entries: entries,
       allCls: s.filter === 'all' ? 'tl-seg tl-seg-on' : 'tl-seg',
       chgCls: s.filter === 'changes' ? 'tl-seg tl-seg-on' : 'tl-seg',

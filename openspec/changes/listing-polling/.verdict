@@ -1,0 +1,3 @@
+PARTIAL
+commit: 2fa1b34ba88674ba24ff0b5ed93b0a699367c04d
+- openspec/changes/listing-polling: no ui.md with a "Visual check" table (board, state, app shot) for the list and timeline boards the specs require the views to match (competitor-tracking/spec.md:25, competitor-timeline/spec.md:68); the project has no design:shot command and the decisions.md line skipping it is by the agent, not approved by the user, so the look against design/*.dc.html is unchecked
