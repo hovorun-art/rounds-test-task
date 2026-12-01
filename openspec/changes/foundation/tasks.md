@@ -4,11 +4,11 @@
 
 Owns: package.json, package-lock.json, turbo.json, tsconfig.json, eslint.config.js, .nvmrc, .dockerignore, tooling/**, packages/kernel/**, packages/contracts/**, packages/service-kit/package.json, apps/server/package.json, apps/web/package.json, tests/support/package.json, tests/system-e2e/package.json · Depends on: none · Done when: npm run check
 
-- [ ] 1.1 Root package.json (npm workspaces apps/*, packages/*, tests/*; packageManager; scripts check, check:full, test:e2e, db:migrate) and turbo.json with the tasks from .claude/rules/tooling.md
-- [ ] 1.2 tooling/: shared tsconfig presets, ESLint config with eslint-plugin-boundaries layer rules, tooling/vitest.js with workspaceTest
-- [ ] 1.3 The package.json of every workspace of this change with all its dependencies (service-kit, server, web, tests/support, tests/system-e2e), installed once into package-lock.json
-- [ ] 1.4 packages/kernel: Clock, Random, Sleeper ports, DomainError and ERROR_CODES (NOT_FOUND, VALIDATION_FAILED, INTERNAL)
-- [ ] 1.5 packages/contracts: HealthResponse and ErrorBody Zod schemas (ErrorCode built from ERROR_CODES)
+- [x] 1.1 Root package.json (npm workspaces apps/*, packages/*, tests/*; packageManager; scripts check, check:full, test:e2e, db:migrate) and turbo.json with the tasks from .claude/rules/tooling.md
+- [x] 1.2 tooling/: shared tsconfig presets, ESLint config with eslint-plugin-boundaries layer rules, tooling/vitest.js with workspaceTest
+- [x] 1.3 The package.json of every workspace of this change with all its dependencies (service-kit, server, web, tests/support, tests/system-e2e), installed once into package-lock.json
+- [x] 1.4 packages/kernel: Clock, Random, Sleeper ports, DomainError and ERROR_CODES (NOT_FOUND, VALIDATION_FAILED, INTERNAL)
+- [x] 1.5 packages/contracts: HealthResponse and ErrorBody Zod schemas (ErrorCode built from ERROR_CODES)
 
 ## 2. Service-kit and the server with health and Prisma
 

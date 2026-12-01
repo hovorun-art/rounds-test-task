@@ -1,0 +1,5 @@
+{
+  "extends": "./tooling/tsconfig/base.json",
+  "compilerOptions": { "allowJs": true, "noEmit": true },
+  "include": ["tooling", "eslint.config.js"]
+}

@@ -1,0 +1,32 @@
+{
+  "name": "@competitor-pulse/service-kit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "scripts": {
+    "build": "[ ! -f tsconfig.build.json ] || node ../../node_modules/typescript-7/bin/tsc -p tsconfig.build.json",
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc --noEmit",
+    "lint": "eslint . --cache --max-warnings 0 --no-error-on-unmatched-pattern",
+    "test:unit": "vitest run --passWithNoTests --exclude \"**/*.int.test.ts\" --exclude \"**/*.e2e.test.ts\""
+  },
+  "dependencies": {
+    "@competitor-pulse/contracts": "*",
+    "@competitor-pulse/kernel": "*",
+    "@nestjs/common": "12.6.0",
+    "@nestjs/core": "12.6.0",
+    "@nestjs/platform-express": "12.6.0",
+    "helmet": "8.3.0",
+    "pino": "10.4.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "12.6.0",
+    "@swc/core": "1.16.22",
+    "@types/express": "5.0.6",
+    "unplugin-swc": "2.0.0",
+    "vitest-mock-extended": "6.0.1"
+  }
+}

@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/.eslintcache
+**/*.tsbuildinfo
+.git
+.claude
+docs
+openspec
+.env
+.env.*
+!.env.example

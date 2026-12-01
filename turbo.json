@@ -1,0 +1,15 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": ["tsconfig.json", "eslint.config.js", "tooling/**", ".nvmrc"],
+  "tasks": {
+    "generate": { "cache": false },
+    "build": { "dependsOn": ["^build", "generate"], "outputs": ["dist/**"] },
+    "typecheck": { "dependsOn": ["^build", "generate"] },
+    "lint": {},
+    "test:unit": { "dependsOn": ["^build", "generate"] },
+    "test:integration": { "dependsOn": ["^build", "generate"], "cache": false },
+    "test:e2e": { "dependsOn": ["^build", "generate"] },
+    "test:e2e:ui": { "dependsOn": ["^build"] },
+    "dev": { "cache": false, "persistent": true }
+  }
+}
