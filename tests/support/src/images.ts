@@ -1,0 +1,20 @@
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+
+const repositoryRoot = resolve(import.meta.dirname, '../../..');
+
+/** The images `docker compose build` makes: the Compose project name, then the service. */
+export const IMAGES = {
+  server: 'competitor-pulse-server',
+  web: 'competitor-pulse-web',
+  listingSource: 'competitor-pulse-listing-source',
+  mockLlm: 'competitor-pulse-mock-llm',
+};
+
+/** Builds every image the way Compose does, with BuildKit, so a rebuild reuses its cache and replaces the image. */
+export function buildImages(): void {
+  execFileSync('docker', ['compose', '--env-file', '/dev/null', 'build'], {
+    cwd: repositoryRoot,
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+}

@@ -1,0 +1,6 @@
+{
+  "//": "Covers every workspace so that tsx applies the decorator settings to the shared packages too.",
+  "extends": "./tooling/tsconfig/node.json",
+  "compilerOptions": { "allowJs": true },
+  "exclude": ["node_modules", "**/dist", "**/generated"]
+}

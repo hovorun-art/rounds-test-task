@@ -17,3 +17,4 @@ certs/
 apps/server/src/infra/database/generated/
 
 __pycache__/
+apps/server/src/generated/

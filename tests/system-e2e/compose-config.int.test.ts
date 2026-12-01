@@ -1,0 +1,68 @@
+import { execFile } from 'node:child_process';
+import { resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { describe, expect, it } from 'vitest';
+
+const composeFile = resolve(import.meta.dirname, '../../compose.yaml');
+
+async function resolveCompose(overrides: Record<string, string> = {}) {
+  const noOverrides = { COMPOSE_PROJECT_NAME: '', LISTING_SOURCE_BASE_URL: '', LLM_BASE_URL: '', LLM_API_KEY: '', LLM_MODEL: '' };
+  const args = ['compose', '-f', composeFile, '--env-file', '/dev/null', 'config', '--format', 'json'];
+  const { stdout } = await promisify(execFile)('docker', args, {
+    env: { ...process.env, ...noOverrides, ...overrides },
+  });
+  return JSON.parse(stdout);
+}
+
+describe('compose config', () => {
+  it('Compose defines every service', async () => {
+    const compose = await resolveCompose();
+
+    expect(compose.name).toBe('competitor-pulse');
+    expect(Object.keys(compose.services).sort()).toEqual(['listing-source', 'mock-llm', 'postgres', 'server', 'web']);
+    expect(compose.services['listing-source'].ports[0].published).toBe('4002');
+    expect(compose.services['mock-llm'].ports[0].published).toBe('4001');
+  });
+
+  it('Every app service is built from the project', async () => {
+    const compose = await resolveCompose();
+
+    expect(compose.services).toMatchObject({
+      server: { build: { dockerfile: 'apps/server/Dockerfile' } },
+      web: { build: { dockerfile: 'apps/web/Dockerfile' } },
+      'listing-source': { build: { dockerfile: 'docker/listing-source.Dockerfile' } },
+      'mock-llm': { build: { dockerfile: 'docker/mock-llm.Dockerfile' } },
+    });
+  });
+
+  it('Server starts after the database is ready', async () => {
+    const compose = await resolveCompose();
+
+    expect(compose.services.server.depends_on.postgres.condition).toBe('service_healthy');
+  });
+
+  it('Defaults use the bundled services', async () => {
+    const { server } = (await resolveCompose()).services;
+
+    expect(server.environment.LISTING_SOURCE_BASE_URL).toBe('http://listing-source:4002');
+    expect(server.environment.LLM_BASE_URL).toBe('http://mock-llm:4001/v1');
+  });
+
+  it('Listing source URL is overridden', async () => {
+    const { server } = (await resolveCompose({ LISTING_SOURCE_BASE_URL: 'http://other-source:9000' })).services;
+
+    expect(server.environment.LISTING_SOURCE_BASE_URL).toBe('http://other-source:9000');
+  });
+
+  it('LLM provider is overridden', async () => {
+    const { server } = (
+      await resolveCompose({ LLM_BASE_URL: 'https://llm.example.com/v1', LLM_API_KEY: 'sk-test', LLM_MODEL: 'big-model' })
+    ).services;
+
+    expect(server.environment).toMatchObject({
+      LLM_BASE_URL: 'https://llm.example.com/v1',
+      LLM_API_KEY: 'sk-test',
+      LLM_MODEL: 'big-model',
+    });
+  });
+});

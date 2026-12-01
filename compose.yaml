@@ -1,0 +1,54 @@
+name: competitor-pulse
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: competitor_pulse
+      POSTGRES_PASSWORD: competitor_pulse
+      POSTGRES_DB: competitor_pulse
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U competitor_pulse"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  server:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://competitor_pulse:competitor_pulse@postgres:5432/competitor_pulse
+      LISTING_SOURCE_BASE_URL: ${LISTING_SOURCE_BASE_URL:-http://listing-source:4002}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://mock-llm:4001/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-mock-api-key}
+      LLM_MODEL: ${LLM_MODEL:-mock-model}
+      PORT: "3000"
+    ports:
+      - "3000:3000"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    depends_on:
+      - server
+    ports:
+      - "8080:8080"
+
+  listing-source:
+    build:
+      context: .
+      dockerfile: docker/listing-source.Dockerfile
+    ports:
+      - "4002:4002"
+
+  mock-llm:
+    build:
+      context: .
+      dockerfile: docker/mock-llm.Dockerfile
+    ports:
+      - "4001:4001"

@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/test-results
+**/playwright-report
+**/.eslintcache
+**/*.tsbuildinfo
+**/generated
+.git
+.claude
+docs
+openspec
+.env
+.env.*
+!.env.example

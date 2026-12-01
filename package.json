@@ -1,0 +1,50 @@
+{
+  "name": "competitor-pulse",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@11.19.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "tests/*"
+  ],
+  "scripts": {
+    "check": "TURBO_CACHE_DIR=\"$(git rev-parse --path-format=absolute --git-common-dir)/turbo-cache\" scripts/one-at-a-time.sh --any-base turbo run typecheck lint test:unit",
+    "check:full": "TURBO_CACHE_DIR=\"$(git rev-parse --path-format=absolute --git-common-dir)/turbo-cache\" scripts/one-at-a-time.sh sh -c 'turbo run typecheck lint test:unit && turbo run test:integration --concurrency=1'",
+    "test:e2e": "TURBO_CACHE_DIR=\"$(git rev-parse --path-format=absolute --git-common-dir)/turbo-cache\" scripts/one-at-a-time.sh turbo run test:e2e test:e2e:ui --concurrency=1",
+    "db:migrate": "npm run migrate --workspace @competitor-pulse/server",
+    "audit": "scripts/one-at-a-time.sh scripts/audit.sh"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.6",
+    "eslint": "10.15.0",
+    "eslint-import-resolver-typescript": "4.4.5",
+    "eslint-plugin-boundaries": "7.4.4",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "turbo": "2.11.13",
+    "typescript": "6.0.3",
+    "typescript-7": "npm:typescript@7.0.2",
+    "typescript-eslint": "8.73.0",
+    "vitest": "5.1.1"
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "cpu-features": false,
+    "esbuild": false,
+    "fsevents": false,
+    "prisma@7.10.1": true,
+    "protobufjs": false,
+    "ssh2": false
+  },
+  "overrides": {
+    "minimatch": "11.0.5",
+    "glob": "14.0.6",
+    "effect": "3.22.4",
+    "cross-spawn": "7.1.2"
+  }
+}
