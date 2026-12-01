@@ -40,3 +40,14 @@ Owns: apps/server/prisma/**, apps/server/src/infra/competitor/prisma-competitor-
 - [x] 4.1 Rule in .claude/rules/backend.md: every model has `createdAt DateTime @default(now()) @map("created_at")` and `updatedAt DateTime @updatedAt @map("updated_at")`
 - [x] 4.2 Test that adding a removed id again keeps `createdAt` and moves `updatedAt` (apps/server/src/infra/competitor/prisma-competitor-repository.int.test.ts, Testcontainers PostgreSQL)
 - [x] 4.3 `createdAt` and `updatedAt` on Competitor in schema.prisma; the competitors migration generated again with `prisma migrate dev` (the old folder removed, never edited by hand)
+
+## 5. Soft delete through Prisma, plain repositories, no addedAt
+
+Owns: .claude/rules/backend.md, apps/server/prisma/**, apps/server/src/** (except main.ts), apps/server/test/e2e/**, packages/contracts/src/competitor.ts, packages/contracts/src/competitor.test.ts, apps/web/src/features/competitors/** · Depends on: 4 · Done when: npm run check, then npm run check:full and npm run test:e2e in the main agent
+
+- [ ] 5.1 Rules in .claude/rules/backend.md: every model has `deletedAt DateTime? @map("deleted_at")` after createdAt/updatedAt; soft delete is the only delete, through the shared Prisma extension; repositories are plain create, update, remove, list, a state condition being a simple filter
+- [ ] 5.2 Test that the soft-delete extension hides deleted rows from reads, adds "not deleted" to writes unless the filter names deletedAt, and turns delete into setting deletedAt (apps/server/src/infra/database/soft-delete-extension.int.test.ts)
+- [ ] 5.3 The soft-delete Prisma client extension (apps/server/src/infra/database/soft-delete-extension.ts, time from the Clock port), applied to the client in app/database/database.module.ts
+- [ ] 5.4 Competitor model: drop addedAt, rename removedAt to deletedAt; the competitors migration generated again by Prisma
+- [ ] 5.5 CompetitorRepository as create, update (with a deleted filter), remove, list; PrismaCompetitorRepository and CompetitorServiceImpl moved onto them; the int test moved to the new methods
+- [ ] 5.6 CompetitorSchema `{ id, createdAt }`: contract, its test, the e2e tests ("Add an id tracked now", "Add a removed id again" on createdAt) and the web test data
