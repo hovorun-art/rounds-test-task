@@ -1,4 +1,4 @@
-import type { LastPoll, PricePointList, SnapshotList } from '@competitor-pulse/contracts';
+import type { CurrentListing, LastPoll, PricePointList, SnapshotList } from '@competitor-pulse/contracts';
 
 export interface ListSnapshotServiceRequest {
   competitorId: string;
@@ -13,6 +13,11 @@ export interface PricesSnapshotServiceRequest {
 }
 export type PricesSnapshotServiceResponse = PricePointList;
 
+export interface CurrentSnapshotServiceRequest {
+  competitorId: string;
+}
+export type CurrentSnapshotServiceResponse = CurrentListing;
+
 export interface LastPollsSnapshotServiceRequest {
   competitorIds: string[];
 }
@@ -25,6 +30,8 @@ export interface SnapshotService {
   list(req: ListSnapshotServiceRequest): Promise<ListSnapshotServiceResponse>;
   /** @throws CompetitorNotTrackedError when the id is not tracked now. */
   prices(req: PricesSnapshotServiceRequest): Promise<PricesSnapshotServiceResponse>;
+  /** @throws CompetitorNotTrackedError when the id is not tracked now. */
+  current(req: CurrentSnapshotServiceRequest): Promise<CurrentSnapshotServiceResponse>;
   lastPolls(req: LastPollsSnapshotServiceRequest): Promise<LastPollsSnapshotServiceResponse>;
 }
 

@@ -1,4 +1,5 @@
 import {
+  type CurrentListing,
   type PricePointList,
   type SnapshotList,
   SnapshotListQuerySchema,
@@ -24,6 +25,11 @@ export class SnapshotController {
   @Get('prices')
   prices(@Param('id') id: string): Promise<PricePointList> {
     return this.snapshots.prices({ competitorId: id });
+  }
+
+  @Get('current')
+  current(@Param('id') id: string): Promise<CurrentListing> {
+    return this.snapshots.current({ competitorId: id });
   }
 
   private parse(query: unknown) {

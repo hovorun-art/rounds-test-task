@@ -241,6 +241,166 @@ describe('SnapshotServiceImpl', () => {
     });
   });
 
+  describe('current', () => {
+    const acme = aState(5, { ...aListing('$39/mo', 39), tagline: 'Sell more' });
+    const acmeFaster = aState(6, { ...aListing('$39/mo', 39), tagline: 'Sell faster' });
+    const nothing = {
+      listing: null,
+      listedAt: null,
+      since: { title: null, tagline: null, description: null, price: null },
+    };
+
+    it('refuses an id not tracked', async () => {
+      competitors.find.mockResolvedValueOnce(null);
+
+      await expect(service.current({ competitorId: 'acme-crm' })).rejects.toThrow(
+        new CompetitorNotTrackedError({ id: 'acme-crm' }),
+      );
+    });
+
+    it('gives each field the time of the poll that gave it its value', async () => {
+      track('acme-crm');
+      snapshots.findLast.mockResolvedValueOnce([aPoll(4, { stateId: 6 })]);
+      snapshots.list.mockResolvedValueOnce([aPoll(3, { stateId: 6, changed: true })]);
+      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      states.findByIds.mockResolvedValueOnce([acme, acmeFaster]);
+
+      const current = await service.current({ competitorId: 'acme-crm' });
+
+      expect(snapshots.list).toHaveBeenCalledWith({ competitorId: 'acme-crm', changed: true });
+      expect(current).toEqual({
+        listing: acmeFaster.listing,
+        listedAt: '2026-12-01T10:04:00.000Z',
+        since: {
+          title: '2026-12-01T10:01:00.000Z',
+          tagline: '2026-12-01T10:03:00.000Z',
+          description: '2026-12-01T10:01:00.000Z',
+          price: '2026-12-01T10:01:00.000Z',
+        },
+        lastPoll: { fetchedAt: '2026-12-01T10:04:00.000Z', outcome: 'LISTED', failure: null },
+        notListed: null,
+      });
+    });
+
+    it('keeps the time of a value across a delisting', async () => {
+      track('acme-crm');
+      snapshots.findLast.mockResolvedValueOnce([aPoll(4, { stateId: 5 })]);
+      snapshots.list.mockResolvedValueOnce([
+        aPoll(4, { stateId: 5, changed: true }),
+        aPoll(3, { outcome: 'NOT_LISTED', changed: true }),
+      ]);
+      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      states.findByIds.mockResolvedValueOnce([acme]);
+
+      const current = await service.current({ competitorId: 'acme-crm' });
+
+      expect(current.since.title).toBe('2026-12-01T10:01:00.000Z');
+      expect(current.notListed).toBeNull();
+    });
+
+    it('starts the run of a value again when it was another value in between', async () => {
+      track('acme-crm');
+      snapshots.findLast.mockResolvedValueOnce([aPoll(4, { stateId: 5 })]);
+      snapshots.list.mockResolvedValueOnce([
+        aPoll(4, { stateId: 5, changed: true }),
+        aPoll(3, { stateId: 6, changed: true }),
+      ]);
+      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      states.findByIds.mockResolvedValueOnce([acme, acmeFaster]);
+
+      const current = await service.current({ competitorId: 'acme-crm' });
+
+      expect(current.since.tagline).toBe('2026-12-01T10:04:00.000Z');
+      expect(current.since.title).toBe('2026-12-01T10:01:00.000Z');
+    });
+
+    it('compares an unreadable price as text', async () => {
+      track('acme-crm');
+      snapshots.findLast.mockResolvedValueOnce([aPoll(3, { stateId: 6 })]);
+      snapshots.list.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
+      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      states.findByIds.mockResolvedValueOnce([
+        aState(5, aUnreadablePriceListing('Contact sales')),
+        aState(6, aUnreadablePriceListing('Contact us')),
+      ]);
+
+      const current = await service.current({ competitorId: 'acme-crm' });
+
+      expect(current.since.price).toBe('2026-12-01T10:02:00.000Z');
+    });
+
+    it('says since when and for how many polls it is not listed, and keeps its last listing', async () => {
+      track('acme-crm');
+      snapshots.findLast.mockResolvedValueOnce([aPoll(5, { outcome: 'NOT_LISTED' })]);
+      snapshots.list.mockResolvedValueOnce([aPoll(3, { outcome: 'NOT_LISTED', changed: true })]);
+      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      snapshots.findPrevious.mockResolvedValueOnce(aPoll(2, { stateId: 5 }));
+      snapshots.countNotListed.mockResolvedValueOnce(3);
+      states.findByIds.mockResolvedValueOnce([acme]);
+
+      const current = await service.current({ competitorId: 'acme-crm' });
+
+      expect(snapshots.findPrevious).toHaveBeenCalledWith({ competitorId: 'acme-crm', beforeId: 3n });
+      expect(snapshots.countNotListed).toHaveBeenCalledWith({ competitorId: 'acme-crm', fromId: 3n });
+      expect(current).toMatchObject({
+        listing: acme.listing,
+        listedAt: '2026-12-01T10:02:00.000Z',
+        since: { title: '2026-12-01T10:01:00.000Z' },
+        lastPoll: { outcome: 'NOT_LISTED' },
+        notListed: { since: '2026-12-01T10:03:00.000Z', polls: 3 },
+      });
+    });
+
+    it('gives the reason of a failed last poll and the listing before it', async () => {
+      track('acme-crm');
+      snapshots.findLast.mockResolvedValueOnce([aPoll(3, { outcome: 'FAILED', failure: 'RATE_LIMITED' })]);
+      snapshots.list.mockResolvedValueOnce([]);
+      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      snapshots.findPrevious.mockResolvedValueOnce(aPoll(2, { stateId: 5 }));
+      states.findByIds.mockResolvedValueOnce([acme]);
+
+      const current = await service.current({ competitorId: 'acme-crm' });
+
+      expect(snapshots.findPrevious).toHaveBeenCalledWith({ competitorId: 'acme-crm' });
+      expect(current).toMatchObject({
+        listing: acme.listing,
+        listedAt: '2026-12-01T10:02:00.000Z',
+        lastPoll: { fetchedAt: '2026-12-01T10:03:00.000Z', outcome: 'FAILED', failure: 'RATE_LIMITED' },
+        notListed: null,
+      });
+    });
+
+    it('has no listing when it was never listed, and counts its not-listed polls from the first', async () => {
+      track('acme-crm');
+      snapshots.findLast.mockResolvedValueOnce([aPoll(2, { outcome: 'NOT_LISTED' })]);
+      snapshots.list.mockResolvedValueOnce([]);
+      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { outcome: 'NOT_LISTED' }));
+      snapshots.findPrevious.mockResolvedValueOnce(null);
+      snapshots.countNotListed.mockResolvedValueOnce(2);
+      states.findByIds.mockResolvedValueOnce([]);
+
+      const current = await service.current({ competitorId: 'acme-crm' });
+
+      expect(current).toEqual({
+        ...nothing,
+        lastPoll: { fetchedAt: '2026-12-01T10:02:00.000Z', outcome: 'NOT_LISTED', failure: null },
+        notListed: { since: '2026-12-01T10:01:00.000Z', polls: 2 },
+      });
+    });
+
+    it('has nothing for a competitor without polls', async () => {
+      track('acme-crm');
+      snapshots.findLast.mockResolvedValueOnce([]);
+      snapshots.list.mockResolvedValueOnce([]);
+      snapshots.findFirst.mockResolvedValueOnce(null);
+      states.findByIds.mockResolvedValueOnce([]);
+
+      const current = await service.current({ competitorId: 'acme-crm' });
+
+      expect(current).toEqual({ ...nothing, lastPoll: null, notListed: null });
+    });
+  });
+
   describe('lastPolls', () => {
     it('gives the newest finished poll of each competitor that has one', async () => {
       snapshots.findLast.mockResolvedValueOnce([aPoll(2, { outcome: 'FAILED', failure: 'TIMEOUT' })]);

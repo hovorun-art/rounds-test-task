@@ -446,4 +446,26 @@ describe('PrismaSnapshotRepository', () => {
       expect(last).toEqual([expect.objectContaining({ id: kept.id })]);
     });
   });
+
+  describe('countNotListed', () => {
+    it('counts the finished not-listed polls from the given poll on, itself included', async () => {
+      await finished('acme-crm', (id) => notListedAt(id, '2026-12-01T10:00:00Z'));
+      const from = await finished('acme-crm', (id) => notListedAt(id, '2026-12-01T11:00:00Z'));
+      await finished('acme-crm', (id) => failedAt(id, '2026-12-01T12:00:00Z'));
+      await finished('acme-crm', (id) => notListedAt(id, '2026-12-01T13:00:00Z'));
+      await finished('acme-crm', (id) => listedAt(id, '2026-12-01T14:00:00Z'));
+      await finished('orbit-hr', (id) => notListedAt(id, '2026-12-01T15:00:00Z'));
+
+      expect(await repository.countNotListed({ competitorId: 'acme-crm', fromId: from.id })).toBe(2);
+    });
+
+    it('skips a deleted poll and a poll in progress', async () => {
+      const from = await finished('acme-crm', (id) => notListedAt(id, '2026-12-01T10:00:00Z'));
+      const removed = await finished('acme-crm', (id) => notListedAt(id, '2026-12-01T11:00:00Z'));
+      await softDeleted(removed.id);
+      await repository.add({ competitorId: 'acme-crm', startedAt: STARTED });
+
+      expect(await repository.countNotListed({ competitorId: 'acme-crm', fromId: from.id })).toBe(1);
+    });
+  });
 });

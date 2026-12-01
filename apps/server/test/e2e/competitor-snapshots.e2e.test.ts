@@ -1,4 +1,4 @@
-import { ErrorBodySchema, PricePointListSchema, type PricePoint } from '@competitor-pulse/contracts';
+import { CurrentListingSchema, ErrorBodySchema, PricePointListSchema, type PricePoint } from '@competitor-pulse/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ServerUnderTest } from './server-under-test.js';
 
@@ -210,6 +210,33 @@ describe('competitor snapshots', () => {
 
     it('Prices of an id not tracked', async () => {
       const response = await server.get('/api/competitors/acme-crm/prices');
+
+      await server.expectErrorBody(response, 404, 'NOT_FOUND');
+    });
+  });
+
+  describe('current', () => {
+    it('A listed competitor with the time each field got its value', async () => {
+      await server.track('acme-crm');
+      await server.pollOnce({ answer: server.listed({ tagline: 'Sell more' }) });
+      await server.pollOnce({ answer: server.listed({ tagline: 'Sell faster' }) });
+      await server.pollOnce({ answer: server.listed({ tagline: 'Sell faster' }) });
+      const polls = await server.pollsOf('acme-crm');
+
+      const response = await server.get('/api/competitors/acme-crm/current');
+
+      expect(response.status).toBe(200);
+      expect(CurrentListingSchema.parse(await response.json())).toMatchObject({
+        listing: { tagline: 'Sell faster' },
+        listedAt: polls[0]!.fetchedAt,
+        since: { title: polls[2]!.fetchedAt, tagline: polls[1]!.fetchedAt, price: polls[2]!.fetchedAt },
+        lastPoll: { outcome: 'LISTED', failure: null },
+        notListed: null,
+      });
+    });
+
+    it('Current listing of an id not tracked', async () => {
+      const response = await server.get('/api/competitors/acme-crm/current');
 
       await server.expectErrorBody(response, 404, 'NOT_FOUND');
     });

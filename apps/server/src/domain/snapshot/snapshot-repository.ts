@@ -75,6 +75,14 @@ export interface FindLastSnapshotRepositoryRequest {
 /** The newest finished poll of each competitor that has one. */
 export type FindLastSnapshotRepositoryResponse = SnapshotRecord[];
 
+export interface CountNotListedSnapshotRepositoryRequest {
+  competitorId: string;
+  /** Counts from this poll on, itself included. */
+  fromId: bigint;
+}
+/** The finished NOT_LISTED polls of the competitor from the given poll on. */
+export type CountNotListedSnapshotRepositoryResponse = number;
+
 /** The snapshots table (one row per poll): plain reads and writes. */
 export interface SnapshotRepository {
   add(req: AddSnapshotRepositoryRequest): Promise<AddSnapshotRepositoryResponse>;
@@ -85,6 +93,7 @@ export interface SnapshotRepository {
   findPrevious(req: FindPreviousSnapshotRepositoryRequest): Promise<FindPreviousSnapshotRepositoryResponse>;
   findFirst(req: FindFirstSnapshotRepositoryRequest): Promise<FindFirstSnapshotRepositoryResponse>;
   findLast(req: FindLastSnapshotRepositoryRequest): Promise<FindLastSnapshotRepositoryResponse>;
+  countNotListed(req: CountNotListedSnapshotRepositoryRequest): Promise<CountNotListedSnapshotRepositoryResponse>;
 }
 
 export const SNAPSHOT_REPOSITORY = Symbol('SnapshotRepository');

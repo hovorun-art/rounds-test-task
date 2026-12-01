@@ -2,6 +2,8 @@ import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import type {
   AddSnapshotRepositoryRequest,
   AddSnapshotRepositoryResponse,
+  CountNotListedSnapshotRepositoryRequest,
+  CountNotListedSnapshotRepositoryResponse,
   FindFirstSnapshotRepositoryRequest,
   FindFirstSnapshotRepositoryResponse,
   FindLastSnapshotRepositoryRequest,
@@ -107,6 +109,14 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
       distinct: ['competitorId'],
     });
     return rows.map((row) => this.toRecord(row));
+  }
+
+  async countNotListed(
+    req: CountNotListedSnapshotRepositoryRequest,
+  ): Promise<CountNotListedSnapshotRepositoryResponse> {
+    return this.d.prisma.snapshot.count({
+      where: { competitorId: req.competitorId, status: FINISHED, outcome: 'NOT_LISTED', id: { gte: req.fromId } },
+    });
   }
 
   private toRecord(row: SnapshotRow): SnapshotRecord {

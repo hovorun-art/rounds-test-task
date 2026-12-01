@@ -74,9 +74,9 @@ Owns: packages/contracts/src/snapshot*.ts · Depends on: 1 · Done when: npm run
 
 Owns: apps/server/src/domain/snapshot/**, apps/server/src/infra/snapshot/**, apps/server/src/app/snapshot/**, apps/server/test/** · Depends on: 6 · Done when: npm run check
 
-- [ ] 7.1 Test "Each field with the time it got its value", "A value kept across a delisting", "Not listed now", "Last poll failed", "No listing yet" (snapshot-service.impl.test.ts) and "Current listing of an id not tracked" plus one listed case (test/e2e/competitor-snapshots.e2e.test.ts)
-- [ ] 7.2 `SnapshotService.current` from the last finished poll, the last listed poll, the changed polls and their states, and the not-listed run; new repository reads with int tests where needed
-- [ ] 7.3 `GET /api/competitors/:id/current` in `app/snapshot/snapshot.controller.ts`
+- [x] 7.1 Test "Each field with the time it got its value", "A value kept across a delisting", "Not listed now", "Last poll failed", "No listing yet" (snapshot-service.impl.test.ts) and "Current listing of an id not tracked" plus one listed case (test/e2e/competitor-snapshots.e2e.test.ts)
+- [x] 7.2 `SnapshotService.current` from the last finished poll, the last listed poll, the changed polls and their states, and the not-listed run; new repository reads with int tests where needed
+- [x] 7.3 `GET /api/competitors/:id/current` in `app/snapshot/snapshot.controller.ts`
 
 ## 8. Web: the current listing card
 

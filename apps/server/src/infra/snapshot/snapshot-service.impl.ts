@@ -4,6 +4,8 @@ import type { CompetitorRepository } from '../../domain/competitor/competitor-re
 import type { ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import type { SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
 import type {
+  CurrentSnapshotServiceRequest,
+  CurrentSnapshotServiceResponse,
   LastPollsSnapshotServiceRequest,
   LastPollsSnapshotServiceResponse,
   ListSnapshotServiceRequest,
@@ -72,6 +74,56 @@ export class SnapshotServiceImpl implements SnapshotService {
       }
     }
     return points;
+  }
+
+  /**
+   * A field keeps the time of the oldest listed poll in the newest unbroken run of its present value. Every
+   * value change is a changed poll, so the changed polls and the first poll are enough to walk.
+   */
+  async current(req: CurrentSnapshotServiceRequest): Promise<CurrentSnapshotServiceResponse> {
+    const competitorId = req.competitorId;
+    await this.requireTracked(competitorId);
+    const last = (await this.d.snapshots.findLast({ competitorIds: [competitorId] }))[0] ?? null;
+    const changed = await this.d.snapshots.list({ competitorId, changed: true });
+    const first = await this.d.snapshots.findFirst({ competitorId });
+    const history = first === null ? changed : [...changed, first];
+
+    const lastKnown = last?.outcome === 'FAILED' ? await this.d.snapshots.findPrevious({ competitorId }) : last;
+    const notListedFrom =
+      lastKnown?.outcome === 'NOT_LISTED' ? history.find((poll) => poll.outcome === 'NOT_LISTED')! : null;
+    const lastListed =
+      notListedFrom === null
+        ? lastKnown
+        : await this.d.snapshots.findPrevious({ competitorId, beforeId: notListedFrom.id });
+    const listedHistory = history.filter((poll) => poll.outcome === 'LISTED');
+    const listings = await this.findListings(lastListed === null ? listedHistory : [...listedHistory, lastListed]);
+
+    const listing = lastListed && this.listingOf(lastListed, listings);
+    const since = (key: (listing: Listing) => string | null) => {
+      let at: Date | null = null;
+      for (const poll of listedHistory) {
+        if (key(this.listingOf(poll, listings)!) !== key(listing!)) {
+          break;
+        }
+        at = poll.fetchedAt;
+      }
+      return listing === null || at === null ? null : at.toISOString();
+    };
+    return {
+      listing,
+      listedAt: lastListed?.fetchedAt?.toISOString() ?? null,
+      since: {
+        title: since((value) => value.title),
+        tagline: since((value) => value.tagline),
+        description: since((value) => value.description),
+        price: since((value) => this.priceKey(value.price)),
+      },
+      lastPoll: last && { fetchedAt: last.fetchedAt!.toISOString(), outcome: last.outcome!, failure: last.failure },
+      notListed: notListedFrom && {
+        since: notListedFrom.fetchedAt!.toISOString(),
+        polls: await this.d.snapshots.countNotListed({ competitorId, fromId: notListedFrom.id }),
+      },
+    };
   }
 
   async lastPolls(req: LastPollsSnapshotServiceRequest): Promise<LastPollsSnapshotServiceResponse> {
