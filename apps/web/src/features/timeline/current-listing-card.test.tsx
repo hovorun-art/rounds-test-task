@@ -94,10 +94,10 @@ describe('CurrentListingCard', () => {
     renderCard();
 
     expect(await screen.findByRole('heading', { name: 'Current listing' })).toBeInTheDocument();
-    expect(screen.getByText('Live · as of Mar 6, 11:46')).toBeInTheDocument();
+    expect(screen.getByText('Live · as of Today, 11:46')).toBeInTheDocument();
     expect(screen.getByText('Acme CRM')).toBeInTheDocument();
     expect(screen.getByText('Sell faster')).toBeInTheDocument();
-    expect(screen.getByText('Changed Mar 6, 03:16')).toBeInTheDocument();
+    expect(screen.getByText('Changed Today, 03:16')).toBeInTheDocument();
     expect(screen.getByText('$59/mo')).toBeInTheDocument();
     expect(screen.getByText('59 · USD · month')).toBeInTheDocument();
     expect(screen.getByText('since Feb 27')).toBeInTheDocument();
@@ -126,10 +126,10 @@ describe('CurrentListingCard', () => {
 
     renderCard();
 
-    expect(await screen.findByText('Listing not found (404) since Mar 6, 09:16.')).toBeInTheDocument();
+    expect(await screen.findByText('Listing not found (404) since Today, 09:16.')).toBeInTheDocument();
     expect(screen.getByText(/3 polls in a row/)).toBeInTheDocument();
     expect(screen.queryByText(/Live/)).not.toBeInTheDocument();
-    expect(screen.getByText('Last successful snapshot · Mar 6, 08:16')).toBeInTheDocument();
+    expect(screen.getByText('Last successful snapshot · Today, 08:16')).toBeInTheDocument();
     expect(screen.getByText('Acme CRM')).toBeInTheDocument();
   });
 
@@ -157,20 +157,10 @@ describe('CurrentListingCard', () => {
 
     renderCard();
 
-    expect(await screen.findByText('Last poll failed · Mar 6, 10:16.')).toBeInTheDocument();
+    expect(await screen.findByText('Last poll failed · Today, 10:16.')).toBeInTheDocument();
     expect(screen.getByText('Rate limited by the listing source (HTTP 429).')).toBeInTheDocument();
-    expect(screen.getByText('Last successful snapshot · Mar 6, 09:16')).toBeInTheDocument();
+    expect(screen.getByText('Last successful snapshot · Today, 09:16')).toBeInTheDocument();
     expect(screen.getByText('Acme CRM')).toBeInTheDocument();
-  });
-
-  it('A failed poll without a reason shows the unreadable text', async () => {
-    void serveCurrentListing(
-      aCurrentListing({ lastPoll: { fetchedAt: '2026-03-06T10:16:00.000Z', outcome: 'FAILED', failure: null } }),
-    );
-
-    renderCard();
-
-    expect(await screen.findByText('The listing source answered with something unreadable.')).toBeInTheDocument();
   });
 
   it('Fields without a value say they are not set', async () => {

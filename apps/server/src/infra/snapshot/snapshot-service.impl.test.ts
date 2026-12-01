@@ -436,6 +436,23 @@ describe('SnapshotServiceImpl', () => {
 
       expect(current).toEqual({ ...nothing, lastPoll: null, notListed: null });
     });
+
+    it('has no listing when every poll failed', async () => {
+      track('acme-crm');
+      snapshots.findLast.mockResolvedValueOnce([aPoll(2, { outcome: 'FAILED', failure: 'TIMEOUT' })]);
+      snapshots.list.mockResolvedValueOnce([]);
+      snapshots.findFirst.mockResolvedValueOnce(null);
+      snapshots.findPrevious.mockResolvedValueOnce(null);
+      states.findByIds.mockResolvedValueOnce([]);
+
+      const current = await service.current({ competitorId: 'acme-crm' });
+
+      expect(current).toEqual({
+        ...nothing,
+        lastPoll: { fetchedAt: '2026-12-01T10:02:00.000Z', outcome: 'FAILED', failure: 'TIMEOUT' },
+        notListed: null,
+      });
+    });
   });
 
   describe('lastPolls', () => {

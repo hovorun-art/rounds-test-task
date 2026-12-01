@@ -19,6 +19,12 @@ export const formatTime = (iso: string) => format(iso, { hour: '2-digit', minute
 export const formatDateTime = (iso: string) =>
   format(iso, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
+/** "Today, 14:16" for a time of the current day, else "Mar 4, 23:59". */
+export function formatDayTime(iso: string, now = Date.now()): string {
+  const isToday = new Date(iso).toDateString() === new Date(now).toDateString();
+  return isToday ? i18n.t('time.today', { time: formatTime(iso) }) : formatDateTime(iso);
+}
+
 /** Whether a time is less than 24 hours back from now. */
 export function isWithinDay(iso: string, now = Date.now()): boolean {
   return now - new Date(iso).getTime() < UNITS[0][1];

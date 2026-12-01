@@ -1,5 +1,6 @@
 {
   "app": { "name": "CompetitorPulse", "loading": "Loading…", "tryAgain": "Try again", "backToCompetitors": "Back to competitors" },
+  "time": { "today": "Today, {{time}}" },
   "failure": {
     "TIMEOUT": "The listing source did not answer in time.",
     "UNREACHABLE": "The listing source could not be reached.",

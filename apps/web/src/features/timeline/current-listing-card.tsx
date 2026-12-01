@@ -1,7 +1,7 @@
 import type { CurrentListing, Listing } from '@competitor-pulse/contracts';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatDateTime, formatMonthDay, isWithinDay } from '../../time';
+import { formatDayTime, formatMonthDay, isWithinDay } from '../../time';
 import { useCurrentListing } from './use-timeline';
 
 /** What the competitor lists right now, or, when the last poll is not OK, its last successful snapshot. */
@@ -18,10 +18,10 @@ export function CurrentListingCard({ id }: { id: string }) {
         {lastPoll?.outcome === 'LISTED' ? (
           <span className="now-live muted small">
             <span className="now-dot" aria-hidden="true" />
-            {t('timeline.now.live', { time: formatDateTime(lastPoll.fetchedAt) })}
+            {t('timeline.now.live', { time: formatDayTime(lastPoll.fetchedAt) })}
           </span>
         ) : (
-          <span className="muted small">{t('timeline.now.lastSuccessful', { time: formatDateTime(data.listedAt) })}</span>
+          <span className="muted small">{t('timeline.now.lastSuccessful', { time: formatDayTime(data.listedAt) })}</span>
         )}
       </div>
       <Notice current={data} />
@@ -36,7 +36,7 @@ function Notice({ current: { lastPoll, notListed } }: { current: CurrentListing 
     return (
       <p className="now-notice now-notice-gone">
         <span>
-          <strong>{t('timeline.now.notFound', { time: formatDateTime(notListed.since) })}</strong>{' '}
+          <strong>{t('timeline.now.notFound', { time: formatDayTime(notListed.since) })}</strong>{' '}
           <span className="muted">{t('timeline.now.notFoundPolls', { count: notListed.polls })}</span>
         </span>
       </p>
@@ -46,8 +46,8 @@ function Notice({ current: { lastPoll, notListed } }: { current: CurrentListing 
   return (
     <p className="now-notice now-notice-failed">
       <span>
-        <strong>{t('timeline.now.failed', { time: formatDateTime(lastPoll.fetchedAt) })}</strong>{' '}
-        <span>{t(`failure.${lastPoll.failure ?? 'UNREADABLE'}`)}</span>
+        <strong>{t('timeline.now.failed', { time: formatDayTime(lastPoll.fetchedAt) })}</strong>{' '}
+        {lastPoll.failure && <span>{t(`failure.${lastPoll.failure}`)}</span>}
       </span>
     </p>
   );
@@ -112,7 +112,7 @@ function Field({
 function Since({ iso }: { iso: string }) {
   const { t } = useTranslation();
   if (isWithinDay(iso)) {
-    return <span className="now-changed">{t('timeline.now.changed', { time: formatDateTime(iso) })}</span>;
+    return <span className="now-changed">{t('timeline.now.changed', { time: formatDayTime(iso) })}</span>;
   }
   return <span className="muted small now-since">{t('timeline.now.since', { date: formatMonthDay(iso) })}</span>;
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatDate, formatDateTime, formatMonthDay, formatTime, isWithinDay, timeAgo } from './time';
+import { formatDate, formatDateTime, formatDayTime, formatMonthDay, formatTime, isWithinDay, timeAgo } from './time';
 
 const NOW = '2026-03-05T12:00:00.000Z';
 
@@ -54,6 +54,25 @@ describe('timeAgo', () => {
 
   it('measures from a given time instead of now', () => {
     expect(timeAgo('2026-03-05T11:56:00.000Z', new Date('2026-03-05T11:58:00.000Z').getTime())).toBe('2 minutes ago');
+  });
+});
+
+describe('formatDayTime', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('writes a time of the current day as today', () => {
+    expect(formatDayTime('2026-03-05T00:00:00.000Z')).toBe('Today, 00:00');
+  });
+
+  it('writes a time of an earlier day with its date', () => {
+    expect(formatDayTime('2026-03-04T23:59:00.000Z')).toBe('Mar 4, 23:59');
   });
 });
 
