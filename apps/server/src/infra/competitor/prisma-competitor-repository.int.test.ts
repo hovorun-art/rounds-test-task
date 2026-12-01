@@ -103,6 +103,10 @@ describe('PrismaCompetitorRepository', () => {
     expect(await repository.find({ where: {} })).toEqual([created]);
   });
 
+  it('does not bring back an unknown id', async () => {
+    expect(await repository.update({ where: { id: 'acme-crm', deleted: true }, data: { deletedAt: null } })).toBeNull();
+  });
+
   it('does not bring back a row that is not deleted', async () => {
     await repository.create({ id: 'acme-crm' });
 

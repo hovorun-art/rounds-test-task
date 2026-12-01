@@ -541,6 +541,13 @@ describe('SnapshotServiceImpl', () => {
   });
 
   describe('lastPolls', () => {
+    it('gives nothing for no competitors, without reading polls', async () => {
+      const lastPolls = await service.lastPolls({ competitorIds: [] });
+
+      expect(lastPolls).toEqual([]);
+      expect(snapshots.find).not.toHaveBeenCalled();
+    });
+
     it('gives the newest finished poll of each competitor that has one', async () => {
       snapshots.find.mockResolvedValueOnce([aPoll(2, { outcome: 'FAILED', failure: 'TIMEOUT' })]);
       snapshots.find.mockResolvedValueOnce([]);
