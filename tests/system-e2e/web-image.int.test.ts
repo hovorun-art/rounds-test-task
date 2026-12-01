@@ -14,17 +14,29 @@ describe('web image', () => {
     await network.stop();
   });
 
-  it('Web origin forwards the API', async () => {
-    const { database, server } = await startServerWithDatabase({ network });
+  let webUrl: string;
+
+  beforeAll(async () => {
+    await startServerWithDatabase({ network, started });
     const webImage = await buildImage({ dockerfile: 'apps/web/Dockerfile', name: 'competitor-pulse-web-test' });
     const web = await webImage
       .withNetwork(network)
       .withExposedPorts(8080)
       .withWaitStrategy(Wait.forHttp('/', 8080))
       .start();
-    started.push(web, server, database);
+    started.push(web);
+    webUrl = `http://${web.getHost()}:${web.getMappedPort(8080)}`;
+  });
 
-    const response = await fetch(`http://${web.getHost()}:${web.getMappedPort(8080)}/api/health`);
+  it('Web app shows its page', async () => {
+    const response = await fetch(`${webUrl}/`);
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('<title>CompetitorPulse</title>');
+  });
+
+  it('Web origin forwards the API', async () => {
+    const response = await fetch(`${webUrl}/api/health`);
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: 'ok' });

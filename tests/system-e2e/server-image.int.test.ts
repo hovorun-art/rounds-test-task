@@ -17,22 +17,30 @@ describe('server image', () => {
   });
 
   it('Server image migrates on start', async () => {
-    const { database, server } = await startServerWithDatabase({ network });
-    started.push(server, database);
+    const { server } = await startServerWithDatabase({ network, started });
 
     const response = await fetch(`http://${server.getHost()}:${server.getMappedPort(3000)}/api/health`);
+    const logs = await promisify(execFile)('docker', ['logs', server.getId()]);
 
     expect(response.status).toBe(200);
+    expect(logs.stdout + logs.stderr).toContain('prisma migrate deploy');
   });
 
-  it('Server image exits on invalid configuration', async () => {
+  it('Missing variable', async () => {
     await buildImage(SERVER_IMAGE);
 
-    const run = promisify(execFile)(
-      'docker',
-      ['run', '--rm', '-e', 'DATABASE_URL=postgresql://test:test@postgres:5432/test', SERVER_IMAGE.name, 'node', 'dist/main.js'],
-    );
+    const run = promisify(execFile)('docker', [
+      'run', '--rm',
+      '-e', 'DATABASE_URL=postgresql://test:test@postgres:5432/test',
+      '-e', 'LLM_BASE_URL=http://mock-llm:4001/v1',
+      '-e', 'LLM_API_KEY=test-key',
+      '-e', 'LLM_MODEL=test-model',
+      SERVER_IMAGE.name, 'node', 'dist/main.js',
+    ]);
 
-    await expect(run).rejects.toMatchObject({ code: 1, stdout: expect.stringContaining('LISTING_SOURCE_BASE_URL') });
+    await expect(run).rejects.toMatchObject({
+      code: 1,
+      stdout: expect.stringContaining('Invalid configuration: LISTING_SOURCE_BASE_URL"'),
+    });
   });
 });

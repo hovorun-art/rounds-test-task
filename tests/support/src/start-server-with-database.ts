@@ -1,9 +1,18 @@
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
-import { type StartedNetwork, Wait } from 'testcontainers';
+import { type StartedNetwork, type StartedTestContainer, Wait } from 'testcontainers';
 import { buildImage, SERVER_IMAGE } from './build-image.js';
 
-/** Starts PostgreSQL (alias `postgres`) and the server image (alias `server`) on the network. */
-export async function startServerWithDatabase({ network }: { network: StartedNetwork }) {
+/**
+ * Starts PostgreSQL (alias `postgres`) and the server image (alias `server`) on the network.
+ * Each container is added to `started` as soon as it runs, so the caller stops it even if a later step fails.
+ */
+export async function startServerWithDatabase({
+  network,
+  started,
+}: {
+  network: StartedNetwork;
+  started: StartedTestContainer[];
+}) {
   const database = await new PostgreSqlContainer('postgres:18-alpine')
     .withUsername('test')
     .withPassword('test')
@@ -11,6 +20,7 @@ export async function startServerWithDatabase({ network }: { network: StartedNet
     .withNetwork(network)
     .withNetworkAliases('postgres')
     .start();
+  started.push(database);
   const serverImage = await buildImage(SERVER_IMAGE);
   const server = await serverImage
     .withNetwork(network)
@@ -25,5 +35,6 @@ export async function startServerWithDatabase({ network }: { network: StartedNet
     .withExposedPorts(3000)
     .withWaitStrategy(Wait.forHttp('/api/health', 3000))
     .start();
+  started.push(server);
   return { database, server };
 }
