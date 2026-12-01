@@ -128,6 +128,7 @@ describe('PollingLoopImpl', () => {
     await loop.tick();
 
     expect(poll.poll).not.toHaveBeenCalled();
+    expect(snapshots.findPolling).toHaveBeenNthCalledWith(2, {});
   });
 
   it('polls the never polled first, then the longest waiting', async () => {
@@ -180,6 +181,45 @@ describe('PollingLoopImpl', () => {
       { id: 'acme-crm', at: 0 },
       { id: 'orbit-hr', at: 5250 },
     ]);
+  });
+
+  it('lets the retry of a 429 go once its Retry-After has passed', async () => {
+    competitors.list.mockResolvedValueOnce(tracked('acme-crm'));
+    snapshots.findLatestStarts.mockResolvedValueOnce([]);
+    let retryMayGoAt = 0;
+    poll.poll.mockImplementationOnce(async (req) => {
+      await req.onRateLimited({ retryAfterSeconds: 5 });
+      retryMayGoAt = clock.ms - START;
+    });
+
+    await loop.tick();
+
+    expect(retryMayGoAt).toBe(5000);
+  });
+
+  it('keeps the longer pause when a second 429 asks for a shorter one', async () => {
+    const sleeper = mockDeep<Sleeper>();
+    const advanceClock = async (req: { ms: number }) => {
+      await Promise.resolve();
+      clock.ms += req.ms;
+    };
+    sleeper.sleep
+      .mockImplementationOnce(advanceClock)
+      .mockImplementationOnce(advanceClock)
+      .mockImplementationOnce(advanceClock);
+    loop = new PollingLoopImpl(
+      { competitors, snapshots, poll, clock, sleeper, logger },
+      { intervalSeconds: 900, requestsPerSecond: 4, deadlineSeconds: 60, stuckMarginSeconds: 30 },
+    );
+    competitors.list.mockResolvedValueOnce(tracked('acme-crm'));
+    snapshots.findLatestStarts.mockResolvedValueOnce([]);
+    poll.poll.mockImplementationOnce(async (req) => {
+      await Promise.all([req.onRateLimited({ retryAfterSeconds: 10 }), req.onRateLimited({ retryAfterSeconds: 2 })]);
+    });
+
+    await loop.tick();
+
+    expect(sleeper.sleep).toHaveBeenNthCalledWith(2, { ms: 10_000 });
   });
 
   it('does not let a hanging source hold up other competitors', async () => {
@@ -350,6 +390,23 @@ describe('PollingLoopImpl', () => {
         details: { error: 'Error: database down' },
       });
       expect(competitors.list).toHaveBeenCalledTimes(2);
+    });
+
+    it('starts no more polls once stopped, and lets the started ones finish', async () => {
+      competitors.list.mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr'));
+      snapshots.findLatestStarts.mockResolvedValueOnce([]);
+      poll.poll.mockResolvedValueOnce(undefined);
+      const spacing = holdNextSleep();
+
+      loop.start();
+      await spacing.sleepStarted;
+      const stopping = loop.stop();
+      clock.ms += 250;
+      spacing.release();
+      await stopping;
+
+      expect(poll.poll).toHaveBeenCalledTimes(1);
+      expect(poll.poll).toHaveBeenCalledWith(expect.objectContaining({ competitorId: 'acme-crm' }));
     });
 
     it('waits for the running tick when stopped and starts no other tick', async () => {

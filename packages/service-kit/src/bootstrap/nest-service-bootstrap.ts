@@ -6,10 +6,11 @@ import type {
   CreateServiceBootstrapResponse,
   ServiceBootstrap,
 } from './service-bootstrap.js';
+import { ServiceRootModule } from './service-root.module.js';
 
 export class NestServiceBootstrap implements ServiceBootstrap {
   async create(req: CreateServiceBootstrapRequest): Promise<CreateServiceBootstrapResponse> {
-    const app = await NestFactory.create(req.module, { logger: false });
+    const app = await NestFactory.create(ServiceRootModule.register(req), { logger: false });
     app.use(helmet());
     app.setGlobalPrefix('api');
     app.useGlobalFilters(new HttpErrorFilter(req.logger));

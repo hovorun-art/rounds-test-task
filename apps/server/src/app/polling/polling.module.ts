@@ -1,5 +1,5 @@
 import { type Clock, CLOCK, SLEEPER, type Sleeper } from '@competitor-pulse/kernel';
-import { LOGGER, type Logger, PinoLogger } from '@competitor-pulse/service-kit';
+import { LOGGER, type Logger } from '@competitor-pulse/service-kit';
 import {
   type BeforeApplicationShutdown,
   type DynamicModule,
@@ -65,7 +65,6 @@ export class PollingModule {
         { provide: POLLING_AUTO_START, useValue: req.autoStart ?? true },
         { provide: CLOCK, useValue: req.clock ?? new SystemClock() },
         { provide: SLEEPER, useValue: new TimerSleeper() },
-        { provide: LOGGER, useFactory: () => new PinoLogger({ level: 'info' }) },
         { provide: LISTING_NORMALIZER, useFactory: () => new ListingNormalizerImpl() },
         {
           provide: LISTING_SOURCE,

@@ -53,6 +53,9 @@ export class PollingLoopImpl implements PollingLoop {
     const polls: Promise<void>[] = [];
     for (const competitorId of await this.findDueCompetitors()) {
       await this.waitForRequestSlot();
+      if (this.stopped) {
+        break;
+      }
       polls.push(this.d.poll.poll({ competitorId, onRateLimited: (req) => this.pause(req.retryAfterSeconds) }));
     }
     await Promise.all(polls);
