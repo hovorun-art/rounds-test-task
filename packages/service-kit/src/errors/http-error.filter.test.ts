@@ -58,11 +58,16 @@ describe('HttpErrorFilter', () => {
     expect(answer.body).toEqual({ code: 'INTERNAL', message: 'Internal server error', details: {} });
   });
 
-  it('answers a Nest server error with INTERNAL and logs it', () => {
+  it('answers a Nest server error with INTERNAL', () => {
     const answer = answerTo(new InternalServerErrorException('pool exhausted'));
 
     expect(answer.status).toBe(500);
     expect(answer.body).toEqual({ code: 'INTERNAL', message: 'Internal server error', details: {} });
+  });
+
+  it('logs a Nest server error', () => {
+    const answer = answerTo(new InternalServerErrorException('pool exhausted'));
+
     expect(answer.logger.error).toHaveBeenCalledOnce();
   });
 

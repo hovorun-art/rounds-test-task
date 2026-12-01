@@ -47,8 +47,11 @@ describe('CompetitorListSchema', () => {
     expect(CompetitorListSchema.parse(list)).toEqual(list);
   });
 
-  it('rejects an createdAt that is not an ISO time', () => {
-    const result = CompetitorListSchema.safeParse([{ id: 'acme-crm', createdAt: 'yesterday' }]);
+  it.each([
+    ['not an ISO time', 'yesterday'],
+    ['not in UTC', '2026-12-01T12:00:00+02:00'],
+  ])('rejects a createdAt that is %s', (_case, createdAt) => {
+    const result = CompetitorListSchema.safeParse([{ id: 'acme-crm', createdAt }]);
 
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([[0, 'createdAt']]);
   });
