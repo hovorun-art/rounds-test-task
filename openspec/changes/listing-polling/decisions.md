@@ -49,3 +49,4 @@
 - 2026-12-01 The word diff of the timeline is a small longest-common-subsequence over words in the web app - why: a few plain lines, no new dependency for it; instead of: the diff library; by: agent (technical)
 - 2026-12-01 The design boards the specs refer to are copied into the change's design/ folder - why: the agents that build it read them from the repository; by: agent (convention)
 - 2026-12-01 The price history answers a point at the first listed or not-listed poll and at each later price or listed-state change, oldest first, null when not listed - why: the chart needs the whole history in one read; failed polls are skipped like in the comparison; by: agent (technical)
+- 2026-12-01 react-router 8.5.2 instead of 8.5.3 - why: 8.5.3 is inside the 7-day min-release-age of .npmrc; the same library one patch older; triggered by: npm install; by: agent (technical)

@@ -9,7 +9,7 @@ Owns: apps/server/prisma/**, apps/server/package.json, apps/web/package.json, pa
 - [x] 1.3 Domain ports in `apps/server/src/domain/`: `ListingSource` (answer: listing, not listed, rate limited with retry-after, or a failure reason) in `listing/`, `ListingNormalizer` (raw answer → normalized fields, price and hash) in `listing/`, `ListingStateRepository` and `SnapshotRepository` and `SnapshotService` (list, prices) in `snapshot/`, `PollingLoop` in `polling/`, each with its request/response types and DI token
 - [x] 1.4 Test "polling settings are read with defaults" (server.config.test.ts)
 - [x] 1.5 `POLL_INTERVAL_SECONDS`, `SOURCE_REQUESTS_PER_SECOND`, `SOURCE_REQUEST_TIMEOUT_SECONDS`, `POLL_DEADLINE_SECONDS` (at least the request timeout), `POLL_STUCK_MARGIN_SECONDS` with defaults in `server.config.ts`
-- [ ] 1.6 Dependencies: `entities@9.0.0` in apps/server, `react-router@8.5.3` in apps/web
+- [x] 1.6 Dependencies: `entities@9.0.0` in apps/server, `react-router@8.5.2` in apps/web
 
 ## 2. Normalization and storage
 
