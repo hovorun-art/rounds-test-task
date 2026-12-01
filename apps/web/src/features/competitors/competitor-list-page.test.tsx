@@ -8,17 +8,17 @@ import { i18n } from '../../i18n';
 import { testServer } from '../../test-server';
 import { CompetitorListPage } from './competitor-list-page';
 
-const ADDED_AT = '2026-12-01T10:00:00.000Z';
+const CREATED_AT = '2026-12-01T10:00:00.000Z';
 
 /** Serves an in-memory list of tracked ids, as the server would. */
 function serveCompetitors(ids: string[]): void {
   let tracked = [...ids];
   testServer.use(
-    http.get('/api/competitors', () => HttpResponse.json(tracked.map((id) => ({ id, createdAt: ADDED_AT })))),
+    http.get('/api/competitors', () => HttpResponse.json(tracked.map((id) => ({ id, createdAt: CREATED_AT })))),
     http.post('/api/competitors', async ({ request }) => {
       const { id } = (await request.json()) as { id: string };
       tracked = [...tracked, id].sort();
-      return HttpResponse.json({ id, createdAt: ADDED_AT }, { status: 201 });
+      return HttpResponse.json({ id, createdAt: CREATED_AT }, { status: 201 });
     }),
     http.delete('/api/competitors/:id', ({ params }) => {
       tracked = tracked.filter((id) => id !== params.id);
@@ -85,22 +85,21 @@ describe('CompetitorListPage', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Competitor id' }), 'acme-crm');
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
 
-    expect(await screen.findByRole('button', { name: 'Remove acme-crm' })).toBeInTheDocument();
-    expect(await listedIds()).toEqual(['acme-crm', 'orbit-hr']);
+    await expect.poll(listedIds).toEqual(['acme-crm', 'orbit-hr']);
     expect(screen.getByRole('textbox', { name: 'Competitor id' })).toHaveValue('');
   });
 
   it.each([
-    [409, 'CONFLICT', 'This competitor is already tracked.'],
-    [400, 'VALIDATION_FAILED', 'An id cannot be empty, contain "/" or be longer than 100 characters.'],
-    [500, 'INTERNAL', 'The competitor could not be added.'],
-  ])('User sees why an add failed: %i %s', async (status, code, message) => {
+    ['acme-crm', 409, 'CONFLICT', 'This competitor is already tracked.'],
+    ['acme/crm', 400, 'VALIDATION_FAILED', 'An id cannot be empty, contain "/" or be longer than 100 characters.'],
+    ['orbit-hr', 500, 'INTERNAL', 'The competitor could not be added.'],
+  ])('User sees why an add failed: %s answered %i %s', async (typedId, status, code, message) => {
     serveCompetitors(['acme-crm']);
     refuseAdds(status, code);
     renderPage();
     await listedIds();
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Competitor id' }), 'acme-crm');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Competitor id' }), typedId);
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
@@ -115,6 +114,35 @@ describe('CompetitorListPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Remove acme-crm' }));
 
     await expect.poll(listedIds).toEqual(['orbit-hr']);
+  });
+
+  it('shows the generic message when a failed add has no error body', async () => {
+    serveCompetitors(['acme-crm']);
+    testServer.use(http.post('/api/competitors', () => new HttpResponse('Bad Gateway', { status: 502 })));
+    renderPage();
+    await listedIds();
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'Competitor id' }), 'orbit-hr');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The competitor could not be added.');
+    expect(await listedIds()).toEqual(['acme-crm']);
+  });
+
+  it('removes an id that needs URI encoding', async () => {
+    serveCompetitors(['acme?crm#1', 'orbit-hr']);
+    const removedPaths: string[] = [];
+    testServer.events.on('request:start', ({ request }) => {
+      if (request.method === 'DELETE') removedPaths.push(new URL(request.url).pathname);
+    });
+    renderPage();
+    await listedIds();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove acme?crm#1' }));
+
+    await expect.poll(listedIds).toEqual(['orbit-hr']);
+    expect(removedPaths).toEqual(['/api/competitors/acme%3Fcrm%231']);
+    testServer.events.removeAllListeners();
   });
 
   it('shows why the list could not be loaded', async () => {

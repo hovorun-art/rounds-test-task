@@ -3,7 +3,7 @@ import { cleanup } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { testServer } from './test-server';
 
-beforeAll(() => testServer.listen({ onUnhandledFrame: 'error' }));
+beforeAll(() => testServer.listen({ onUnhandledRequest: 'error', onUnhandledFrame: 'error' }));
 afterEach(() => {
   cleanup();
   testServer.resetHandlers();
