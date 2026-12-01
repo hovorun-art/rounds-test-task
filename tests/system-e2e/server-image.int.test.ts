@@ -36,9 +36,10 @@ describe('server image', () => {
       IMAGES.server, 'node', '--import', 'tsx', 'src/main.ts',
     ]);
 
-    await expect(run).rejects.toMatchObject({
-      code: 1,
-      stdout: expect.stringContaining('Invalid configuration: LISTING_SOURCE_BASE_URL"'),
-    });
+    const failure = await run.then(() => ({ code: 0, stdout: '' }), (error: { code: number; stdout: string }) => error);
+
+    expect(failure.code).toBe(1);
+    expect(failure.stdout).toContain('LISTING_SOURCE_BASE_URL');
+    expect(failure.stdout).not.toContain('LLM_BASE_URL');
   });
 });

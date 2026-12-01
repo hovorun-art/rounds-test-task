@@ -2,8 +2,9 @@ import { IMAGES } from '@competitor-pulse/test-support';
 import { GenericContainer, Network, type StartedNetwork, type StartedTestContainer, Wait } from 'testcontainers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/** A stand-in for the server: answers every request with the health body, run by Node in the server image. */
+/** A stand-in for the server, run by Node in the server image: the health body at /api/health, 404 elsewhere. */
 const STUB_SERVER = `require('node:http').createServer((request, response) => {
+  if (request.url !== '/api/health') return response.writeHead(404).end();
   response.setHeader('content-type', 'application/json');
   response.end(JSON.stringify({ status: 'ok' }));
 }).listen(3000);`;
