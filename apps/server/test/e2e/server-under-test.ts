@@ -14,7 +14,7 @@ export class ServerUnderTest {
 
   /** Starts the server the way main.ts does, with a listing source and an LLM that nobody listens on. */
   static async start(): Promise<ServerUnderTest> {
-    new ZodConfigLoader({
+    const config = new ZodConfigLoader({
       env: {
         DATABASE_URL: 'postgresql://app:app@127.0.0.1:1/app',
         LISTING_SOURCE_BASE_URL: 'http://127.0.0.1:1',
@@ -25,7 +25,7 @@ export class ServerUnderTest {
     }).load({ schema: ServerConfigSchema });
 
     const app = await new NestServiceBootstrap().create({
-      module: AppModule,
+      module: AppModule.register({ config }),
       logger: new PinoLogger({ level: 'silent' }),
     });
     await app.listen(0, '127.0.0.1');

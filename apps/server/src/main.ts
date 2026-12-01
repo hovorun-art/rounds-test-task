@@ -7,7 +7,7 @@ const logger = new PinoLogger({ level: 'info' });
 
 try {
   const config = new ZodConfigLoader({ env: process.env }).load({ schema: ServerConfigSchema });
-  const app = await new NestServiceBootstrap().create({ module: AppModule, logger });
+  const app = await new NestServiceBootstrap().create({ module: AppModule.register({ config }), logger });
   await app.listen(config.PORT);
   logger.info({ message: 'Server listening', details: { port: config.PORT } });
 } catch (error) {

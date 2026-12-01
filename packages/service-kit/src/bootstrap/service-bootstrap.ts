@@ -1,8 +1,8 @@
-import type { INestApplication, Type } from '@nestjs/common';
+import type { DynamicModule, INestApplication, Type } from '@nestjs/common';
 import type { Logger } from '../logging/logger.js';
 
 export interface CreateServiceBootstrapRequest {
-  module: Type<unknown>;
+  module: Type<unknown> | DynamicModule;
   logger: Logger;
 }
 

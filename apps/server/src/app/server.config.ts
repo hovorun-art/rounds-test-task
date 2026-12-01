@@ -10,3 +10,5 @@ export const ServerConfigSchema = z.object({
 });
 
 export type ServerConfig = z.infer<typeof ServerConfigSchema>;
+
+export const SERVER_CONFIG = Symbol('SERVER_CONFIG');
