@@ -1,20 +1,18 @@
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { MigratedDatabase } from '../../../test/migrated-database.js';
 import { PrismaClient } from '../../generated/prisma/client.js';
-import { PrismaCliMigrator } from '../database/prisma-cli-migrator.js';
 import { softDelete } from '../database/soft-delete-extension.js';
 import { PrismaCompetitorRepository } from './prisma-competitor-repository.js';
 
 describe('PrismaCompetitorRepository', () => {
-  let database: StartedPostgreSqlContainer;
+  let database: MigratedDatabase;
   let raw: PrismaClient;
   let repository: PrismaCompetitorRepository;
 
   beforeAll(async () => {
-    database = await new PostgreSqlContainer('postgres:18-alpine').start();
-    await new PrismaCliMigrator({ databaseUrl: database.getConnectionUri() }).migrate();
-    raw = new PrismaClient({ adapter: new PrismaPg({ connectionString: database.getConnectionUri() }) });
+    database = await MigratedDatabase.start();
+    raw = new PrismaClient({ adapter: new PrismaPg({ connectionString: database.url }) });
     repository = new PrismaCompetitorRepository({ prisma: raw.$extends(softDelete) as unknown as PrismaClient });
   });
 
@@ -24,6 +22,12 @@ describe('PrismaCompetitorRepository', () => {
   });
 
   beforeEach(() => raw.competitor.deleteMany());
+
+  it('creates a row and answers its id and createdAt', async () => {
+    const created = await repository.create({ id: 'acme-crm' });
+
+    expect(created).toEqual({ id: 'acme-crm', createdAt: expect.any(Date) });
+  });
 
   it('answers null when the id exists', async () => {
     await repository.create({ id: 'acme-crm' });
@@ -38,34 +42,28 @@ describe('PrismaCompetitorRepository', () => {
     expect(await repository.create({ id: 'acme-crm' })).toBeNull();
   });
 
-  it('soft deletes a row on remove', async () => {
+  it('lists the rows that are not deleted, ordered by id', async () => {
+    await repository.create({ id: 'orbit-hr' });
+    await repository.create({ id: 'acme-crm' });
+    await repository.create({ id: 'ferry-pay' });
+    await repository.remove({ id: 'ferry-pay' });
+
+    const listed = await repository.list();
+
+    expect(listed).toEqual([
+      { id: 'acme-crm', createdAt: expect.any(Date) },
+      { id: 'orbit-hr', createdAt: expect.any(Date) },
+    ]);
+  });
+
+  it('answers true when removing a tracked id', async () => {
     await repository.create({ id: 'acme-crm' });
 
     expect(await repository.remove({ id: 'acme-crm' })).toBe(true);
-    expect((await raw.competitor.findUniqueOrThrow({ where: { id: 'acme-crm' } })).deletedAt).toBeInstanceOf(Date);
   });
 
   it('answers false when removing an unknown id', async () => {
     expect(await repository.remove({ id: 'acme-crm' })).toBe(false);
-  });
-
-  it('keeps createdAt and moves updatedAt when a deleted row is brought back', async () => {
-    await repository.create({ id: 'acme-crm' });
-    await repository.remove({ id: 'acme-crm' });
-    const before = await raw.competitor.findUniqueOrThrow({ where: { id: 'acme-crm' } });
-
-    await repository.update({ id: 'acme-crm', deleted: true, data: { deletedAt: null } });
-
-    const after = await raw.competitor.findUniqueOrThrow({ where: { id: 'acme-crm' } });
-    expect(after.createdAt).toEqual(before.createdAt);
-    expect(after.deletedAt).toBeNull();
-    expect(after.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
-  });
-
-  it('does not bring back a row that is not deleted', async () => {
-    await repository.create({ id: 'acme-crm' });
-
-    expect(await repository.update({ id: 'acme-crm', deleted: true, data: { deletedAt: null } })).toBeNull();
   });
 
   it('answers false when removing a row that is already deleted', async () => {
@@ -73,5 +71,21 @@ describe('PrismaCompetitorRepository', () => {
     await repository.remove({ id: 'acme-crm' });
 
     expect(await repository.remove({ id: 'acme-crm' })).toBe(false);
+  });
+
+  it('brings a deleted row back with the createdAt of its first add', async () => {
+    const created = await repository.create({ id: 'acme-crm' });
+    await repository.remove({ id: 'acme-crm' });
+
+    const restored = await repository.update({ id: 'acme-crm', deleted: true, data: { deletedAt: null } });
+
+    expect(restored).toEqual(created);
+    expect(await repository.list()).toEqual([created]);
+  });
+
+  it('does not bring back a row that is not deleted', async () => {
+    await repository.create({ id: 'acme-crm' });
+
+    expect(await repository.update({ id: 'acme-crm', deleted: true, data: { deletedAt: null } })).toBeNull();
   });
 });

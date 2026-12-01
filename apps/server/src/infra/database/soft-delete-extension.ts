@@ -12,6 +12,7 @@ const FILTERED_OPERATIONS = new Set([
   'update',
   'updateMany',
   'updateManyAndReturn',
+  'upsert',
 ]);
 
 type Delegate = { update(args: unknown): Promise<unknown>; updateMany(args: unknown): Promise<unknown> };

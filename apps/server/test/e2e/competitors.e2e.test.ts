@@ -1,4 +1,4 @@
-import { CompetitorListSchema, CompetitorSchema } from '@competitor-pulse/contracts';
+import { CompetitorListSchema, CompetitorSchema, ErrorBodySchema } from '@competitor-pulse/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ServerUnderTest } from './server-under-test.js';
 
@@ -59,16 +59,20 @@ describe('competitors', () => {
         server.post('/api/competitors', { id: 'acme-crm' }),
       ]);
 
-      const [loser] = responses.filter((response) => response.status !== 201);
-      expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
-      await server.expectErrorBody(loser!, 409, 'CONFLICT');
+      const statuses = responses.map((response) => response.status).sort();
+      expect(statuses).toEqual([201, 409]);
+      await server.expectErrorBody(responses.find((response) => response.status === 409)!, 409, 'CONFLICT');
       expect(await listedIds()).toEqual(['acme-crm']);
     });
 
-    it('Invalid id is refused at the edge', async () => {
+    it('Invalid id is refused', async () => {
       const response = await server.post('/api/competitors', { id: 'acme/crm' });
 
-      await server.expectErrorBody(response, 400, 'VALIDATION_FAILED');
+      expect(response.status).toBe(400);
+      expect(ErrorBodySchema.parse(await response.json())).toMatchObject({
+        code: 'VALIDATION_FAILED',
+        details: { issues: [expect.objectContaining({ path: ['id'] })] },
+      });
       expect(await listedIds()).toEqual([]);
     });
 
@@ -139,20 +143,22 @@ describe('competitors', () => {
         server.delete('/api/competitors/acme-crm'),
       ]);
 
-      const [loser] = responses.filter((response) => response.status !== 204);
-      expect(responses.map((response) => response.status).sort()).toEqual([204, 404]);
-      await server.expectErrorBody(loser!, 404, 'NOT_FOUND');
+      const statuses = responses.map((response) => response.status).sort();
+      expect(statuses).toEqual([204, 404]);
+      await server.expectErrorBody(responses.find((response) => response.status === 404)!, 404, 'NOT_FOUND');
     });
 
     it('Remove an id with special characters', async () => {
-      expect((await add('Acme CRM_2.0')).id).toBe('Acme CRM_2.0');
+      await add('Acme CRM_2.0');
 
       const response = await server.delete(`/api/competitors/${encodeURIComponent('Acme CRM_2.0')}`);
 
       expect(response.status).toBe(204);
       expect(await listedIds()).toEqual([]);
     });
+  });
 
+  describe('add a removed competitor again', () => {
     it('Add a removed id again', async () => {
       const first = await add('acme-crm');
       await server.delete('/api/competitors/acme-crm');
@@ -165,7 +171,7 @@ describe('competitors', () => {
     });
 
     it('two adds of a removed id at once bring it back once', async () => {
-      await add('acme-crm');
+      const first = await add('acme-crm');
       await server.delete('/api/competitors/acme-crm');
 
       const responses = await Promise.all([
@@ -173,8 +179,10 @@ describe('competitors', () => {
         server.post('/api/competitors', { id: 'acme-crm' }),
       ]);
 
-      expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
-      expect(await listedIds()).toEqual(['acme-crm']);
+      const statuses = responses.map((response) => response.status).sort();
+      expect(statuses).toEqual([201, 409]);
+      await server.expectErrorBody(responses.find((response) => response.status === 409)!, 409, 'CONFLICT');
+      expect(await listed()).toEqual([first]);
     });
   });
 });

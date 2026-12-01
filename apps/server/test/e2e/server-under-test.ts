@@ -2,17 +2,16 @@ import 'reflect-metadata';
 import { ErrorBodySchema, HealthResponseSchema } from '@competitor-pulse/contracts';
 import { NestServiceBootstrap, PinoLogger, ZodConfigLoader } from '@competitor-pulse/service-kit';
 import type { INestApplication } from '@nestjs/common';
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { expect } from 'vitest';
 import { AppModule } from '../../src/app/app.module.js';
 import { ServerConfigSchema } from '../../src/app/server.config.js';
-import { PrismaCliMigrator } from '../../src/infra/database/prisma-cli-migrator.js';
+import { MigratedDatabase } from '../migrated-database.js';
 
 export class ServerUnderTest {
   private constructor(
     private readonly app: INestApplication,
     private readonly baseUrl: string,
-    private readonly database: StartedPostgreSqlContainer,
+    private readonly database: MigratedDatabase,
   ) {}
 
   /**
@@ -20,17 +19,16 @@ export class ServerUnderTest {
    * with a listing source and an LLM that nobody listens on.
    */
   static async start(): Promise<ServerUnderTest> {
-    const database = await new PostgreSqlContainer('postgres:18-alpine').start();
+    const database = await MigratedDatabase.start();
     const config = new ZodConfigLoader({
       env: {
-        DATABASE_URL: database.getConnectionUri(),
+        DATABASE_URL: database.url,
         LISTING_SOURCE_BASE_URL: 'http://127.0.0.1:1',
         LLM_BASE_URL: 'http://127.0.0.1:1',
         LLM_API_KEY: 'test-key',
         LLM_MODEL: 'test-model',
       },
     }).load({ schema: ServerConfigSchema });
-    await new PrismaCliMigrator({ databaseUrl: config.DATABASE_URL }).migrate();
 
     const app = await new NestServiceBootstrap().create({
       module: AppModule.register({ config }),
@@ -46,19 +44,8 @@ export class ServerUnderTest {
   }
 
   /** Empties every table the migrations made, so each test starts from an empty database. */
-  async emptyDatabase(): Promise<void> {
-    await this.database.exec([
-      'psql',
-      '-U',
-      this.database.getUsername(),
-      '-d',
-      this.database.getDatabase(),
-      '-c',
-      `DO $$ DECLARE t text; BEGIN
-         FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'
-         LOOP EXECUTE format('TRUNCATE %I CASCADE', t); END LOOP;
-       END $$;`,
-    ]);
+  emptyDatabase(): Promise<void> {
+    return this.database.empty();
   }
 
   get(path: string): Promise<Response> {

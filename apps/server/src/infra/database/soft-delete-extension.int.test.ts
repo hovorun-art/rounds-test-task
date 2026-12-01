@@ -1,19 +1,17 @@
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { MigratedDatabase } from '../../../test/migrated-database.js';
 import { PrismaClient } from '../../generated/prisma/client.js';
-import { PrismaCliMigrator } from './prisma-cli-migrator.js';
 import { softDelete } from './soft-delete-extension.js';
 
 describe('softDelete', () => {
-  let database: StartedPostgreSqlContainer;
+  let database: MigratedDatabase;
   let raw: PrismaClient;
   let prisma: ReturnType<PrismaClient['$extends']> & PrismaClient;
 
   beforeAll(async () => {
-    database = await new PostgreSqlContainer('postgres:18-alpine').start();
-    await new PrismaCliMigrator({ databaseUrl: database.getConnectionUri() }).migrate();
-    raw = new PrismaClient({ adapter: new PrismaPg({ connectionString: database.getConnectionUri() }) });
+    database = await MigratedDatabase.start();
+    raw = new PrismaClient({ adapter: new PrismaPg({ connectionString: database.url }) });
     prisma = raw.$extends(softDelete) as typeof prisma;
   });
 
@@ -64,11 +62,24 @@ describe('softDelete', () => {
     ).rejects.toMatchObject({ code: 'P2025' });
   });
 
-  it('hides a deleted row from findUnique and count', async () => {
+  it('hides a deleted row from findUnique', async () => {
     await prisma.competitor.delete({ where: { id: 'ferry-pay' } });
 
     expect(await prisma.competitor.findUnique({ where: { id: 'ferry-pay' } })).toBeNull();
+  });
+
+  it('leaves a deleted row out of count', async () => {
+    await prisma.competitor.delete({ where: { id: 'ferry-pay' } });
+
     expect(await prisma.competitor.count()).toBe(1);
+  });
+
+  it('does not let an upsert rewrite a deleted row', async () => {
+    await prisma.competitor.delete({ where: { id: 'ferry-pay' } });
+
+    await expect(
+      prisma.competitor.upsert({ where: { id: 'ferry-pay' }, create: { id: 'ferry-pay' }, update: { deletedAt: null } }),
+    ).rejects.toMatchObject({ code: 'P2002' });
   });
 
   it('turns a deleteMany into setting deletedAt on every row', async () => {
