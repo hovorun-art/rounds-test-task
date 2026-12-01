@@ -1,9 +1,11 @@
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { promisify } from 'node:util';
+import { parseEnv, promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
 const composeFile = resolve(import.meta.dirname, '../../compose.yaml');
+const devEnvFile = resolve(import.meta.dirname, '../../apps/server/dev.env');
 
 async function resolveCompose(overrides: Record<string, string> = {}) {
   const noOverrides = { COMPOSE_PROJECT_NAME: '', LISTING_SOURCE_BASE_URL: '', LLM_BASE_URL: '', LLM_API_KEY: '', LLM_MODEL: '' };
@@ -22,6 +24,30 @@ describe('compose config', () => {
     expect(Object.keys(compose.services).sort()).toEqual(['listing-source', 'mock-llm', 'postgres', 'server', 'web']);
     expect(compose.services['listing-source'].ports[0].published).toBe('4002');
     expect(compose.services['mock-llm'].ports[0].published).toBe('4001');
+  });
+
+  // npm run dev runs the server on the host against this database.
+  it('Database is reachable from the host', async () => {
+    const compose = await resolveCompose();
+
+    expect(compose.services.postgres.ports[0]).toMatchObject({ target: 5432, published: '54320' });
+  });
+
+  it('Dev server settings point at the services npm run dev starts', async () => {
+    const { postgres } = (await resolveCompose()).services;
+
+    const devEnv = parseEnv(readFileSync(devEnvFile, 'utf8'));
+
+    expect(postgres.environment).toMatchObject({
+      POSTGRES_USER: 'competitor_pulse',
+      POSTGRES_PASSWORD: 'competitor_pulse',
+      POSTGRES_DB: 'competitor_pulse',
+    });
+    expect(devEnv).toMatchObject({
+      DATABASE_URL: 'postgresql://competitor_pulse:competitor_pulse@localhost:54320/competitor_pulse',
+      LISTING_SOURCE_BASE_URL: 'http://localhost:4002',
+      LLM_BASE_URL: 'http://localhost:4001/v1',
+    });
   });
 
   it('Every app service is built from the project', async () => {
