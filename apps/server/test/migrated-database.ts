@@ -1,3 +1,4 @@
+import { POSTGRES_IMAGE } from '@competitor-pulse/test-support';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { PrismaCliMigrator } from '../src/infra/database/prisma-cli-migrator.js';
 
@@ -6,7 +7,7 @@ export class MigratedDatabase {
   private constructor(private readonly container: StartedPostgreSqlContainer) {}
 
   static async start(): Promise<MigratedDatabase> {
-    const container = await new PostgreSqlContainer('postgres:18-alpine').start();
+    const container = await new PostgreSqlContainer(POSTGRES_IMAGE).start();
     await new PrismaCliMigrator({ databaseUrl: container.getConnectionUri() }).migrate();
     return new MigratedDatabase(container);
   }
