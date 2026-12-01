@@ -7,31 +7,29 @@ export interface ListingStateRecord {
   listing: Listing;
 }
 
-export interface FindListingStateRepositoryRequest {
-  competitorId: string;
-  hash: string;
-}
-export type FindListingStateRepositoryResponse = ListingStateRecord | null;
-
-export interface AddListingStateRepositoryRequest {
+export interface CreateListingStateRepositoryRequest {
   competitorId: string;
   hash: string;
   listing: Listing;
   raw: Record<string, unknown>;
 }
-/** The new row, or the existing one when the competitor already has a state with this hash. */
-export type AddListingStateRepositoryResponse = ListingStateRecord;
+/** Null when the competitor already has a state with this hash. */
+export type CreateListingStateRepositoryResponse = ListingStateRecord | null;
 
-export interface FindByIdsListingStateRepositoryRequest {
-  ids: number[];
+export interface FindListingStateRepositoryRequest {
+  where: {
+    id?: { in: number[] };
+    competitorId?: string;
+    hash?: string;
+  };
 }
-export type FindByIdsListingStateRepositoryResponse = ListingStateRecord[];
+/** The states that are not deleted and match. */
+export type FindListingStateRepositoryResponse = ListingStateRecord[];
 
-/** The listing_states table, plain CRUD; a state is never updated. */
+/** The listing_states table, plain CRUD; a state is never updated or deleted. */
 export interface ListingStateRepository {
+  create(req: CreateListingStateRepositoryRequest): Promise<CreateListingStateRepositoryResponse>;
   find(req: FindListingStateRepositoryRequest): Promise<FindListingStateRepositoryResponse>;
-  add(req: AddListingStateRepositoryRequest): Promise<AddListingStateRepositoryResponse>;
-  findByIds(req: FindByIdsListingStateRepositoryRequest): Promise<FindByIdsListingStateRepositoryResponse>;
 }
 
 export const LISTING_STATE_REPOSITORY = Symbol('ListingStateRepository');

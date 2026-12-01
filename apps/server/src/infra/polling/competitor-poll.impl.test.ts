@@ -70,7 +70,7 @@ describe('CompetitorPollImpl', () => {
       listing: state.listing,
       hash: state.hash,
     });
-    states.find.mockResolvedValueOnce(state);
+    states.find.mockResolvedValueOnce([state]);
   };
 
   it('starts the poll at the time of its clock', async () => {
@@ -126,7 +126,7 @@ describe('CompetitorPollImpl', () => {
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
-      expect(states.find).toHaveBeenCalledWith({ competitorId: 'acme-crm', hash: 'hash-1' });
+      expect(states.find).toHaveBeenCalledWith({ where: { competitorId: 'acme-crm', hash: 'hash-1' } });
       expect(snapshots.finish).toHaveBeenCalledWith(expect.objectContaining({ stateId: 1, changed: false }));
     });
 
@@ -140,19 +140,32 @@ describe('CompetitorPollImpl', () => {
         listing: added.listing,
         hash: added.hash,
       });
-      states.find.mockResolvedValueOnce(null);
-      states.add.mockResolvedValueOnce(added);
+      states.find.mockResolvedValueOnce([]);
+      states.create.mockResolvedValueOnce(added);
       snapshots.findPrevious.mockResolvedValueOnce(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
-      expect(states.add).toHaveBeenCalledWith({
+      expect(states.create).toHaveBeenCalledWith({
         competitorId: 'acme-crm',
         hash: 'hash-2',
         listing: added.listing,
         raw: { title: 'Acme CRM' },
       });
       expect(snapshots.finish).toHaveBeenCalledWith(expect.objectContaining({ stateId: 2, changed: true }));
+    });
+
+    it('reads the state back when another poll created it first', async () => {
+      const existing = aState(2, 'Acme CRM');
+      sourceListsTitle('Acme CRM', existing);
+      states.find.mockReset();
+      states.find.mockResolvedValueOnce([]).mockResolvedValueOnce([existing]);
+      states.create.mockResolvedValueOnce(null);
+      snapshots.findPrevious.mockResolvedValueOnce(null);
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(snapshots.finish).toHaveBeenCalledWith(expect.objectContaining({ stateId: 2 }));
     });
 
     it('does not mark a first poll that finds nothing as changed', async () => {
@@ -381,8 +394,8 @@ describe('CompetitorPollImpl', () => {
         listing: state.listing,
         hash: state.hash,
       });
-      states.find.mockResolvedValueOnce(null);
-      states.add.mockRejectedValueOnce(new Error('database down'));
+      states.find.mockResolvedValueOnce([]);
+      states.create.mockRejectedValueOnce(new Error('database down'));
 
       await expect(poll.poll({ competitorId: 'acme-crm', onRateLimited })).resolves.toBeUndefined();
 

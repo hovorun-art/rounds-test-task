@@ -7,7 +7,11 @@ import type {
   PollCompetitorPollRequest,
   PollCompetitorPollResponse,
 } from '../../domain/polling/competitor-poll.js';
-import type { ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
+import type {
+  CreateListingStateRepositoryRequest,
+  ListingStateRecord,
+  ListingStateRepository,
+} from '../../domain/snapshot/listing-state-repository.js';
 import type {
   FinishSnapshotRepositoryRequest,
   SnapshotRecord,
@@ -77,12 +81,17 @@ export class CompetitorPollImpl implements CompetitorPoll {
   private async listed(snapshot: SnapshotRecord, raw: Record<string, unknown>): Promise<Answer> {
     const { listing, hash } = this.d.normalizer.normalize({ raw });
     const competitorId = snapshot.competitorId;
-    const state =
-      (await this.d.states.find({ competitorId, hash })) ??
-      (await this.d.states.add({ competitorId, hash, listing, raw }));
+    const state = await this.findOrCreateState({ competitorId, hash, listing, raw });
     const previous = await this.findPrevious(snapshot);
     const changed = previous !== null && (previous.outcome !== 'LISTED' || previous.stateId !== state.id);
     return { outcome: 'LISTED', failure: null, stateId: state.id, changed };
+  }
+
+  /** A poll of the same listing at the same time finds the state its competitor already has by the hash. */
+  private async findOrCreateState(state: CreateListingStateRepositoryRequest): Promise<ListingStateRecord> {
+    const where = { competitorId: state.competitorId, hash: state.hash };
+    const [found] = await this.d.states.find({ where });
+    return found ?? (await this.d.states.create(state)) ?? (await this.d.states.find({ where }))[0]!;
   }
 
   private findPrevious(snapshot: SnapshotRecord) {

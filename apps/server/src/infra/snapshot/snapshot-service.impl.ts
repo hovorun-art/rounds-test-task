@@ -142,7 +142,7 @@ export class SnapshotServiceImpl implements SnapshotService {
 
   private async findListings(polls: SnapshotRecord[]): Promise<Map<number, Listing>> {
     const ids = [...new Set(polls.flatMap((poll) => (poll.stateId === null ? [] : [poll.stateId])))];
-    const states = await this.d.states.findByIds({ ids });
+    const states = await this.d.states.find({ where: { id: { in: ids } } });
     return new Map(states.map((state) => [state.id, state.listing]));
   }
 
