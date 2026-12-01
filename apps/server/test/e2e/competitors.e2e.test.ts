@@ -1,5 +1,6 @@
 import { CompetitorListSchema, CompetitorSchema, ErrorBodySchema } from '@competitor-pulse/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { SNAPSHOT_REPOSITORY, type SnapshotRepository } from '../../src/domain/snapshot/snapshot-repository.js';
 import { ServerUnderTest } from './server-under-test.js';
 
 describe('competitors', () => {
@@ -19,7 +20,7 @@ describe('competitors', () => {
     return CompetitorListSchema.parse(await response.json()).map((competitor) => competitor.id);
   }
 
-  async function listed(): Promise<{ id: string; createdAt: string }[]> {
+  async function listed() {
     return CompetitorListSchema.parse(await (await server.get('/api/competitors')).json());
   }
 
@@ -107,6 +108,37 @@ describe('competitors', () => {
 
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual([]);
+    });
+
+    it('The last poll of each competitor', async () => {
+      await server.track('acme-crm');
+      await server.track('orbit-hr');
+      const snapshots = server.provider<SnapshotRepository>(SNAPSHOT_REPOSITORY);
+      const older = await snapshots.add({ competitorId: 'acme-crm' });
+      await snapshots.finish({
+        id: older.id,
+        fetchedAt: new Date('2026-12-01T10:00:00.000Z'),
+        outcome: 'NOT_LISTED',
+        failure: null,
+        stateId: null,
+        changed: false,
+      });
+      const newer = await snapshots.add({ competitorId: 'acme-crm' });
+      await snapshots.finish({
+        id: newer.id,
+        fetchedAt: new Date('2026-12-01T10:15:00.000Z'),
+        outcome: 'FAILED',
+        failure: 'TIMEOUT',
+        stateId: null,
+        changed: false,
+      });
+
+      const competitors = await listed();
+
+      expect(competitors.map((competitor) => competitor.lastPoll)).toEqual([
+        { fetchedAt: '2026-12-01T10:15:00.000Z', outcome: 'FAILED', failure: 'TIMEOUT' },
+        null,
+      ]);
     });
   });
 

@@ -39,14 +39,14 @@ Owns: apps/server/src/infra/listing/http-listing-source*.ts, apps/server/src/inf
 
 Owns: apps/server/src/infra/snapshot/snapshot-service.impl*.ts, apps/server/src/infra/competitor/competitor-service.impl*.ts, apps/server/src/app/{snapshot,polling,competitor}/**, apps/server/src/app/app.module.ts, apps/server/test/** · Depends on: 1, 2, 3 · Done when: npm run check
 
-- [ ] 4.1 Test "Polls newest first", "A listed poll carries its listing", "A failed poll carries its reason", "A not-listed poll", "A poll in progress is not listed", "A changed poll carries what was before", "Older pages", "Only changed polls", "Timeline of an id not tracked", "History comes back with the id", "Invalid query is refused" (test/e2e/competitor-snapshots.e2e.test.ts)
-- [ ] 4.2 `SnapshotServiceImpl.list` (page of 100, `previous` for changed polls, `404` for an id not tracked) and `GET /api/competitors/:id/snapshots` in `app/snapshot/snapshot.controller.ts`
-- [ ] 4.3 Test "Price points at each change", "Prices of an id not tracked" (competitor-snapshots.e2e.test.ts)
-- [ ] 4.4 `SnapshotServiceImpl.prices` and `GET /api/competitors/:id/prices`
-- [ ] 4.5 Test "The last poll of each competitor"; "List sorted by id", "Removed competitors are not listed", "Empty list" stay green with `lastPoll` (competitors.e2e.test.ts)
-- [ ] 4.6 `lastPoll` in `CompetitorServiceImpl` list, read through `SnapshotService`
-- [ ] 4.7 Test "A tracked competitor is polled", "A competitor polled within the interval is not polled again", "A competitor is polled again after the interval", "A removed competitor is not polled", "A competitor with a poll in progress is not polled again", "A listing is kept", "Not listed is kept" (test/e2e/listing-polling.e2e.test.ts, `ListingSource` mocked at its token)
-- [ ] 4.8 `app/polling/polling.module.ts` wires the source client, the poll and the loop, starts the loop with the app and stops it on shutdown; `server-under-test.ts` swaps the `ListingSource` token and lets tests run a tick
+- [x] 4.1 Test "Polls newest first", "A listed poll carries its listing", "A failed poll carries its reason", "A not-listed poll", "A poll in progress is not listed", "A changed poll carries what was before", "Older pages", "Only changed polls", "Timeline of an id not tracked", "History comes back with the id", "Invalid query is refused" (test/e2e/competitor-snapshots.e2e.test.ts)
+- [x] 4.2 `SnapshotServiceImpl.list` (page of 100, `previous` for changed polls, `404` for an id not tracked) and `GET /api/competitors/:id/snapshots` in `app/snapshot/snapshot.controller.ts`
+- [x] 4.3 Test "Price points at each change", "Prices of an id not tracked" (competitor-snapshots.e2e.test.ts)
+- [x] 4.4 `SnapshotServiceImpl.prices` and `GET /api/competitors/:id/prices`
+- [x] 4.5 Test "The last poll of each competitor"; "List sorted by id", "Removed competitors are not listed", "Empty list" stay green with `lastPoll` (competitors.e2e.test.ts)
+- [x] 4.6 `lastPoll` in `CompetitorServiceImpl` list, read through `SnapshotService`
+- [x] 4.7 Test "A tracked competitor is polled", "A competitor polled within the interval is not polled again", "A competitor is polled again after the interval", "A removed competitor is not polled", "A competitor with a poll in progress is not polled again", "A listing is kept", "Not listed is kept" (test/e2e/listing-polling.e2e.test.ts, `ListingSource` mocked at its token)
+- [x] 4.8 `app/polling/polling.module.ts` wires the source client, the poll and the loop, starts the loop with the app and stops it on shutdown; `server-under-test.ts` swaps the `ListingSource` token and lets tests run a tick
 
 ## 5. Web: list and timeline from the design
 

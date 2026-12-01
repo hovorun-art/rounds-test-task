@@ -2,35 +2,40 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { mockDeep, mockReset } from 'vitest-mock-extended';
 import { CompetitorAlreadyTrackedError, CompetitorNotTrackedError } from '../../domain/competitor/competitor-errors.js';
 import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
+import type { SnapshotService } from '../../domain/snapshot/snapshot-service.js';
 import { CompetitorServiceImpl } from './competitor-service.impl.js';
 
 const FIRST_ADDED = new Date('2026-12-01T10:00:00.000Z');
 
 describe('CompetitorServiceImpl', () => {
   const competitors = mockDeep<CompetitorRepository>();
+  const snapshots = mockDeep<SnapshotService>();
   let service: CompetitorServiceImpl;
 
   beforeEach(() => {
     mockReset(competitors);
-    service = new CompetitorServiceImpl({ competitors });
+    mockReset(snapshots);
+    service = new CompetitorServiceImpl({ competitors, snapshots });
   });
 
   it('adds a new id', async () => {
     competitors.create.mockResolvedValueOnce({ id: 'acme-crm', createdAt: FIRST_ADDED });
+    snapshots.lastPolls.mockResolvedValueOnce([]);
 
     const added = await service.add({ id: 'acme-crm' });
 
-    expect(added).toEqual({ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z' });
+    expect(added).toEqual({ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null });
     expect(competitors.update).not.toHaveBeenCalled();
   });
 
   it('brings back a removed id with the createdAt of its first add', async () => {
     competitors.create.mockResolvedValueOnce(null);
     competitors.update.mockResolvedValueOnce({ id: 'acme-crm', createdAt: FIRST_ADDED });
+    snapshots.lastPolls.mockResolvedValueOnce([]);
 
     const added = await service.add({ id: 'acme-crm' });
 
-    expect(added).toEqual({ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z' });
+    expect(added).toEqual({ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null });
     expect(competitors.update).toHaveBeenCalledWith({ id: 'acme-crm', deleted: true, data: { deletedAt: null } });
   });
 
@@ -41,17 +46,20 @@ describe('CompetitorServiceImpl', () => {
     await expect(service.add({ id: 'acme-crm' })).rejects.toThrow(new CompetitorAlreadyTrackedError({ id: 'acme-crm' }));
   });
 
-  it('lists competitors with ISO times in the order of the repository', async () => {
+  it('lists competitors with ISO times in the order of the repository and their last poll', async () => {
     competitors.list.mockResolvedValueOnce([
       { id: 'acme-crm', createdAt: FIRST_ADDED },
       { id: 'orbit-hr', createdAt: new Date('2026-12-01T11:00:00.000Z') },
     ]);
+    const lastPoll = { fetchedAt: '2026-12-01T12:00:00.000Z', outcome: 'FAILED', failure: 'TIMEOUT' } as const;
+    snapshots.lastPolls.mockResolvedValueOnce([{ competitorId: 'acme-crm', lastPoll }]);
 
     const listed = await service.list();
 
+    expect(snapshots.lastPolls).toHaveBeenCalledWith({ competitorIds: ['acme-crm', 'orbit-hr'] });
     expect(listed).toEqual([
-      { id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z' },
-      { id: 'orbit-hr', createdAt: '2026-12-01T11:00:00.000Z' },
+      { id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll },
+      { id: 'orbit-hr', createdAt: '2026-12-01T11:00:00.000Z', lastPoll: null },
     ]);
   });
 
