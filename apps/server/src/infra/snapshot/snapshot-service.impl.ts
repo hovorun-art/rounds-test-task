@@ -28,15 +28,19 @@ export class SnapshotServiceImpl implements SnapshotService {
 
   async list(req: ListSnapshotServiceRequest): Promise<ListSnapshotServiceResponse> {
     await this.requireTracked(req.competitorId);
-    const polls = await this.d.snapshots.list({
-      competitorId: req.competitorId,
-      before: req.before,
-      changed: req.changed,
+    const polls = await this.d.snapshots.find({
+      where: {
+        competitorId: req.competitorId,
+        status: 'POLLED',
+        ...(req.before && { fetchedAt: { lt: req.before } }),
+        ...(req.changed && { changed: true }),
+      },
+      order: { by: 'fetchedAt', direction: 'desc' },
       limit: PAGE_SIZE,
     });
     const previous = new Map<bigint, SnapshotRecord | null>();
     for (const poll of polls.filter((candidate) => candidate.changed)) {
-      previous.set(poll.id, await this.d.snapshots.findPrevious({ competitorId: req.competitorId, beforeId: poll.id }));
+      previous.set(poll.id, await this.findPrevious(req.competitorId, poll.id));
     }
     const listings = await this.findListings([...polls, ...[...previous.values()].filter((poll) => poll !== null)]);
     return polls.map((poll): Snapshot => {
@@ -59,8 +63,8 @@ export class SnapshotServiceImpl implements SnapshotService {
   /** A price changes only on a changed poll, so the first poll and the changed ones are enough. */
   async prices(req: PricesSnapshotServiceRequest): Promise<PricesSnapshotServiceResponse> {
     await this.requireTracked(req.competitorId);
-    const first = await this.d.snapshots.findFirst({ competitorId: req.competitorId });
-    const changed = await this.d.snapshots.list({ competitorId: req.competitorId, changed: true, order: 'OLDEST' });
+    const first = await this.findFirst(req.competitorId);
+    const changed = await this.findChanged(req.competitorId, 'asc');
     const polls = first === null ? [] : [first, ...changed];
     const listings = await this.findListings(polls);
     const points: PricePoint[] = [];
@@ -83,18 +87,15 @@ export class SnapshotServiceImpl implements SnapshotService {
   async current(req: CurrentSnapshotServiceRequest): Promise<CurrentSnapshotServiceResponse> {
     const competitorId = req.competitorId;
     await this.requireTracked(competitorId);
-    const last = (await this.d.snapshots.findLast({ competitorIds: [competitorId] }))[0] ?? null;
-    const changed = await this.d.snapshots.list({ competitorId, changed: true });
-    const first = await this.d.snapshots.findFirst({ competitorId });
+    const last = await this.findLast(competitorId);
+    const changed = await this.findChanged(competitorId, 'desc');
+    const first = await this.findFirst(competitorId);
     const history = first === null ? changed : [...changed, first];
 
-    const lastKnown = last?.outcome === 'FAILED' ? await this.d.snapshots.findPrevious({ competitorId }) : last;
+    const lastKnown = last?.outcome === 'FAILED' ? await this.findPrevious(competitorId) : last;
     const notListedFrom =
       lastKnown?.outcome === 'NOT_LISTED' ? history.find((poll) => poll.outcome === 'NOT_LISTED')! : null;
-    const lastListed =
-      notListedFrom === null
-        ? lastKnown
-        : await this.d.snapshots.findPrevious({ competitorId, beforeId: notListedFrom.id });
+    const lastListed = notListedFrom === null ? lastKnown : await this.findPrevious(competitorId, notListedFrom.id);
     const listedHistory = history.filter((poll) => poll.outcome === 'LISTED');
     const listings = await this.findListings(lastListed === null ? listedHistory : [...listedHistory, lastListed]);
 
@@ -121,17 +122,67 @@ export class SnapshotServiceImpl implements SnapshotService {
       lastPoll: last && { fetchedAt: last.fetchedAt!.toISOString(), outcome: last.outcome!, failure: last.failure },
       notListed: notListedFrom && {
         since: notListedFrom.fetchedAt!.toISOString(),
-        polls: await this.d.snapshots.countNotListed({ competitorId, fromId: notListedFrom.id }),
+        polls: await this.d.snapshots.count({
+          where: { competitorId, status: 'POLLED', outcome: 'NOT_LISTED', id: { gte: notListedFrom.id } },
+        }),
       },
     };
   }
 
   async lastPolls(req: LastPollsSnapshotServiceRequest): Promise<LastPollsSnapshotServiceResponse> {
-    const polls = await this.d.snapshots.findLast({ competitorIds: req.competitorIds });
-    return polls.map((poll) => ({
-      competitorId: poll.competitorId,
-      lastPoll: { fetchedAt: poll.fetchedAt!.toISOString(), outcome: poll.outcome!, failure: poll.failure },
-    }));
+    const lastPolls: LastPollsSnapshotServiceResponse = [];
+    for (const competitorId of req.competitorIds) {
+      const poll = await this.findLast(competitorId);
+      if (poll !== null) {
+        lastPolls.push({
+          competitorId,
+          lastPoll: { fetchedAt: poll.fetchedAt!.toISOString(), outcome: poll.outcome!, failure: poll.failure },
+        });
+      }
+    }
+    return lastPolls;
+  }
+
+  /** The newest finished poll of the competitor, failed ones included. */
+  private async findLast(competitorId: string): Promise<SnapshotRecord | null> {
+    const [last] = await this.d.snapshots.find({
+      where: { competitorId, status: 'POLLED' },
+      order: { by: 'id', direction: 'desc' },
+      limit: 1,
+    });
+    return last ?? null;
+  }
+
+  /** The first finished poll of the competitor that is not FAILED. */
+  private async findFirst(competitorId: string): Promise<SnapshotRecord | null> {
+    const [first] = await this.d.snapshots.find({
+      where: { competitorId, status: 'POLLED', outcome: { not: 'FAILED' } },
+      order: { by: 'id', direction: 'asc' },
+      limit: 1,
+    });
+    return first ?? null;
+  }
+
+  /** The last finished poll of the competitor that is not FAILED, before the given poll; left out, the newest. */
+  private async findPrevious(competitorId: string, beforeId?: bigint): Promise<SnapshotRecord | null> {
+    const [previous] = await this.d.snapshots.find({
+      where: {
+        competitorId,
+        status: 'POLLED',
+        outcome: { not: 'FAILED' },
+        ...(beforeId !== undefined && { id: { lt: beforeId } }),
+      },
+      order: { by: 'id', direction: 'desc' },
+      limit: 1,
+    });
+    return previous ?? null;
+  }
+
+  private findChanged(competitorId: string, direction: 'asc' | 'desc'): Promise<SnapshotRecord[]> {
+    return this.d.snapshots.find({
+      where: { competitorId, status: 'POLLED', changed: true },
+      order: { by: 'fetchedAt', direction },
+    });
   }
 
   private async requireTracked(competitorId: string): Promise<void> {

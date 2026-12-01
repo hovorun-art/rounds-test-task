@@ -134,23 +134,26 @@ export class ServerUnderTest {
     failure?: FailureReason;
   }): Promise<void> {
     const snapshots = this.provider<SnapshotRepository>(SNAPSHOT_REPOSITORY);
-    const poll = await snapshots.add({
+    const poll = await snapshots.create({
       competitorId: req.competitorId,
       startedAt: this.pollingNow(),
     });
-    await snapshots.finish({
-      id: poll.id,
-      fetchedAt: req.fetchedAt,
-      outcome: req.outcome ?? 'NOT_LISTED',
-      failure: req.failure ?? null,
-      stateId: null,
-      changed: false,
+    await snapshots.update({
+      where: { id: poll.id, status: 'POLLING' },
+      data: {
+        status: 'POLLED',
+        fetchedAt: req.fetchedAt,
+        outcome: req.outcome ?? 'NOT_LISTED',
+        failure: req.failure ?? null,
+        stateId: null,
+        changed: false,
+      },
     });
   }
 
   /** Stores a poll that is still in progress, started now by the polling clock. */
   async seedPollInProgress(req: { competitorId: string }): Promise<void> {
-    await this.provider<SnapshotRepository>(SNAPSHOT_REPOSITORY).add({
+    await this.provider<SnapshotRepository>(SNAPSHOT_REPOSITORY).create({
       competitorId: req.competitorId,
       startedAt: this.pollingNow(),
     });

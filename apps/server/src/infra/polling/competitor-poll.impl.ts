@@ -12,11 +12,7 @@ import type {
   ListingStateRecord,
   ListingStateRepository,
 } from '../../domain/snapshot/listing-state-repository.js';
-import type {
-  FinishSnapshotRepositoryRequest,
-  SnapshotRecord,
-  SnapshotRepository,
-} from '../../domain/snapshot/snapshot-repository.js';
+import type { SnapshotFinish, SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
 
 export interface CompetitorPollImplDeps {
   snapshots: SnapshotRepository;
@@ -33,7 +29,7 @@ export interface CompetitorPollImplParams {
   deadlineSeconds: number;
 }
 
-type Answer = Pick<FinishSnapshotRepositoryRequest, 'outcome' | 'failure' | 'stateId' | 'changed'>;
+type Answer = Omit<SnapshotFinish, 'status' | 'fetchedAt'>;
 
 export class CompetitorPollImpl implements CompetitorPoll {
   constructor(
@@ -43,10 +39,13 @@ export class CompetitorPollImpl implements CompetitorPoll {
 
   async poll(req: PollCompetitorPollRequest): Promise<PollCompetitorPollResponse> {
     try {
-      const snapshot = await this.d.snapshots.add({ competitorId: req.competitorId, startedAt: this.d.clock.now() });
+      const snapshot = await this.d.snapshots.create({ competitorId: req.competitorId, startedAt: this.d.clock.now() });
       const answer = await this.ask(req, snapshot);
-      const finished = await this.d.snapshots.finish({ id: snapshot.id, fetchedAt: this.d.clock.now(), ...answer });
-      if (!finished) {
+      const finished = await this.d.snapshots.update({
+        where: { id: snapshot.id, status: 'POLLING' },
+        data: { status: 'POLLED', fetchedAt: this.d.clock.now(), ...answer },
+      });
+      if (finished === 0) {
         this.d.logger.info({ message: 'Poll was already finished', details: { competitorId: req.competitorId } });
       }
     } catch (error) {
@@ -94,8 +93,19 @@ export class CompetitorPollImpl implements CompetitorPoll {
     return found ?? (await this.d.states.create(state)) ?? (await this.d.states.find({ where }))[0]!;
   }
 
-  private findPrevious(snapshot: SnapshotRecord) {
-    return this.d.snapshots.findPrevious({ competitorId: snapshot.competitorId, beforeId: snapshot.id });
+  /** The last finished poll before this one that is not FAILED. */
+  private async findPrevious(snapshot: SnapshotRecord): Promise<SnapshotRecord | null> {
+    const [previous] = await this.d.snapshots.find({
+      where: {
+        competitorId: snapshot.competitorId,
+        status: 'POLLED',
+        outcome: { not: 'FAILED' },
+        id: { lt: snapshot.id },
+      },
+      order: { by: 'id', direction: 'desc' },
+      limit: 1,
+    });
+    return previous ?? null;
   }
 
   private canRequestAgain(snapshot: SnapshotRecord): boolean {

@@ -67,13 +67,17 @@ describe('SnapshotServiceImpl', () => {
     it('asks for a page of 100 and carries the listing of a listed poll', async () => {
       track('acme-crm');
       const before = new Date('2026-12-01T11:00:00.000Z');
-      snapshots.list.mockResolvedValueOnce([aPoll(2, { stateId: 5 })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 5 })]);
       states.find.mockResolvedValueOnce([aState(5, aListing('$49/mo', 49))]);
 
       const page = await service.list({ competitorId: 'acme-crm', before });
 
-      expect(snapshots.list).toHaveBeenCalledWith({ competitorId: 'acme-crm', before, changed: undefined, limit: 100 });
-      expect(snapshots.findPrevious).not.toHaveBeenCalled();
+      expect(snapshots.find).toHaveBeenCalledWith({
+        where: { competitorId: 'acme-crm', status: 'POLLED', fetchedAt: { lt: before } },
+        order: { by: 'fetchedAt', direction: 'desc' },
+        limit: 100,
+      });
+      expect(snapshots.find).toHaveBeenCalledTimes(1);
       expect(page).toEqual([
         {
           id: '2',
@@ -89,7 +93,7 @@ describe('SnapshotServiceImpl', () => {
 
     it('carries the reason of a failed poll and no listing for a not-listed one', async () => {
       track('acme-crm');
-      snapshots.list.mockResolvedValueOnce([
+      snapshots.find.mockResolvedValueOnce([
         aPoll(3, { outcome: 'NOT_LISTED' }),
         aPoll(2, { outcome: 'FAILED', failure: 'TIMEOUT' }),
       ]);
@@ -97,7 +101,13 @@ describe('SnapshotServiceImpl', () => {
 
       const page = await service.list({ competitorId: 'acme-crm' });
 
-      expect(page.map(({ outcome, failure, listing }) => ({ outcome, failure, listing }))).toEqual([
+      expect(
+        page.map(({ outcome, failure, listing }) => ({
+          outcome,
+          failure,
+          listing,
+        })),
+      ).toEqual([
         { outcome: 'NOT_LISTED', failure: null, listing: null },
         { outcome: 'FAILED', failure: 'TIMEOUT', listing: null },
       ]);
@@ -105,41 +115,58 @@ describe('SnapshotServiceImpl', () => {
 
     it('carries what was before a changed poll when it was not listed', async () => {
       track('acme-crm');
-      snapshots.list.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
-      snapshots.findPrevious.mockResolvedValueOnce(aPoll(1, { outcome: 'NOT_LISTED' }));
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { outcome: 'NOT_LISTED' })]);
       states.find.mockResolvedValueOnce([aState(6, aListing('$59/mo', 59))]);
 
-      const [changed] = await service.list({ competitorId: 'acme-crm', changed: true });
+      const [changed] = await service.list({
+        competitorId: 'acme-crm',
+        changed: true,
+      });
 
-      expect(changed?.previous).toEqual({ outcome: 'NOT_LISTED', listing: null });
+      expect(changed?.previous).toEqual({
+        outcome: 'NOT_LISTED',
+        listing: null,
+      });
     });
 
     it('passes the changed filter to the poll list', async () => {
       track('acme-crm');
-      snapshots.list.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([]);
       states.find.mockResolvedValueOnce([]);
 
       await service.list({ competitorId: 'acme-crm', changed: true });
 
-      expect(snapshots.list).toHaveBeenCalledWith({
-        competitorId: 'acme-crm',
-        before: undefined,
-        changed: true,
+      expect(snapshots.find).toHaveBeenCalledWith({
+        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true },
+        order: { by: 'fetchedAt', direction: 'desc' },
         limit: 100,
       });
     });
 
     it('carries what was before a changed poll', async () => {
       track('acme-crm');
-      snapshots.list.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
-      snapshots.findPrevious.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
       states.find.mockResolvedValueOnce([aState(5, aListing('$49/mo', 49)), aState(6, aListing('$59/mo', 59))]);
 
-      const [changed] = await service.list({ competitorId: 'acme-crm', changed: true });
+      const [changed] = await service.list({
+        competitorId: 'acme-crm',
+        changed: true,
+      });
 
-      expect(snapshots.findPrevious).toHaveBeenCalledWith({ competitorId: 'acme-crm', beforeId: 2n });
-      expect(states.find).toHaveBeenCalledWith({ where: { id: { in: [6, 5] } } });
-      expect(changed?.previous).toEqual({ outcome: 'LISTED', listing: aListing('$49/mo', 49) });
+      expect(snapshots.find).toHaveBeenNthCalledWith(2, {
+        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' }, id: { lt: 2n } },
+        order: { by: 'id', direction: 'desc' },
+        limit: 1,
+      });
+      expect(states.find).toHaveBeenCalledWith({
+        where: { id: { in: [6, 5] } },
+      });
+      expect(changed?.previous).toEqual({
+        outcome: 'LISTED',
+        listing: aListing('$49/mo', 49),
+      });
     });
   });
 
@@ -154,8 +181,8 @@ describe('SnapshotServiceImpl', () => {
 
     it('holds a point at the first poll and at each change of the price or of being listed', async () => {
       track('acme-crm');
-      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
-      snapshots.list.mockResolvedValueOnce([
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
+      snapshots.find.mockResolvedValueOnce([
         aPoll(4, { stateId: 6, changed: true }),
         aPoll(5, { outcome: 'NOT_LISTED', changed: true }),
       ]);
@@ -163,8 +190,15 @@ describe('SnapshotServiceImpl', () => {
 
       const points = await service.prices({ competitorId: 'acme-crm' });
 
-      expect(snapshots.findFirst).toHaveBeenCalledWith({ competitorId: 'acme-crm' });
-      expect(snapshots.list).toHaveBeenCalledWith({ competitorId: 'acme-crm', changed: true, order: 'OLDEST' });
+      expect(snapshots.find).toHaveBeenNthCalledWith(1, {
+        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' } },
+        order: { by: 'id', direction: 'asc' },
+        limit: 1,
+      });
+      expect(snapshots.find).toHaveBeenNthCalledWith(2, {
+        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true },
+        order: { by: 'fetchedAt', direction: 'asc' },
+      });
       expect(points.map((point) => [point.fetchedAt, point.price?.text ?? null])).toEqual([
         ['2026-12-01T10:01:00.000Z', '$39/mo'],
         ['2026-12-01T10:04:00.000Z', '$49/mo'],
@@ -174,8 +208,8 @@ describe('SnapshotServiceImpl', () => {
 
     it('holds no point for a new listing with the same price', async () => {
       track('acme-crm');
-      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
-      snapshots.list.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
       states.find.mockResolvedValueOnce([aState(5, aListing('$39/mo', 39)), aState(6, aListing('$39.00/mo', 39))]);
 
       const points = await service.prices({ competitorId: 'acme-crm' });
@@ -187,13 +221,18 @@ describe('SnapshotServiceImpl', () => {
 
     it('holds a point when the period changes at the same amount', async () => {
       track('acme-crm');
-      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
-      snapshots.list.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
       states.find.mockResolvedValueOnce([
         aState(5, aListing('$39/mo', 39)),
         aState(6, {
           ...aListing('$39/yr', 39),
-          price: { text: '$39/yr', amount: 39, currency: 'USD', period: 'YEAR' },
+          price: {
+            text: '$39/yr',
+            amount: 39,
+            currency: 'USD',
+            period: 'YEAR',
+          },
         }),
       ]);
 
@@ -204,8 +243,8 @@ describe('SnapshotServiceImpl', () => {
 
     it('holds a point when a listing comes back after not being listed', async () => {
       track('acme-crm');
-      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { outcome: 'NOT_LISTED' }));
-      snapshots.list.mockResolvedValueOnce([aPoll(2, { stateId: 5, changed: true })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { outcome: 'NOT_LISTED' })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 5, changed: true })]);
       states.find.mockResolvedValueOnce([aState(5, aListing('$39/mo', 39))]);
 
       const points = await service.prices({ competitorId: 'acme-crm' });
@@ -215,8 +254,8 @@ describe('SnapshotServiceImpl', () => {
 
     it('compares an unreadable price as text', async () => {
       track('acme-crm');
-      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
-      snapshots.list.mockResolvedValueOnce([
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
+      snapshots.find.mockResolvedValueOnce([
         aPoll(2, { stateId: 6, changed: true }),
         aPoll(3, { stateId: 7, changed: true }),
       ]);
@@ -233,8 +272,8 @@ describe('SnapshotServiceImpl', () => {
 
     it('answers no points for a competitor without a finished poll that is not failed', async () => {
       track('acme-crm');
-      snapshots.findFirst.mockResolvedValueOnce(null);
-      snapshots.list.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([]);
       states.find.mockResolvedValueOnce([]);
 
       expect(await service.prices({ competitorId: 'acme-crm' })).toEqual([]);
@@ -243,7 +282,10 @@ describe('SnapshotServiceImpl', () => {
 
   describe('current', () => {
     const acme = aState(5, { ...aListing('$39/mo', 39), tagline: 'Sell more' });
-    const acmeFaster = aState(6, { ...aListing('$39/mo', 39), tagline: 'Sell faster' });
+    const acmeFaster = aState(6, {
+      ...aListing('$39/mo', 39),
+      tagline: 'Sell faster',
+    });
     const nothing = {
       listing: null,
       listedAt: null,
@@ -260,14 +302,27 @@ describe('SnapshotServiceImpl', () => {
 
     it('gives each field the time of the poll that gave it its value', async () => {
       track('acme-crm');
-      snapshots.findLast.mockResolvedValueOnce([aPoll(4, { stateId: 6 })]);
-      snapshots.list.mockResolvedValueOnce([aPoll(3, { stateId: 6, changed: true })]);
-      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 6 })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(3, { stateId: 6, changed: true })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
       states.find.mockResolvedValueOnce([acme, acmeFaster]);
 
       const current = await service.current({ competitorId: 'acme-crm' });
 
-      expect(snapshots.list).toHaveBeenCalledWith({ competitorId: 'acme-crm', changed: true });
+      expect(snapshots.find).toHaveBeenNthCalledWith(1, {
+        where: { competitorId: 'acme-crm', status: 'POLLED' },
+        order: { by: 'id', direction: 'desc' },
+        limit: 1,
+      });
+      expect(snapshots.find).toHaveBeenNthCalledWith(2, {
+        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true },
+        order: { by: 'fetchedAt', direction: 'desc' },
+      });
+      expect(snapshots.find).toHaveBeenNthCalledWith(3, {
+        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' } },
+        order: { by: 'id', direction: 'asc' },
+        limit: 1,
+      });
       expect(current).toEqual({
         listing: acmeFaster.listing,
         listedAt: '2026-12-01T10:04:00.000Z',
@@ -277,19 +332,23 @@ describe('SnapshotServiceImpl', () => {
           description: '2026-12-01T10:01:00.000Z',
           price: '2026-12-01T10:01:00.000Z',
         },
-        lastPoll: { fetchedAt: '2026-12-01T10:04:00.000Z', outcome: 'LISTED', failure: null },
+        lastPoll: {
+          fetchedAt: '2026-12-01T10:04:00.000Z',
+          outcome: 'LISTED',
+          failure: null,
+        },
         notListed: null,
       });
     });
 
     it('keeps the time of a value across a delisting', async () => {
       track('acme-crm');
-      snapshots.findLast.mockResolvedValueOnce([aPoll(4, { stateId: 5 })]);
-      snapshots.list.mockResolvedValueOnce([
+      snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 5 })]);
+      snapshots.find.mockResolvedValueOnce([
         aPoll(4, { stateId: 5, changed: true }),
         aPoll(3, { outcome: 'NOT_LISTED', changed: true }),
       ]);
-      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
       states.find.mockResolvedValueOnce([acme]);
 
       const current = await service.current({ competitorId: 'acme-crm' });
@@ -300,12 +359,12 @@ describe('SnapshotServiceImpl', () => {
 
     it('starts the run of a value again when it was another value in between', async () => {
       track('acme-crm');
-      snapshots.findLast.mockResolvedValueOnce([aPoll(4, { stateId: 5 })]);
-      snapshots.list.mockResolvedValueOnce([
+      snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 5 })]);
+      snapshots.find.mockResolvedValueOnce([
         aPoll(4, { stateId: 5, changed: true }),
         aPoll(3, { stateId: 6, changed: true }),
       ]);
-      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
       states.find.mockResolvedValueOnce([acme, acmeFaster]);
 
       const current = await service.current({ competitorId: 'acme-crm' });
@@ -316,9 +375,9 @@ describe('SnapshotServiceImpl', () => {
 
     it('compares an unreadable price as text', async () => {
       track('acme-crm');
-      snapshots.findLast.mockResolvedValueOnce([aPoll(3, { stateId: 6 })]);
-      snapshots.list.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
-      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      snapshots.find.mockResolvedValueOnce([aPoll(3, { stateId: 6 })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
       states.find.mockResolvedValueOnce([
         aState(5, aUnreadablePriceListing('Contact sales')),
         aState(6, aUnreadablePriceListing('Contact us')),
@@ -331,17 +390,23 @@ describe('SnapshotServiceImpl', () => {
 
     it('says since when and for how many polls it is not listed, and keeps its last listing', async () => {
       track('acme-crm');
-      snapshots.findLast.mockResolvedValueOnce([aPoll(5, { outcome: 'NOT_LISTED' })]);
-      snapshots.list.mockResolvedValueOnce([aPoll(3, { outcome: 'NOT_LISTED', changed: true })]);
-      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
-      snapshots.findPrevious.mockResolvedValueOnce(aPoll(2, { stateId: 5 }));
-      snapshots.countNotListed.mockResolvedValueOnce(3);
+      snapshots.find.mockResolvedValueOnce([aPoll(5, { outcome: 'NOT_LISTED' })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(3, { outcome: 'NOT_LISTED', changed: true })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 5 })]);
+      snapshots.count.mockResolvedValueOnce(3);
       states.find.mockResolvedValueOnce([acme]);
 
       const current = await service.current({ competitorId: 'acme-crm' });
 
-      expect(snapshots.findPrevious).toHaveBeenCalledWith({ competitorId: 'acme-crm', beforeId: 3n });
-      expect(snapshots.countNotListed).toHaveBeenCalledWith({ competitorId: 'acme-crm', fromId: 3n });
+      expect(snapshots.find).toHaveBeenNthCalledWith(4, {
+        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' }, id: { lt: 3n } },
+        order: { by: 'id', direction: 'desc' },
+        limit: 1,
+      });
+      expect(snapshots.count).toHaveBeenCalledWith({
+        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: 'NOT_LISTED', id: { gte: 3n } },
+      });
       expect(current).toMatchObject({
         listing: acme.listing,
         listedAt: '2026-12-01T10:02:00.000Z',
@@ -353,31 +418,39 @@ describe('SnapshotServiceImpl', () => {
 
     it('gives the reason of a failed last poll and the listing before it', async () => {
       track('acme-crm');
-      snapshots.findLast.mockResolvedValueOnce([aPoll(3, { outcome: 'FAILED', failure: 'RATE_LIMITED' })]);
-      snapshots.list.mockResolvedValueOnce([]);
-      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
-      snapshots.findPrevious.mockResolvedValueOnce(aPoll(2, { stateId: 5 }));
+      snapshots.find.mockResolvedValueOnce([aPoll(3, { outcome: 'FAILED', failure: 'RATE_LIMITED' })]);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 5 })]);
       states.find.mockResolvedValueOnce([acme]);
 
       const current = await service.current({ competitorId: 'acme-crm' });
 
-      expect(snapshots.findPrevious).toHaveBeenCalledWith({ competitorId: 'acme-crm' });
+      expect(snapshots.find).toHaveBeenNthCalledWith(4, {
+        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' } },
+        order: { by: 'id', direction: 'desc' },
+        limit: 1,
+      });
       expect(current).toMatchObject({
         listing: acme.listing,
         listedAt: '2026-12-01T10:02:00.000Z',
-        lastPoll: { fetchedAt: '2026-12-01T10:03:00.000Z', outcome: 'FAILED', failure: 'RATE_LIMITED' },
+        lastPoll: {
+          fetchedAt: '2026-12-01T10:03:00.000Z',
+          outcome: 'FAILED',
+          failure: 'RATE_LIMITED',
+        },
         notListed: null,
       });
     });
 
     it('says it is not listed when the last poll failed after not-listed polls, and gives the failure', async () => {
       track('acme-crm');
-      snapshots.findLast.mockResolvedValueOnce([aPoll(4, { outcome: 'FAILED', failure: 'TIMEOUT' })]);
-      snapshots.list.mockResolvedValueOnce([aPoll(2, { outcome: 'NOT_LISTED', changed: true })]);
-      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
-      snapshots.findPrevious.mockResolvedValueOnce(aPoll(3, { outcome: 'NOT_LISTED' }));
-      snapshots.findPrevious.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
-      snapshots.countNotListed.mockResolvedValueOnce(2);
+      snapshots.find.mockResolvedValueOnce([aPoll(4, { outcome: 'FAILED', failure: 'TIMEOUT' })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { outcome: 'NOT_LISTED', changed: true })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(3, { outcome: 'NOT_LISTED' })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
+      snapshots.count.mockResolvedValueOnce(2);
       states.find.mockResolvedValueOnce([acme]);
 
       const current = await service.current({ competitorId: 'acme-crm' });
@@ -385,16 +458,20 @@ describe('SnapshotServiceImpl', () => {
       expect(current).toMatchObject({
         listing: acme.listing,
         listedAt: '2026-12-01T10:01:00.000Z',
-        lastPoll: { fetchedAt: '2026-12-01T10:04:00.000Z', outcome: 'FAILED', failure: 'TIMEOUT' },
+        lastPoll: {
+          fetchedAt: '2026-12-01T10:04:00.000Z',
+          outcome: 'FAILED',
+          failure: 'TIMEOUT',
+        },
         notListed: { since: '2026-12-01T10:02:00.000Z', polls: 2 },
       });
     });
 
     it('keeps the time of the title and description when only the price amount changed', async () => {
       track('acme-crm');
-      snapshots.findLast.mockResolvedValueOnce([aPoll(3, { stateId: 6 })]);
-      snapshots.list.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
-      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      snapshots.find.mockResolvedValueOnce([aPoll(3, { stateId: 6 })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
       states.find.mockResolvedValueOnce([aState(5, aListing('$39/mo', 39)), aState(6, aListing('$49/mo', 49))]);
 
       const current = await service.current({ competitorId: 'acme-crm' });
@@ -409,27 +486,31 @@ describe('SnapshotServiceImpl', () => {
 
     it('has no listing when it was never listed, and counts its not-listed polls from the first', async () => {
       track('acme-crm');
-      snapshots.findLast.mockResolvedValueOnce([aPoll(2, { outcome: 'NOT_LISTED' })]);
-      snapshots.list.mockResolvedValueOnce([]);
-      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { outcome: 'NOT_LISTED' }));
-      snapshots.findPrevious.mockResolvedValueOnce(null);
-      snapshots.countNotListed.mockResolvedValueOnce(2);
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { outcome: 'NOT_LISTED' })]);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { outcome: 'NOT_LISTED' })]);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.count.mockResolvedValueOnce(2);
       states.find.mockResolvedValueOnce([]);
 
       const current = await service.current({ competitorId: 'acme-crm' });
 
       expect(current).toEqual({
         ...nothing,
-        lastPoll: { fetchedAt: '2026-12-01T10:02:00.000Z', outcome: 'NOT_LISTED', failure: null },
+        lastPoll: {
+          fetchedAt: '2026-12-01T10:02:00.000Z',
+          outcome: 'NOT_LISTED',
+          failure: null,
+        },
         notListed: { since: '2026-12-01T10:01:00.000Z', polls: 2 },
       });
     });
 
     it('has nothing for a competitor without polls', async () => {
       track('acme-crm');
-      snapshots.findLast.mockResolvedValueOnce([]);
-      snapshots.list.mockResolvedValueOnce([]);
-      snapshots.findFirst.mockResolvedValueOnce(null);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([]);
       states.find.mockResolvedValueOnce([]);
 
       const current = await service.current({ competitorId: 'acme-crm' });
@@ -439,17 +520,21 @@ describe('SnapshotServiceImpl', () => {
 
     it('has no listing when every poll failed', async () => {
       track('acme-crm');
-      snapshots.findLast.mockResolvedValueOnce([aPoll(2, { outcome: 'FAILED', failure: 'TIMEOUT' })]);
-      snapshots.list.mockResolvedValueOnce([]);
-      snapshots.findFirst.mockResolvedValueOnce(null);
-      snapshots.findPrevious.mockResolvedValueOnce(null);
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { outcome: 'FAILED', failure: 'TIMEOUT' })]);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([]);
       states.find.mockResolvedValueOnce([]);
 
       const current = await service.current({ competitorId: 'acme-crm' });
 
       expect(current).toEqual({
         ...nothing,
-        lastPoll: { fetchedAt: '2026-12-01T10:02:00.000Z', outcome: 'FAILED', failure: 'TIMEOUT' },
+        lastPoll: {
+          fetchedAt: '2026-12-01T10:02:00.000Z',
+          outcome: 'FAILED',
+          failure: 'TIMEOUT',
+        },
         notListed: null,
       });
     });
@@ -457,15 +542,31 @@ describe('SnapshotServiceImpl', () => {
 
   describe('lastPolls', () => {
     it('gives the newest finished poll of each competitor that has one', async () => {
-      snapshots.findLast.mockResolvedValueOnce([aPoll(2, { outcome: 'FAILED', failure: 'TIMEOUT' })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { outcome: 'FAILED', failure: 'TIMEOUT' })]);
+      snapshots.find.mockResolvedValueOnce([]);
 
-      const lastPolls = await service.lastPolls({ competitorIds: ['acme-crm', 'orbit-hr'] });
+      const lastPolls = await service.lastPolls({
+        competitorIds: ['acme-crm', 'orbit-hr'],
+      });
 
-      expect(snapshots.findLast).toHaveBeenCalledWith({ competitorIds: ['acme-crm', 'orbit-hr'] });
+      expect(snapshots.find).toHaveBeenNthCalledWith(1, {
+        where: { competitorId: 'acme-crm', status: 'POLLED' },
+        order: { by: 'id', direction: 'desc' },
+        limit: 1,
+      });
+      expect(snapshots.find).toHaveBeenNthCalledWith(2, {
+        where: { competitorId: 'orbit-hr', status: 'POLLED' },
+        order: { by: 'id', direction: 'desc' },
+        limit: 1,
+      });
       expect(lastPolls).toEqual([
         {
           competitorId: 'acme-crm',
-          lastPoll: { fetchedAt: '2026-12-01T10:02:00.000Z', outcome: 'FAILED', failure: 'TIMEOUT' },
+          lastPoll: {
+            fetchedAt: '2026-12-01T10:02:00.000Z',
+            outcome: 'FAILED',
+            failure: 'TIMEOUT',
+          },
         },
       ]);
     });
