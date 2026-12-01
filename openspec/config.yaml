@@ -1,0 +1,16 @@
+schema: spec-flow
+
+# Project facts for every artifact. The flow's own rules (brief, approval, test first, task groups)
+# live in openspec/schemas/spec-flow/schema.yaml and CLAUDE.md; keep only what is specific to this product.
+# This text is added to every `openspec instructions` answer, so keep it short: the stack, the layout
+# and the code rules are already in CLAUDE.md and .claude/rules/.
+context: |
+  CompetitorPulse: tracks competitor product listings, polls them on a schedule within the source's
+  global rate limit, stores every poll for at least 90 days, and asks an LLM (capped per day) for a
+  plain-English summary of changes that matter to a product manager. The assignment, with its
+  production numbers, is docs/instructions.md.
+
+# Per-artifact rules for this project (brief, specs, tasks), for example:
+# rules:
+#   specs:
+#     - 'Every API error scenario names the HTTP status'
