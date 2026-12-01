@@ -1,5 +1,12 @@
 import 'reflect-metadata';
-import { ErrorBodySchema, HealthResponseSchema } from '@competitor-pulse/contracts';
+import {
+  ErrorBodySchema,
+  HealthResponseSchema,
+  type FailureReason,
+  type PollOutcome,
+  type Snapshot,
+  SnapshotListSchema,
+} from '@competitor-pulse/contracts';
 import { NestServiceBootstrap, PinoLogger, ZodConfigLoader } from '@competitor-pulse/service-kit';
 import type { INestApplication } from '@nestjs/common';
 import { expect } from 'vitest';
@@ -8,10 +15,14 @@ import { AppModule } from '../../src/app/app.module.js';
 import { ServerConfigSchema } from '../../src/app/server.config.js';
 import { POLLING_LOOP, type PollingLoop } from '../../src/domain/polling/polling-loop.js';
 import type { FetchListingSourceResponse, ListingSource } from '../../src/domain/listing/listing-source.js';
+import { SNAPSHOT_REPOSITORY, type SnapshotRepository } from '../../src/domain/snapshot/snapshot-repository.js';
 import { MigratedDatabase } from '../migrated-database.js';
 
 /** The polling interval of the server under test; `advanceTime` moves the loop's clock past it. */
 export const POLL_INTERVAL_SECONDS = 60;
+/** The poll deadline and stuck margin of the server under test (the defaults of the config). */
+export const POLL_DEADLINE_SECONDS = 120;
+export const POLL_STUCK_MARGIN_SECONDS = 30;
 
 export class ServerUnderTest {
   /** The listing source, mocked at its port: tests stub its answers and read the requests it got. */
@@ -25,7 +36,7 @@ export class ServerUnderTest {
   /**
    * Starts a fresh PostgreSQL, migrates it with the app's migrations and starts the server the way main.ts does,
    * with a mocked listing source, an LLM that nobody listens on, and a polling loop that only runs when a test calls
-   * `tick`; its clock is the real one plus what `advanceTime` added.
+   * `tick`; its clock is the real one plus what `advanceTime` added (it only moves forward).
    */
   static async start(): Promise<ServerUnderTest> {
     const database = await MigratedDatabase.start();
@@ -37,6 +48,8 @@ export class ServerUnderTest {
         LLM_API_KEY: 'test-key',
         LLM_MODEL: 'test-model',
         POLL_INTERVAL_SECONDS: String(POLL_INTERVAL_SECONDS),
+        POLL_DEADLINE_SECONDS: String(POLL_DEADLINE_SECONDS),
+        POLL_STUCK_MARGIN_SECONDS: String(POLL_STUCK_MARGIN_SECONDS),
         SOURCE_REQUESTS_PER_SECOND: '1000',
       },
     }).load({ schema: ServerConfigSchema });
@@ -68,10 +81,9 @@ export class ServerUnderTest {
     return this.database.empty();
   }
 
-  /** Forgets the listing source's stubs and calls and puts the polling clock back to the real time. */
+  /** Forgets the listing source's stubs and calls; the polling clock is never moved back (the loop keeps its request spacing). */
   resetPolling(): void {
     mockReset(this.listingSource);
-    this.clockOffsetMs = 0;
   }
 
   /** Moves the polling clock forward; the polls already made keep their times. */
@@ -104,6 +116,37 @@ export class ServerUnderTest {
         ...fields,
       },
     };
+  }
+
+  /** The polls of a competitor as the timeline route answers them. */
+  async pollsOf(id: string, query = ''): Promise<Snapshot[]> {
+    const response = await this.get(`/api/competitors/${id}/snapshots${query}`);
+    expect(response.status).toBe(200);
+    return SnapshotListSchema.parse(await response.json());
+  }
+
+  /** Stores a finished poll (not listed unless told otherwise) that no route can make at that time. */
+  async seedPoll(req: {
+    competitorId: string;
+    fetchedAt: Date;
+    outcome?: PollOutcome;
+    failure?: FailureReason;
+  }): Promise<void> {
+    const snapshots = this.provider<SnapshotRepository>(SNAPSHOT_REPOSITORY);
+    const poll = await snapshots.add({ competitorId: req.competitorId });
+    await snapshots.finish({
+      id: poll.id,
+      fetchedAt: req.fetchedAt,
+      outcome: req.outcome ?? 'NOT_LISTED',
+      failure: req.failure ?? null,
+      stateId: null,
+      changed: false,
+    });
+  }
+
+  /** Stores a poll that is still in progress, started now. */
+  async seedPollInProgress(req: { competitorId: string }): Promise<void> {
+    await this.provider<SnapshotRepository>(SNAPSHOT_REPOSITORY).add({ competitorId: req.competitorId });
   }
 
   /** A provider of the app, for data that no route can create. */

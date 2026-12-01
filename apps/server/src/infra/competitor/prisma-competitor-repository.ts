@@ -3,6 +3,8 @@ import type {
   CompetitorRepository,
   CreateCompetitorRepositoryRequest,
   CreateCompetitorRepositoryResponse,
+  FindCompetitorRepositoryRequest,
+  FindCompetitorRepositoryResponse,
   ListCompetitorRepositoryResponse,
   RemoveCompetitorRepositoryRequest,
   RemoveCompetitorRepositoryResponse,
@@ -50,6 +52,10 @@ export class PrismaCompetitorRepository implements CompetitorRepository {
       }
       throw error;
     }
+  }
+
+  find(req: FindCompetitorRepositoryRequest): Promise<FindCompetitorRepositoryResponse> {
+    return this.d.prisma.competitor.findFirst({ where: { id: req.id }, select: COMPETITOR_FIELDS });
   }
 
   list(): Promise<ListCompetitorRepositoryResponse> {

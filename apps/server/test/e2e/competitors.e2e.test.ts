@@ -1,6 +1,5 @@
 import { CompetitorListSchema, CompetitorSchema, ErrorBodySchema } from '@competitor-pulse/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { SNAPSHOT_REPOSITORY, type SnapshotRepository } from '../../src/domain/snapshot/snapshot-repository.js';
 import { ServerUnderTest } from './server-under-test.js';
 
 describe('competitors', () => {
@@ -14,14 +13,14 @@ describe('competitors', () => {
 
   beforeEach(() => server.emptyDatabase());
 
-  async function listedIds(): Promise<string[]> {
+  async function listed() {
     const response = await server.get('/api/competitors');
     expect(response.status).toBe(200);
-    return CompetitorListSchema.parse(await response.json()).map((competitor) => competitor.id);
+    return CompetitorListSchema.parse(await response.json());
   }
 
-  async function listed() {
-    return CompetitorListSchema.parse(await (await server.get('/api/competitors')).json());
+  async function listedIds(): Promise<string[]> {
+    return (await listed()).map((competitor) => competitor.id);
   }
 
   async function add(id: string): Promise<{ id: string; createdAt: string }> {
@@ -62,7 +61,11 @@ describe('competitors', () => {
 
       const statuses = responses.map((response) => response.status).sort();
       expect(statuses).toEqual([201, 409]);
-      await server.expectErrorBody(responses.find((response) => response.status === 409)!, 409, 'CONFLICT');
+      await server.expectErrorBody(
+        responses.find((response) => response.status === 409)!,
+        409,
+        'CONFLICT',
+      );
       expect(await listedIds()).toEqual(['acme-crm']);
     });
 
@@ -113,24 +116,12 @@ describe('competitors', () => {
     it('The last poll of each competitor', async () => {
       await server.track('acme-crm');
       await server.track('orbit-hr');
-      const snapshots = server.provider<SnapshotRepository>(SNAPSHOT_REPOSITORY);
-      const older = await snapshots.add({ competitorId: 'acme-crm' });
-      await snapshots.finish({
-        id: older.id,
-        fetchedAt: new Date('2026-12-01T10:00:00.000Z'),
-        outcome: 'NOT_LISTED',
-        failure: null,
-        stateId: null,
-        changed: false,
-      });
-      const newer = await snapshots.add({ competitorId: 'acme-crm' });
-      await snapshots.finish({
-        id: newer.id,
+      await server.seedPoll({ competitorId: 'acme-crm', fetchedAt: new Date('2026-12-01T10:00:00.000Z') });
+      await server.seedPoll({
+        competitorId: 'acme-crm',
         fetchedAt: new Date('2026-12-01T10:15:00.000Z'),
         outcome: 'FAILED',
         failure: 'TIMEOUT',
-        stateId: null,
-        changed: false,
       });
 
       const competitors = await listed();
@@ -177,7 +168,11 @@ describe('competitors', () => {
 
       const statuses = responses.map((response) => response.status).sort();
       expect(statuses).toEqual([204, 404]);
-      await server.expectErrorBody(responses.find((response) => response.status === 404)!, 404, 'NOT_FOUND');
+      await server.expectErrorBody(
+        responses.find((response) => response.status === 404)!,
+        404,
+        'NOT_FOUND',
+      );
     });
 
     it('Remove an id with special characters', async () => {
@@ -202,7 +197,7 @@ describe('competitors', () => {
       expect(await listed()).toEqual([first]);
     });
 
-    it('two adds of a removed id at once bring it back once', async () => {
+    it('Two adds of a removed id at once', async () => {
       const first = await add('acme-crm');
       await server.delete('/api/competitors/acme-crm');
 
@@ -213,7 +208,11 @@ describe('competitors', () => {
 
       const statuses = responses.map((response) => response.status).sort();
       expect(statuses).toEqual([201, 409]);
-      await server.expectErrorBody(responses.find((response) => response.status === 409)!, 409, 'CONFLICT');
+      await server.expectErrorBody(
+        responses.find((response) => response.status === 409)!,
+        409,
+        'CONFLICT',
+      );
       expect(await listed()).toEqual([first]);
     });
   });

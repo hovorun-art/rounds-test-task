@@ -54,11 +54,12 @@ export class SnapshotServiceImpl implements SnapshotService {
     });
   }
 
+  /** A price changes only on a changed poll, so the first poll and the changed ones are enough. */
   async prices(req: PricesSnapshotServiceRequest): Promise<PricesSnapshotServiceResponse> {
     await this.requireTracked(req.competitorId);
-    const polls = (await this.d.snapshots.list({ competitorId: req.competitorId, order: 'OLDEST' })).filter(
-      (poll) => poll.outcome !== 'FAILED',
-    );
+    const first = await this.d.snapshots.findFirst({ competitorId: req.competitorId });
+    const changed = await this.d.snapshots.list({ competitorId: req.competitorId, changed: true, order: 'OLDEST' });
+    const polls = first === null ? [] : [first, ...changed];
     const listings = await this.findListings(polls);
     const points: PricePoint[] = [];
     let lastKey: string | undefined;
@@ -82,8 +83,7 @@ export class SnapshotServiceImpl implements SnapshotService {
   }
 
   private async requireTracked(competitorId: string): Promise<void> {
-    const tracked = await this.d.competitors.list();
-    if (!tracked.some((competitor) => competitor.id === competitorId)) {
+    if ((await this.d.competitors.find({ id: competitorId })) === null) {
       throw new CompetitorNotTrackedError({ id: competitorId });
     }
   }

@@ -56,6 +56,21 @@ describe('PrismaCompetitorRepository', () => {
     ]);
   });
 
+  it('finds a row that is not deleted by its id', async () => {
+    const created = await repository.create({ id: 'acme-crm' });
+    await repository.create({ id: 'orbit-hr' });
+
+    expect(await repository.find({ id: 'acme-crm' })).toEqual(created);
+  });
+
+  it('finds nothing for an unknown id or a deleted row', async () => {
+    await repository.create({ id: 'acme-crm' });
+    await repository.remove({ id: 'acme-crm' });
+
+    expect(await repository.find({ id: 'acme-crm' })).toBeNull();
+    expect(await repository.find({ id: 'orbit-hr' })).toBeNull();
+  });
+
   it('answers true when removing a tracked id', async () => {
     await repository.create({ id: 'acme-crm' });
 

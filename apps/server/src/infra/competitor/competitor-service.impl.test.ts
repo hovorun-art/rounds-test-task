@@ -25,7 +25,20 @@ describe('CompetitorServiceImpl', () => {
     const added = await service.add({ id: 'acme-crm' });
 
     expect(added).toEqual({ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null });
+    expect(competitors.create).toHaveBeenCalledWith({ id: 'acme-crm' });
     expect(competitors.update).not.toHaveBeenCalled();
+  });
+
+  it('adds a removed id with the last poll of its history', async () => {
+    competitors.create.mockResolvedValueOnce(null);
+    competitors.update.mockResolvedValueOnce({ id: 'acme-crm', createdAt: FIRST_ADDED });
+    const lastPoll = { fetchedAt: '2026-12-01T12:00:00.000Z', outcome: 'NOT_LISTED', failure: null } as const;
+    snapshots.lastPolls.mockResolvedValueOnce([{ competitorId: 'acme-crm', lastPoll }]);
+
+    const added = await service.add({ id: 'acme-crm' });
+
+    expect(snapshots.lastPolls).toHaveBeenCalledWith({ competitorIds: ['acme-crm'] });
+    expect(added.lastPoll).toEqual(lastPoll);
   });
 
   it('brings back a removed id with the createdAt of its first add', async () => {
@@ -43,7 +56,9 @@ describe('CompetitorServiceImpl', () => {
     competitors.create.mockResolvedValueOnce(null);
     competitors.update.mockResolvedValueOnce(null);
 
-    await expect(service.add({ id: 'acme-crm' })).rejects.toThrow(new CompetitorAlreadyTrackedError({ id: 'acme-crm' }));
+    await expect(service.add({ id: 'acme-crm' })).rejects.toThrow(
+      new CompetitorAlreadyTrackedError({ id: 'acme-crm' }),
+    );
   });
 
   it('lists competitors with ISO times in the order of the repository and their last poll', async () => {

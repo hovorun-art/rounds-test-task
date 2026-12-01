@@ -14,6 +14,11 @@ const aListing = (priceText: string, amount: number): Listing => ({
   price: { text: priceText, amount, currency: 'USD', period: 'MONTH' },
 });
 
+const aUnreadablePriceListing = (priceText: string): Listing => ({
+  ...aListing(priceText, 0),
+  price: { text: priceText, amount: null, currency: null, period: null },
+});
+
 const aState = (id: number, listing: Listing): ListingStateRecord => ({
   id,
   competitorId: 'acme-crm',
@@ -47,12 +52,12 @@ describe('SnapshotServiceImpl', () => {
   });
 
   function track(id: string) {
-    competitors.list.mockResolvedValueOnce([{ id, createdAt: new Date('2026-12-01T09:00:00.000Z') }]);
+    competitors.find.mockResolvedValueOnce({ id, createdAt: new Date('2026-12-01T09:00:00.000Z') });
   }
 
   describe('list', () => {
     it('refuses an id not tracked', async () => {
-      track('orbit-hr');
+      competitors.find.mockResolvedValueOnce(null);
 
       await expect(service.list({ competitorId: 'acme-crm' })).rejects.toThrow(
         new CompetitorNotTrackedError({ id: 'acme-crm' }),
@@ -97,14 +102,37 @@ describe('SnapshotServiceImpl', () => {
       ]);
     });
 
+    it('carries what was before a changed poll when it was not listed', async () => {
+      track('acme-crm');
+      snapshots.list.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
+      snapshots.findPrevious.mockResolvedValueOnce(aPoll(1, { outcome: 'NOT_LISTED' }));
+      states.findByIds.mockResolvedValueOnce([aState(6, aListing('$59/mo', 59))]);
+
+      const [changed] = await service.list({ competitorId: 'acme-crm', changed: true });
+
+      expect(changed?.previous).toEqual({ outcome: 'NOT_LISTED', listing: null });
+    });
+
+    it('passes the changed filter to the poll list', async () => {
+      track('acme-crm');
+      snapshots.list.mockResolvedValueOnce([]);
+      states.findByIds.mockResolvedValueOnce([]);
+
+      await service.list({ competitorId: 'acme-crm', changed: true });
+
+      expect(snapshots.list).toHaveBeenCalledWith({
+        competitorId: 'acme-crm',
+        before: undefined,
+        changed: true,
+        limit: 100,
+      });
+    });
+
     it('carries what was before a changed poll', async () => {
       track('acme-crm');
       snapshots.list.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
       snapshots.findPrevious.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
-      states.findByIds.mockResolvedValueOnce([
-        aState(5, aListing('$49/mo', 49)),
-        aState(6, aListing('$59/mo', 59)),
-      ]);
+      states.findByIds.mockResolvedValueOnce([aState(5, aListing('$49/mo', 49)), aState(6, aListing('$59/mo', 59))]);
 
       const [changed] = await service.list({ competitorId: 'acme-crm', changed: true });
 
@@ -115,7 +143,7 @@ describe('SnapshotServiceImpl', () => {
 
   describe('prices', () => {
     it('refuses an id not tracked', async () => {
-      track('orbit-hr');
+      competitors.find.mockResolvedValueOnce(null);
 
       await expect(service.prices({ competitorId: 'acme-crm' })).rejects.toThrow(
         new CompetitorNotTrackedError({ id: 'acme-crm' }),
@@ -124,21 +152,17 @@ describe('SnapshotServiceImpl', () => {
 
     it('holds a point at the first poll and at each change of the price or of being listed', async () => {
       track('acme-crm');
+      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
       snapshots.list.mockResolvedValueOnce([
-        aPoll(1, { stateId: 5 }),
-        aPoll(2, { stateId: 5 }),
-        aPoll(3, { outcome: 'FAILED', failure: 'TIMEOUT' }),
-        aPoll(4, { stateId: 6 }),
-        aPoll(5, { outcome: 'NOT_LISTED' }),
+        aPoll(4, { stateId: 6, changed: true }),
+        aPoll(5, { outcome: 'NOT_LISTED', changed: true }),
       ]);
-      states.findByIds.mockResolvedValueOnce([
-        aState(5, aListing('$39/mo', 39)),
-        aState(6, aListing('$49/mo', 49)),
-      ]);
+      states.findByIds.mockResolvedValueOnce([aState(5, aListing('$39/mo', 39)), aState(6, aListing('$49/mo', 49))]);
 
       const points = await service.prices({ competitorId: 'acme-crm' });
 
-      expect(snapshots.list).toHaveBeenCalledWith({ competitorId: 'acme-crm', order: 'OLDEST' });
+      expect(snapshots.findFirst).toHaveBeenCalledWith({ competitorId: 'acme-crm' });
+      expect(snapshots.list).toHaveBeenCalledWith({ competitorId: 'acme-crm', changed: true, order: 'OLDEST' });
       expect(points.map((point) => [point.fetchedAt, point.price?.text ?? null])).toEqual([
         ['2026-12-01T10:01:00.000Z', '$39/mo'],
         ['2026-12-01T10:04:00.000Z', '$49/mo'],
@@ -148,15 +172,70 @@ describe('SnapshotServiceImpl', () => {
 
     it('holds no point for a new listing with the same price', async () => {
       track('acme-crm');
-      snapshots.list.mockResolvedValueOnce([aPoll(1, { stateId: 5 }), aPoll(2, { stateId: 6, changed: true })]);
+      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      snapshots.list.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
+      states.findByIds.mockResolvedValueOnce([aState(5, aListing('$39/mo', 39)), aState(6, aListing('$39.00/mo', 39))]);
+
+      const points = await service.prices({ competitorId: 'acme-crm' });
+
+      expect(points.map((point) => [point.fetchedAt, point.price?.text])).toEqual([
+        ['2026-12-01T10:01:00.000Z', '$39/mo'],
+      ]);
+    });
+
+    it('holds a point when the period changes at the same amount', async () => {
+      track('acme-crm');
+      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      snapshots.list.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
       states.findByIds.mockResolvedValueOnce([
         aState(5, aListing('$39/mo', 39)),
-        aState(6, aListing('$39.00/mo', 39)),
+        aState(6, {
+          ...aListing('$39/yr', 39),
+          price: { text: '$39/yr', amount: 39, currency: 'USD', period: 'YEAR' },
+        }),
       ]);
 
       const points = await service.prices({ competitorId: 'acme-crm' });
 
-      expect(points).toHaveLength(1);
+      expect(points.map((point) => point.price?.text)).toEqual(['$39/mo', '$39/yr']);
+    });
+
+    it('holds a point when a listing comes back after not being listed', async () => {
+      track('acme-crm');
+      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { outcome: 'NOT_LISTED' }));
+      snapshots.list.mockResolvedValueOnce([aPoll(2, { stateId: 5, changed: true })]);
+      states.findByIds.mockResolvedValueOnce([aState(5, aListing('$39/mo', 39))]);
+
+      const points = await service.prices({ competitorId: 'acme-crm' });
+
+      expect(points.map((point) => point.price?.text ?? null)).toEqual([null, '$39/mo']);
+    });
+
+    it('compares an unreadable price as text', async () => {
+      track('acme-crm');
+      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      snapshots.list.mockResolvedValueOnce([
+        aPoll(2, { stateId: 6, changed: true }),
+        aPoll(3, { stateId: 7, changed: true }),
+      ]);
+      states.findByIds.mockResolvedValueOnce([
+        aState(5, aUnreadablePriceListing('Contact sales')),
+        aState(6, aUnreadablePriceListing('Contact sales')),
+        aState(7, aUnreadablePriceListing('Contact us')),
+      ]);
+
+      const points = await service.prices({ competitorId: 'acme-crm' });
+
+      expect(points.map((point) => point.price?.text)).toEqual(['Contact sales', 'Contact us']);
+    });
+
+    it('answers no points for a competitor without a finished poll that is not failed', async () => {
+      track('acme-crm');
+      snapshots.findFirst.mockResolvedValueOnce(null);
+      snapshots.list.mockResolvedValueOnce([]);
+      states.findByIds.mockResolvedValueOnce([]);
+
+      expect(await service.prices({ competitorId: 'acme-crm' })).toEqual([]);
     });
   });
 
@@ -166,6 +245,7 @@ describe('SnapshotServiceImpl', () => {
 
       const lastPolls = await service.lastPolls({ competitorIds: ['acme-crm', 'orbit-hr'] });
 
+      expect(snapshots.findLast).toHaveBeenCalledWith({ competitorIds: ['acme-crm', 'orbit-hr'] });
       expect(lastPolls).toEqual([
         {
           competitorId: 'acme-crm',
