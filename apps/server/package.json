@@ -12,7 +12,7 @@
     "test:integration": "vitest run --passWithNoTests int.test.ts",
     "test:e2e": "vitest run --passWithNoTests e2e.test.ts",
     "start": "tsx --tsconfig ../../tsconfig.json src/main.ts",
-    "dev": "tsx watch --tsconfig ../../tsconfig.json src/main.ts"
+    "dev": "tsx watch --env-file=dev.env --tsconfig ../../tsconfig.json src/main.ts"
   },
   "dependencies": {
     "@competitor-pulse/contracts": "*",

@@ -24,6 +24,13 @@ describe('compose config', () => {
     expect(compose.services['mock-llm'].ports[0].published).toBe('4001');
   });
 
+  // npm run dev runs the server on the host against this database.
+  it('Database is reachable from the host', async () => {
+    const compose = await resolveCompose();
+
+    expect(compose.services.postgres.ports[0]).toMatchObject({ target: 5432, published: '54320' });
+  });
+
   it('Every app service is built from the project', async () => {
     const compose = await resolveCompose();
 
