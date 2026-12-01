@@ -370,6 +370,43 @@ describe('SnapshotServiceImpl', () => {
       });
     });
 
+    it('says it is not listed when the last poll failed after not-listed polls, and gives the failure', async () => {
+      track('acme-crm');
+      snapshots.findLast.mockResolvedValueOnce([aPoll(4, { outcome: 'FAILED', failure: 'TIMEOUT' })]);
+      snapshots.list.mockResolvedValueOnce([aPoll(2, { outcome: 'NOT_LISTED', changed: true })]);
+      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      snapshots.findPrevious.mockResolvedValueOnce(aPoll(3, { outcome: 'NOT_LISTED' }));
+      snapshots.findPrevious.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      snapshots.countNotListed.mockResolvedValueOnce(2);
+      states.findByIds.mockResolvedValueOnce([acme]);
+
+      const current = await service.current({ competitorId: 'acme-crm' });
+
+      expect(current).toMatchObject({
+        listing: acme.listing,
+        listedAt: '2026-12-01T10:01:00.000Z',
+        lastPoll: { fetchedAt: '2026-12-01T10:04:00.000Z', outcome: 'FAILED', failure: 'TIMEOUT' },
+        notListed: { since: '2026-12-01T10:02:00.000Z', polls: 2 },
+      });
+    });
+
+    it('keeps the time of the title and description when only the price amount changed', async () => {
+      track('acme-crm');
+      snapshots.findLast.mockResolvedValueOnce([aPoll(3, { stateId: 6 })]);
+      snapshots.list.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
+      snapshots.findFirst.mockResolvedValueOnce(aPoll(1, { stateId: 5 }));
+      states.findByIds.mockResolvedValueOnce([aState(5, aListing('$39/mo', 39)), aState(6, aListing('$49/mo', 49))]);
+
+      const current = await service.current({ competitorId: 'acme-crm' });
+
+      expect(current.since).toEqual({
+        title: '2026-12-01T10:01:00.000Z',
+        tagline: '2026-12-01T10:01:00.000Z',
+        description: '2026-12-01T10:01:00.000Z',
+        price: '2026-12-01T10:02:00.000Z',
+      });
+    });
+
     it('has no listing when it was never listed, and counts its not-listed polls from the first', async () => {
       track('acme-crm');
       snapshots.findLast.mockResolvedValueOnce([aPoll(2, { outcome: 'NOT_LISTED' })]);

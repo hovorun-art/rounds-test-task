@@ -235,6 +235,25 @@ describe('competitor snapshots', () => {
       });
     });
 
+    it('Not listed now keeps the last listing and says since when', async () => {
+      await server.track('acme-crm');
+      await server.pollOnce({ answer: server.listed({ tagline: 'Sell more' }) });
+      await server.pollOnce({ answer: { kind: 'NOT_LISTED' } });
+      await server.pollOnce({ answer: { kind: 'NOT_LISTED' } });
+      await server.pollOnce({ answer: { kind: 'NOT_LISTED' } });
+      const polls = await server.pollsOf('acme-crm');
+
+      const response = await server.get('/api/competitors/acme-crm/current');
+
+      expect(response.status).toBe(200);
+      expect(CurrentListingSchema.parse(await response.json())).toMatchObject({
+        listing: { tagline: 'Sell more' },
+        listedAt: polls[3]!.fetchedAt,
+        lastPoll: { outcome: 'NOT_LISTED', failure: null },
+        notListed: { since: polls[2]!.fetchedAt, polls: 3 },
+      });
+    });
+
     it('Current listing of an id not tracked', async () => {
       const response = await server.get('/api/competitors/acme-crm/current');
 
