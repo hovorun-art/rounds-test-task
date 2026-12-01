@@ -1,0 +1,14 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test:integration": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../../{apps,packages,docker}/**",
+        "../../compose.yaml",
+        "!../../{apps,packages}/**/*.test.{ts,tsx}",
+        "!../../apps/*/test/**"
+      ]
+    }
+  }
+}

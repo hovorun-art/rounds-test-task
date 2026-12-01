@@ -32,11 +32,11 @@ Owns: apps/web/** (except package.json) · Depends on: 1 · Done when: npm run c
 
 Owns: compose.yaml, apps/server/Dockerfile, apps/web/Dockerfile, apps/web/nginx.conf, docker/**, tests/support/** (except package.json), tests/system-e2e/** (except package.json) · Depends on: 2, 3 · Done when: npm run check:full
 
-- [ ] 4.1 Test "Compose defines every service", "Server starts after the database is ready", "Defaults use the bundled services", "Listing source URL is overridden", "LLM provider is overridden" (tests/system-e2e/compose-config.int.test.ts, resolving with docker compose config)
-- [ ] 4.2 compose.yaml: postgres (healthcheck), server (depends on postgres healthy, env defaults with ${VAR:-default} overrides), web, listing-source on 4002, mock-llm on 4001
-- [ ] 4.3 Test "Listing source image answers health" and "Mock LLM image answers stats" (tests/system-e2e/provided-images.int.test.ts)
-- [ ] 4.4 docker/listing-source.Dockerfile (node:26-alpine) and docker/mock-llm.Dockerfile (python:3.13-alpine) that copy the provided apps unchanged
-- [ ] 4.5 Test "Server image migrates on start" (tests/system-e2e/server-image.int.test.ts, against a Testcontainers PostgreSQL)
-- [ ] 4.6 apps/server/Dockerfile (node:26-alpine, multi-stage build of the workspace)
-- [ ] 4.7 Test "Web origin forwards the API" (tests/system-e2e/web-image.int.test.ts)
-- [ ] 4.8 apps/web/Dockerfile (node:26-alpine build, nginx:alpine serve) and apps/web/nginx.conf proxying /api to the server
+- [x] 4.1 Test "Compose defines every service", "Server starts after the database is ready", "Defaults use the bundled services", "Listing source URL is overridden", "LLM provider is overridden" (tests/system-e2e/compose-config.int.test.ts, resolving with docker compose config)
+- [x] 4.2 compose.yaml: postgres (healthcheck), server (depends on postgres healthy, env defaults with ${VAR:-default} overrides), web, listing-source on 4002, mock-llm on 4001
+- [x] 4.3 Test "Listing source image answers health" and "Mock LLM image answers stats" (tests/system-e2e/provided-images.int.test.ts)
+- [x] 4.4 docker/listing-source.Dockerfile (node:26-alpine) and docker/mock-llm.Dockerfile (python:3.13-alpine) that copy the provided apps unchanged
+- [x] 4.5 Test "Server image migrates on start" (tests/system-e2e/server-image.int.test.ts, against a Testcontainers PostgreSQL)
+- [x] 4.6 apps/server/Dockerfile (node:26-alpine, multi-stage build of the workspace)
+- [x] 4.7 Test "Web origin forwards the API" (tests/system-e2e/web-image.int.test.ts)
+- [x] 4.8 apps/web/Dockerfile (node:26-alpine build, nginx:alpine serve) and apps/web/nginx.conf proxying /api to the server
