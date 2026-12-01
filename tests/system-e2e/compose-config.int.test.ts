@@ -6,8 +6,9 @@ import { describe, expect, it } from 'vitest';
 const composeFile = resolve(import.meta.dirname, '../../compose.yaml');
 
 async function resolveCompose(overrides: Record<string, string> = {}) {
-  const noOverrides = { LISTING_SOURCE_BASE_URL: '', LLM_BASE_URL: '', LLM_API_KEY: '', LLM_MODEL: '' };
-  const { stdout } = await promisify(execFile)('docker', ['compose', '-f', composeFile, 'config', '--format', 'json'], {
+  const noOverrides = { COMPOSE_PROJECT_NAME: '', LISTING_SOURCE_BASE_URL: '', LLM_BASE_URL: '', LLM_API_KEY: '', LLM_MODEL: '' };
+  const args = ['compose', '-f', composeFile, '--env-file', '/dev/null', 'config', '--format', 'json'];
+  const { stdout } = await promisify(execFile)('docker', args, {
     env: { ...process.env, ...noOverrides, ...overrides },
   });
   return JSON.parse(stdout);
@@ -21,6 +22,17 @@ describe('compose config', () => {
     expect(Object.keys(compose.services).sort()).toEqual(['listing-source', 'mock-llm', 'postgres', 'server', 'web']);
     expect(compose.services['listing-source'].ports[0].published).toBe('4002');
     expect(compose.services['mock-llm'].ports[0].published).toBe('4001');
+  });
+
+  it('Every app service is built from the project', async () => {
+    const compose = await resolveCompose();
+
+    expect(compose.services).toMatchObject({
+      server: { build: { dockerfile: 'apps/server/Dockerfile' } },
+      web: { build: { dockerfile: 'apps/web/Dockerfile' } },
+      'listing-source': { build: { dockerfile: 'docker/listing-source.Dockerfile' } },
+      'mock-llm': { build: { dockerfile: 'docker/mock-llm.Dockerfile' } },
+    });
   });
 
   it('Server starts after the database is ready', async () => {

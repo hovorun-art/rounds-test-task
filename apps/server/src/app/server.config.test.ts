@@ -16,6 +16,21 @@ describe('ServerConfigSchema', () => {
     expect(config.PORT).toBe(3000);
   });
 
+  it('Missing variable', () => {
+    const result = ServerConfigSchema.safeParse({ ...validEnv, LISTING_SOURCE_BASE_URL: undefined });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['LISTING_SOURCE_BASE_URL']]);
+  });
+
+  it.each([
+    ['LISTING_SOURCE_BASE_URL', 'not a url'],
+    ['LLM_BASE_URL', 'not a url'],
+  ])('Invalid URL: %s', (variable, value) => {
+    const result = ServerConfigSchema.safeParse({ ...validEnv, [variable]: value });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([[variable]]);
+  });
+
   it.each([
     ['DATABASE_URL that is not a URL', { DATABASE_URL: 'postgres' }, 'DATABASE_URL'],
     ['an empty LLM_API_KEY', { LLM_API_KEY: '' }, 'LLM_API_KEY'],

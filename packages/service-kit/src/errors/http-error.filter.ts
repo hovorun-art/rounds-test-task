@@ -26,6 +26,10 @@ export class HttpErrorFilter implements ExceptionFilter {
     if (error instanceof HttpException && error.getStatus() === 404) {
       return { code: 'NOT_FOUND', message: error.message, details: {} };
     }
+    // Any other client error Nest raises itself (a malformed JSON body, for one) is the client's, not ours.
+    if (error instanceof HttpException && error.getStatus() < 500) {
+      return { code: 'VALIDATION_FAILED', message: error.message, details: {} };
+    }
     this.logger.error({ message: 'Unhandled error', details: { error: String(error) } });
     return { code: 'INTERNAL', message: 'Internal server error', details: {} };
   }

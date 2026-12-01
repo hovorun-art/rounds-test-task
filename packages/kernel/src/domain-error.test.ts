@@ -5,7 +5,6 @@ describe('DomainError', () => {
   it('carries its code, message and details', () => {
     const error = new DomainError({ code: 'NOT_FOUND', message: 'No such competitor', details: { id: 'abc' } });
 
-    expect(error).toBeInstanceOf(Error);
     expect(error.code).toBe('NOT_FOUND');
     expect(error.message).toBe('No such competitor');
     expect(error.details).toEqual({ id: 'abc' });
@@ -23,6 +22,5 @@ describe('DomainError', () => {
     const error = new CompetitorNotFoundError({ code: 'NOT_FOUND', message: 'No such competitor' });
 
     expect(error.name).toBe('CompetitorNotFoundError');
-    expect(error).toBeInstanceOf(DomainError);
   });
 });

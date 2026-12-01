@@ -10,14 +10,8 @@ describe('health', () => {
 
   afterAll(() => server.stop());
 
-  it('Health answers ok', async () => {
-    const response = await server.get('/api/health');
-
-    await server.expectHealthOk(response);
-  });
-
-  it('Health does not depend on the listing source', async () => {
-    // The server under test is configured with a listing source and an LLM that nobody listens on.
+  // The server under test runs with a database, a listing source and an LLM that nobody listens on.
+  it('Health answers ok (Health does not depend on the listing source)', async () => {
     const response = await server.get('/api/health');
 
     await server.expectHealthOk(response);
@@ -29,8 +23,8 @@ describe('health', () => {
     await server.expectErrorBody(response, 404, 'NOT_FOUND');
   });
 
-  it('Health response has security headers', async () => {
-    const response = await server.get('/api/health');
+  it.each(['/api/health', '/api/does-not-exist'])('Health response has security headers: %s', async (path) => {
+    const response = await server.get(path);
 
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
   });
