@@ -82,5 +82,5 @@ Owns: apps/server/src/domain/snapshot/**, apps/server/src/infra/snapshot/**, app
 
 Owns: apps/web/src/** · Depends on: 6 · Done when: npm run check
 
-- [ ] 8.1 Test "Current listing card", "Current listing when not listed", "Current listing when the last poll failed" and the description toggle (features/timeline/competitor-timeline-page.test.tsx or a test of the card's own file)
-- [ ] 8.2 The card after `design/Timeline.dc.html` ("Current listing") and `design/TimelineStates.dc.html` ("Current listing when the last poll isn't OK"), above the price chart, read from `/current`, without the promo banner row; texts in the locale files
+- [x] 8.1 Test "Current listing card", "Current listing when not listed", "Current listing when the last poll failed" and the description toggle (features/timeline/competitor-timeline-page.test.tsx or a test of the card's own file)
+- [x] 8.2 The card after `design/Timeline.dc.html` ("Current listing") and `design/TimelineStates.dc.html` ("Current listing when the last poll isn't OK"), above the price chart, read from `/current`, without the promo banner row; texts in the locale files

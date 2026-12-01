@@ -60,6 +60,14 @@ function aChangedPoll(fetchedAt: string, listing: Listing | null, before: Listin
   });
 }
 
+const NO_CURRENT_LISTING = {
+  listing: null,
+  listedAt: null,
+  since: { title: null, tagline: null, description: null, price: null },
+  lastPoll: null,
+  notListed: null,
+};
+
 type Served = {
   polls?: Snapshot[];
   prices?: PricePoint[];
@@ -73,6 +81,7 @@ function serveTimeline({ polls = [], prices = [], lastPollMinutesAgo = 4, lastPo
   const lastPoll = { fetchedAt, outcome: lastPollOutcome, failure: null };
   testServer.use(
     http.get('/api/competitors', () => HttpResponse.json([{ id: 'acme-crm', createdAt: SINCE, lastPoll }])),
+    http.get('/api/competitors/acme-crm/current', () => HttpResponse.json(NO_CURRENT_LISTING)),
     http.get('/api/competitors/acme-crm/prices', () => HttpResponse.json(prices)),
     http.get('/api/competitors/acme-crm/snapshots', ({ request }) =>
       HttpResponse.json(new URL(request.url).searchParams.get('changed') === 'true' ? polls.filter((poll) => poll.changed) : polls),

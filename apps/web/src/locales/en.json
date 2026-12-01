@@ -60,6 +60,18 @@
     "absent": "Not set",
     "showFull": "Show full description",
     "hideFull": "Hide full description",
+    "now": {
+      "title": "Current listing",
+      "live": "Live · as of {{time}}",
+      "lastSuccessful": "Last successful snapshot · {{time}}",
+      "changed": "Changed {{time}}",
+      "since": "since {{date}}",
+      "notFound": "Listing not found (404) since {{time}}.",
+      "notFoundPolls_one": "{{count}} poll in a row. Below is how it looked before it was removed.",
+      "notFoundPolls_other": "{{count}} polls in a row. Below is how it looked before it was removed.",
+      "failed": "Last poll failed · {{time}}.",
+      "period": { "MONTH": "month", "YEAR": "year" }
+    },
     "priceDelta": "{{delta}} since {{date}}",
     "fields": { "title": "Title", "tagline": "Tagline", "description": "Description", "price": "Price", "status": "Status" },
     "status": { "LISTED": "OK", "NOT_LISTED": "Not found (404)", "FAILED": "Failed" },

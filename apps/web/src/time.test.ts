@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatDate, formatDateTime, formatMonthDay, formatTime, timeAgo } from './time';
+import { formatDate, formatDateTime, formatMonthDay, formatTime, isWithinDay, timeAgo } from './time';
 
 const NOW = '2026-03-05T12:00:00.000Z';
 
@@ -54,5 +54,24 @@ describe('timeAgo', () => {
 
   it('measures from a given time instead of now', () => {
     expect(timeAgo('2026-03-05T11:56:00.000Z', new Date('2026-03-05T11:58:00.000Z').getTime())).toBe('2 minutes ago');
+  });
+});
+
+describe('isWithinDay', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is true for a time less than 24 hours back', () => {
+    expect(isWithinDay('2026-03-04T12:01:00.000Z')).toBe(true);
+  });
+
+  it('is false for a time 24 hours back or more', () => {
+    expect(isWithinDay('2026-03-04T12:00:00.000Z')).toBe(false);
   });
 });

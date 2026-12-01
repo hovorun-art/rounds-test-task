@@ -5,6 +5,7 @@ import { AppShell } from '../../app-shell';
 import { formatDate, formatMonthDay, timeAgo } from '../../time';
 import { errorCodeOf } from '../competitors/competitors-api';
 import { useCompetitors } from '../competitors/use-competitors';
+import { CurrentListingCard } from './current-listing-card';
 import { PriceChart } from './price-chart';
 import { formatDelta, priceDelta } from './price-delta';
 import { buildEntries } from './timeline-entries';
@@ -50,6 +51,8 @@ export function CompetitorTimelinePage() {
           </p>
         )}
       </div>
+
+      <CurrentListingCard id={id} />
 
       {prices.data && prices.data.length > 0 && (
         <section className="card price-card" aria-labelledby="price-heading">

@@ -19,6 +19,11 @@ export const formatTime = (iso: string) => format(iso, { hour: '2-digit', minute
 export const formatDateTime = (iso: string) =>
   format(iso, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
+/** Whether a time is less than 24 hours back from now. */
+export function isWithinDay(iso: string, now = Date.now()): boolean {
+  return now - new Date(iso).getTime() < UNITS[0][1];
+}
+
 /** "4 minutes ago": the largest unit that fits, down to the minute, rounded down. */
 export function timeAgo(iso: string, now = Date.now()): string {
   const elapsed = Math.max(0, now - new Date(iso).getTime());

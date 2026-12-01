@@ -1,4 +1,6 @@
 import {
+  type CurrentListing,
+  CurrentListingSchema,
   type PricePointList,
   PricePointListSchema,
   type SnapshotList,
@@ -25,4 +27,9 @@ export async function listSnapshots(id: string, query: Pick<SnapshotListQuery, '
 export async function listPrices(id: string): Promise<PricePointList> {
   const response = await send(`${competitorPath(id)}/prices`);
   return PricePointListSchema.parse(await response.json());
+}
+
+export async function getCurrentListing(id: string): Promise<CurrentListing> {
+  const response = await send(`${competitorPath(id)}/current`);
+  return CurrentListingSchema.parse(await response.json());
 }

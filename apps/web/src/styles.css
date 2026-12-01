@@ -567,3 +567,111 @@ a:focus-visible,
 .load-older {
   align-self: center;
 }
+
+/* Current listing card */
+.now-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+}
+.now-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+.now-head h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.now-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.now-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.now-notice {
+  display: flex;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.now-notice-gone {
+  border: 1px dashed #a3a3a3;
+  background: var(--background);
+}
+.now-notice-failed {
+  border: 1px solid #fed7aa;
+  background: #fff7ed;
+}
+.now-notice strong {
+  font-weight: 500;
+}
+.now-notice-failed strong {
+  color: var(--warning);
+}
+.now-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+}
+.now-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.now-title {
+  font-weight: 500;
+}
+.now-price {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.now-since {
+  white-space: nowrap;
+}
+.now-changed {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: #eff4ff;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.now-description {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.now-description p {
+  line-height: 1.6;
+  color: #262626;
+}
+.now-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

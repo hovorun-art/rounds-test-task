@@ -1,5 +1,9 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { listPrices, listSnapshots, PAGE_SIZE } from './timeline-api';
+import { getCurrentListing, listPrices, listSnapshots, PAGE_SIZE } from './timeline-api';
+
+export function useCurrentListing(id: string) {
+  return useQuery({ queryKey: ['competitors', id, 'current'], queryFn: () => getCurrentListing(id) });
+}
 
 export function usePrices(id: string) {
   return useQuery({ queryKey: ['competitors', id, 'prices'], queryFn: () => listPrices(id) });
