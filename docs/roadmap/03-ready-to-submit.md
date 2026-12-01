@@ -7,7 +7,7 @@ system from the README alone.
 
 | Change | Intent | Depends on | Status |
 | --- | --- | --- | --- |
-| `production-capacity` | Make polling, the LLM cap and the history storage hold up for the production numbers, and settle what to do where they do not fit together | `llm-change-summary` | planned |
+| `production-capacity` | Make polling, the LLM cap and the history storage hold up for the production numbers, and settle what to do where they do not fit together; includes the due read and the list's last poll, which read the latest poll of every competitor over the whole snapshots table | `llm-change-summary` | planned |
 | `readme` | The README the assignment asks for: running, the LLM option, the source URL, the main decisions and alternatives, what was left out, the AI tools used, and that the polling cycle stretches when the competitors do not fit the source rate (6000 at 4 per second: about 25 minutes) (a `docs/` branch, not a change) | `production-capacity` | planned |
 
 ## Open questions
