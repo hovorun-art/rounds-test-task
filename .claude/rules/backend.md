@@ -64,9 +64,13 @@ contracts, and only `*.module.ts` files import `infra/` to wire it. ESLint
 - Use cases: one `<Entity>Service` per entity users act on, never a plural or a feature name
   (`PositionService`, not `Positions`; `CatalogItemService`, not `SupplyCatalog`). Token
   `<ENTITY>_SERVICE`, file `<entity>-service.ts`, implementation `<Entity>ServiceImpl`.
-- Data: one `<Entity>Repository` per entity, over that entity's one table, and only plain CRUD:
-  create, find, list with simple filters, update (a state condition is a simple filter of it), remove
-  (a soft delete). No checks, no diffs, no joins or writes
+- Data: one `<Entity>Repository` per entity, over that entity's one table, and only plain CRUD with
+  these method names: `create`, `find({ where, order?, limit? })` (returns rows; one row is
+  `limit: 1`), `update({ where, data })` (returns the number of rows changed; a state condition is a
+  field of `where`), `delete({ where })` (a soft delete) and `count({ where })`; a repository has only
+  the ones its callers use. `where` is a plain typed filter of the table's own fields. No
+  domain-named finders (`findPrevious`, `countNotListed`): what "previous" or "a run" means is a
+  filter the service builds. No checks, no diffs, no joins or writes
   of another table, no transactions across tables. That logic lives in a service over the
   repositories (`PositionService` combines `PositionRepository` and `PositionItemRepository`).
 - Only repositories touch tables; other code, another feature's service included, reads and writes
