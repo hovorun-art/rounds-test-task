@@ -15,3 +15,15 @@ with the polls that changed something that matters marked.
 
 - [ ] What happens when a user adds an id the source does not know (reject, or track and wait for it).
 - [ ] What counts as a change that matters (which fields, how formats are compared, how partial listings and delisting are treated).
+- [ ] The queue between polling and post-processing: a table in PostgreSQL (`FOR UPDATE SKIP LOCKED`, written in the snapshot's transaction) or a separate broker.
+- [ ] How much the raw `JSONB` costs at 52 million polls in 90 days, and whether identical raw payloads are stored once by hash.
+- [ ] What to do with fields beyond title, tagline, price and description (e.g. `promoBanner`, which changes on almost every poll): ignore, or track as a separate signal once it is stable over several polls.
+
+## Agreed direction (2026-12-01, with the user)
+
+- Every poll is stored, failed and `404` ones included, with its reason; only the comparison skips them.
+- The source is a black box: decisions come from the data it returns, never from its code.
+- Text is normalized (whitespace, HTML entities) before it is compared; a missing, empty or `null` field is not a change, the comparison is against the last complete state.
+- The price is stored structured (amount, currency, period) for charts over time. A strict parser accepts a price only when it finds exactly one amount, one currency and one period; anything else goes to the LLM as a fallback, cached by the raw string so one new format costs one call.
+- A snapshot keeps the raw response as `JSONB` beside the parsed columns, so a better parser can reprocess history later.
+- Polling and storing are separated from the post-processing (LLM summaries, LLM price fallback), as two queues would be: a poll is stored first, the post-processing picks it up apart from the poll.
