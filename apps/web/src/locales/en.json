@@ -1,3 +1,17 @@
 {
-  "app": { "name": "CompetitorPulse" }
+  "app": { "name": "CompetitorPulse" },
+  "competitors": {
+    "idLabel": "Competitor id",
+    "add": "Add",
+    "remove": "Remove {{id}}",
+    "listLabel": "Tracked competitors",
+    "empty": "No competitors are tracked yet.",
+    "loadError": "The competitors could not be loaded.",
+    "addError": {
+      "CONFLICT": "This competitor is already tracked.",
+      "VALIDATION_FAILED": "An id cannot be empty, \".\" or \"..\", contain \"/\" or control characters, or be longer than 100 characters.",
+      "NOT_FOUND": "The competitor could not be added.",
+      "INTERNAL": "The competitor could not be added."
+    }
+  }
 }

@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { AddCompetitorRequestSchema, CompetitorListSchema } from './competitor.js';
+
+describe('AddCompetitorRequestSchema', () => {
+  it('Surrounding spaces are stripped', () => {
+    const request = AddCompetitorRequestSchema.parse({ id: '  acme-crm ' });
+
+    expect(request).toEqual({ id: 'acme-crm' });
+  });
+
+  it('Any characters but a slash are accepted', () => {
+    const request = AddCompetitorRequestSchema.parse({ id: 'Acme CRM_2.0' });
+
+    expect(request).toEqual({ id: 'Acme CRM_2.0' });
+  });
+
+  it.each([['...'], ['a.'], ['Ärger 😀']])('accepts the id %s', (id) => {
+    expect(AddCompetitorRequestSchema.parse({ id })).toEqual({ id });
+  });
+
+  it('accepts an id of exactly 100 characters', () => {
+    const id = 'a'.repeat(100);
+
+    expect(AddCompetitorRequestSchema.parse({ id })).toEqual({ id });
+  });
+
+  it('strips the spaces before it counts the 100 characters', () => {
+    const id = 'a'.repeat(100);
+
+    expect(AddCompetitorRequestSchema.parse({ id: `  ${id}  ` })).toEqual({ id });
+  });
+
+  it.each([
+    ['an empty id', { id: '' }],
+    ['an id of only spaces', { id: '   ' }],
+    ['an id with a slash', { id: 'acme/crm' }],
+    ['the id "."', { id: '.' }],
+    ['the id ".."', { id: '..' }],
+    ['an id with a NUL', { id: 'acme\u0000crm' }],
+    ['an id with a tab', { id: 'acme\tcrm' }],
+    ['an id with a DEL', { id: 'acme\u007Fcrm' }],
+    ['an id with a lone surrogate', { id: 'acme\uD800crm' }],
+    ['an id longer than 100 characters', { id: 'a'.repeat(101) }],
+    ['an id that is not a string', { id: 42 }],
+    ['a body without an id', {}],
+  ])('Invalid id is refused: %s', (_case, body) => {
+    const result = AddCompetitorRequestSchema.safeParse(body);
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['id']]);
+  });
+});
+
+describe('CompetitorListSchema', () => {
+  it('accepts a list of competitors', () => {
+    const list = [{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z' }];
+
+    expect(CompetitorListSchema.parse(list)).toEqual(list);
+  });
+
+  it.each([
+    ['not an ISO time', 'yesterday'],
+    ['not in UTC', '2026-12-01T12:00:00+02:00'],
+  ])('rejects a createdAt that is %s', (_case, createdAt) => {
+    const result = CompetitorListSchema.safeParse([{ id: 'acme-crm', createdAt }]);
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([[0, 'createdAt']]);
+  });
+});

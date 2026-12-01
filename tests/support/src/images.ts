@@ -3,6 +3,9 @@ import { resolve } from 'node:path';
 
 const repositoryRoot = resolve(import.meta.dirname, '../../..');
 
+/** The PostgreSQL image the tests start, the same as the one in compose.yaml. */
+export const POSTGRES_IMAGE = 'postgres:18-alpine';
+
 /** The images `docker compose build` makes: the Compose project name, then the service. */
 export const IMAGES = {
   server: 'competitor-pulse-server',
