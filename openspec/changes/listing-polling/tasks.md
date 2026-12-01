@@ -26,14 +26,14 @@ Owns: apps/server/src/infra/listing/listing-normalizer.impl*.ts, apps/server/src
 
 Owns: apps/server/src/infra/listing/http-listing-source*.ts, apps/server/src/infra/polling/** · Depends on: 1 · Done when: npm run check
 
-- [ ] 3.1 Test "Failures are kept with their reason", and that `200`, `404` and `429` with `Retry-After` give a listing, not listed and rate limited (http-listing-source.int.test.ts, against a local HTTP server)
-- [ ] 3.2 `HttpListingSource`: `GET <LISTING_SOURCE_BASE_URL>/listings/<encoded id>` with the request timeout, answer classified into the `ListingSource` answer
-- [ ] 3.3 Test "A field change is a change", "Same listing is not a change", "A missing field is a change", "Delisted and back are changes", "The first poll is not a change", "Failed polls are skipped" (infra/polling/competitor-poll.impl.test.ts)
-- [ ] 3.4 `CompetitorPollImpl`: add the POLLING poll, ask the source, find or add the state, decide `changed` against the last finished poll that is not FAILED, finish only while still POLLING
-- [ ] 3.5 Test "A 429 retry is the same poll", "Still rate limited at the deadline", "A late answer does not finish a swept poll" (competitor-poll.impl.test.ts)
-- [ ] 3.6 429 handling in `CompetitorPollImpl`: report the wait to the loop, retry while a request can still end by the deadline, else finish as `RATE_LIMITED`
-- [ ] 3.7 Test "Requests are spaced by the rate", "A 429 pauses all polling", "Never polled and longest waiting go first", "A hanging source does not hold up others", "A poll left by a crash is finished" (polling-loop.impl.test.ts, fake Clock and Sleeper)
-- [ ] 3.8 `PollingLoopImpl`: due competitors (tracked, no start within the interval, none POLLING) oldest start first, requests started at the rate without waiting for earlier answers, a global pause on 429, the stuck-poll sweep, start and stop
+- [x] 3.1 Test "Failures are kept with their reason", and that `200`, `404` and `429` with `Retry-After` give a listing, not listed and rate limited (http-listing-source.int.test.ts, against a local HTTP server)
+- [x] 3.2 `HttpListingSource`: `GET <LISTING_SOURCE_BASE_URL>/listings/<encoded id>` with the request timeout, answer classified into the `ListingSource` answer
+- [x] 3.3 Test "A field change is a change", "Same listing is not a change", "A missing field is a change", "Delisted and back are changes", "The first poll is not a change", "Failed polls are skipped" (infra/polling/competitor-poll.impl.test.ts)
+- [x] 3.4 `CompetitorPollImpl`: add the POLLING poll, ask the source, find or add the state, decide `changed` against the last finished poll that is not FAILED, finish only while still POLLING
+- [x] 3.5 Test "A 429 retry is the same poll", "Still rate limited at the deadline", "A late answer does not finish a swept poll" (competitor-poll.impl.test.ts)
+- [x] 3.6 429 handling in `CompetitorPollImpl`: report the wait to the loop, retry while a request can still end by the deadline, else finish as `RATE_LIMITED`
+- [x] 3.7 Test "Requests are spaced by the rate", "A 429 pauses all polling", "Never polled and longest waiting go first", "A hanging source does not hold up others", "A poll left by a crash is finished" (polling-loop.impl.test.ts, fake Clock and Sleeper)
+- [x] 3.8 `PollingLoopImpl`: due competitors (tracked, no start within the interval, none POLLING) oldest start first, requests started at the rate without waiting for earlier answers, a global pause on 429, the stuck-poll sweep, start and stop
 
 ## 4. API, wiring and backend e2e
 
