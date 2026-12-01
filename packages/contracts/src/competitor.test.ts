@@ -14,7 +14,7 @@ describe('AddCompetitorRequestSchema', () => {
     expect(request).toEqual({ id: 'Acme CRM_2.0' });
   });
 
-  it.each([['...'], ['a.'], ['Ärger 😀']])('accepts the id %s', (id) => {
+  it.each([['...'], ['a.'], ['Ärger 😀'], ['acme~crm']])('accepts the id %s', (id) => {
     expect(AddCompetitorRequestSchema.parse({ id })).toEqual({ id });
   });
 
@@ -40,6 +40,7 @@ describe('AddCompetitorRequestSchema', () => {
     ['an id with a tab', { id: 'acme\tcrm' }],
     ['an id with a line break', { id: 'acme\ncrm' }],
     ['the id "." in spaces', { id: ' . ' }],
+    ['an id with U+001F', { id: 'acme\u001Fcrm' }],
     ['an id with a DEL', { id: 'acme\u007Fcrm' }],
     ['an id with a lone surrogate', { id: 'acme\uD800crm' }],
     ['an id longer than 100 characters', { id: 'a'.repeat(101) }],
@@ -61,6 +62,13 @@ describe('CompetitorListSchema', () => {
 
   it('accepts an empty list', () => {
     expect(CompetitorListSchema.parse([])).toEqual([]);
+  });
+
+  it('accepts a competitor whose last poll was listed', () => {
+    const lastPoll = { fetchedAt: '2026-12-01T10:15:00.000Z', outcome: 'LISTED', failure: null };
+    const list = [{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll }];
+
+    expect(CompetitorListSchema.parse(list)).toEqual(list);
   });
 
   it('accepts a competitor whose last poll failed', () => {
