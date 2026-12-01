@@ -73,6 +73,7 @@ describe('SnapshotServiceImpl', () => {
       const page = await service.list({ competitorId: 'acme-crm', before });
 
       expect(snapshots.list).toHaveBeenCalledWith({ competitorId: 'acme-crm', before, changed: undefined, limit: 100 });
+      expect(snapshots.findPrevious).not.toHaveBeenCalled();
       expect(page).toEqual([
         {
           id: '2',
@@ -137,6 +138,7 @@ describe('SnapshotServiceImpl', () => {
       const [changed] = await service.list({ competitorId: 'acme-crm', changed: true });
 
       expect(snapshots.findPrevious).toHaveBeenCalledWith({ competitorId: 'acme-crm', beforeId: 2n });
+      expect(states.findByIds).toHaveBeenCalledWith({ ids: [6, 5] });
       expect(changed?.previous).toEqual({ outcome: 'LISTED', listing: aListing('$49/mo', 49) });
     });
   });

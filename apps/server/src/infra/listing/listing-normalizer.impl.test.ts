@@ -123,6 +123,7 @@ describe('ListingNormalizerImpl', () => {
   describe('A changed field changes the hash', () => {
     it.each([
       { field: 'title', value: 'Acme CRM Pro' },
+      { field: 'tagline', value: 'CRM for teams' },
       { field: 'description', value: 'Track leads and deals' },
       { field: 'price', value: '$49/mo' },
     ])('differs when the $field differs', ({ field, value }) => {

@@ -126,6 +126,7 @@ describe('CompetitorPollImpl', () => {
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
+      expect(states.find).toHaveBeenCalledWith({ competitorId: 'acme-crm', hash: 'hash-1' });
       expect(snapshots.finish).toHaveBeenCalledWith(expect.objectContaining({ stateId: 1, changed: false }));
     });
 
@@ -262,6 +263,22 @@ describe('CompetitorPollImpl', () => {
         competitorId: 'acme-crm',
       });
       expect(snapshots.add).toHaveBeenCalledTimes(1);
+      expect(snapshots.finish).toHaveBeenCalledWith(expect.objectContaining({ id: 7n, outcome: 'LISTED' }));
+    });
+
+    it('waits for each of two 429s and finishes listed when the third answer is a listing', async () => {
+      const onWait = vi.fn(async () => undefined);
+      source.fetch
+        .mockResolvedValueOnce({ kind: 'RATE_LIMITED', retryAfterSeconds: 5 })
+        .mockResolvedValueOnce({ kind: 'RATE_LIMITED', retryAfterSeconds: 5 });
+      clockSays('2026-12-01T10:00:05.000Z', '2026-12-01T10:00:10.000Z', FINISHED.toISOString());
+      sourceListsTitle('Acme', aState(1, 'Acme'));
+      snapshots.findPrevious.mockResolvedValueOnce(null);
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited: onWait });
+
+      expect(onWait).toHaveBeenCalledTimes(2);
+      expect(source.fetch).toHaveBeenCalledTimes(3);
       expect(snapshots.finish).toHaveBeenCalledWith(expect.objectContaining({ id: 7n, outcome: 'LISTED' }));
     });
 
