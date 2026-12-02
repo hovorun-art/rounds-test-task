@@ -29,9 +29,11 @@ export class CapacityRunner {
   async run(): Promise<string> {
     const midnight = new Date(Math.floor(Date.now() / DAY_MS) * DAY_MS + DAY_MS);
     const startedAt = new Date(midnight.getTime() - LEAD_SECONDS * 1000);
+    const stack = new ComposeStack();
+    console.log('Building the images and migrating the database');
+    await stack.prepare();
     const client = new Client({ connectionString: this.p.databaseUrl });
     await client.connect();
-    const stack = new ComposeStack();
     try {
       console.log(`Seeding ${SEEDED_DAYS} days up to ${startedAt.toISOString()}`);
       const competitors = Math.max(1, Math.round(FULL_COMPETITORS * this.p.scale));
