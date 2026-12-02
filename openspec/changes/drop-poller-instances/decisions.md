@@ -1,0 +1,8 @@
+# Decisions: drop-poller-instances
+
+- 2026-12-02 Remove the split of the competitors between instances and its config; the poller uses SOURCE_REQUESTS_PER_SECOND directly - why: one instance keeps up with 6000 competitors at the source's rate, so the split is unused complexity; instead of: keeping the split with a default of one instance; by: user
+- 2026-12-02 Keep the schedule, rate limiter, stuck-poll sweep, summarizer and the cross-process guards (partition advisory lock, LLM daily budget, summary leases) - why: they protect against two processes during a deploy, not against a split; instead of: removing them with the split; by: user
+- 2026-12-02 Leave infra/polling/competitor-poll.impl.ts, infra/summary and infra/snapshot untouched - why: summary-by-two-snapshots rewrites them in another worktree; instead of: editing them here; by: user
+- 2026-12-02 In the e2e block "one of two instances" remove only the split test; keep the spacing and partition-days-ahead tests on their own configured server, the spacing expected at 250 ms for 4 requests a second - why: they cover the rate and the partition job, not the split, and need a server with their own config; instead of: deleting the whole block and losing that coverage; by: agent (technical)
+- 2026-12-02 No README, .env example, compose.yaml or tools/ change - why: none of them mentions POLL_INSTANCE_* or the poller's instances (the "instance" hits in docs/deploy.md and infra/aws are the EC2 host); instead of: -; by: agent (technical)
+- 2026-12-02 Build sequentially - why: a small change; instead of: parallel groups; by: user
