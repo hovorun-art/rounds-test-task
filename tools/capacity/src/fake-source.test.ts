@@ -5,6 +5,10 @@ import { SystemClock } from '@competitor-pulse/kernel';
 
 const ID = 'competitor-00001';
 const START = new Date('2026-12-01T23:58:00Z');
+/** The second competitor-00007 answers 502, and the one 4 s later 500, as the generator test shows. */
+const GATEWAY_FAILURE_AT = new Date(1_800_000_001_000);
+/** The moment competitor-00007's tagline moves to its second revision. */
+const TAGLINE_REVISION_2_AT = new Date(457_727_000);
 const noFaults = { failureRate: 0, partialRate: 0, delistedRate: 0 };
 
 let source: FakeSource | undefined;
@@ -62,12 +66,32 @@ describe('FakeSource', () => {
     expect(response.status).toBe(404);
   });
 
-  it('A failing answer is a 5xx', async () => {
-    const url = await aSource({ faults: { failureRate: 1 } });
+  it('A failing answer is the status and body the generator gives', async () => {
+    const url = await aSource({ start: new Date(1_800_000_004_000), faults: { failureRate: 1 } });
 
-    const response = await fetch(`${url}/listings/${ID}`);
+    const response = await fetch(`${url}/listings/competitor-00007`);
 
-    expect(response.status).toBeGreaterThanOrEqual(500);
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe('{"error":"internal_error"}');
+  });
+
+  it('A bad gateway answer is an HTML page', async () => {
+    const url = await aSource({ start: GATEWAY_FAILURE_AT, faults: { failureRate: 1 } });
+
+    const response = await fetch(`${url}/listings/competitor-00007`);
+
+    expect(response.status).toBe(502);
+    expect(response.headers.get('content-type')).toBe('text/html');
+    expect(await response.text()).toBe('<html><body><h1>502 Bad Gateway</h1></body></html>');
+  });
+
+  it('A malformed percent-encoded id answers 404 and the source keeps running', async () => {
+    const url = await aSource();
+
+    const response = await fetch(`${url}/listings/%E0%A4%A`);
+
+    expect(response.status).toBe(404);
+    expect(await statusOf(url, '/health')).toBe(200);
   });
 
   it('Requests above the global rate answer 429', async () => {
@@ -91,6 +115,26 @@ describe('FakeSource', () => {
     expect(await statusOf(url)).toBe(200);
   });
 
+  it('A request is still limited just before the bucket has refilled', async () => {
+    const url = await aSource({ rate: 2 });
+    await statusOf(url);
+    await statusOf(url);
+    await statusOf(url);
+
+    vi.advanceTimersByTime(499);
+
+    expect(await statusOf(url)).toBe(429);
+  });
+
+  it('The bucket holds no more than one second of requests however long it was idle', async () => {
+    const url = await aSource({ rate: 2 });
+
+    vi.advanceTimersByTime(10_000);
+
+    const statuses = [await statusOf(url), await statusOf(url), await statusOf(url)];
+    expect(statuses).toEqual([200, 200, 429]);
+  });
+
   it('A limited answer says to retry after a second at a fast rate', async () => {
     const url = await aSource({ rate: 2 });
     await statusOf(url);
@@ -112,7 +156,7 @@ describe('FakeSource', () => {
   });
 
   it('The clock runs faster than real time at a speed above one', async () => {
-    const start = new Date(457_727_000 - 30_000);
+    const start = new Date(TAGLINE_REVISION_2_AT.getTime() - 30_000);
     const url = await aSource({ start, speed: 60, faults: { formatVariants: false } });
 
     vi.advanceTimersByTime(1000);
@@ -161,6 +205,16 @@ describe('FakeSource', () => {
     expect(response.status).toBe(404);
   });
 
+  it('Unknown routes and requests that are not a GET are not counted', async () => {
+    const url = await aSource();
+    await fetch(`${url}/nothing`);
+    await fetch(`${url}/listings/${ID}`, { method: 'POST' });
+
+    const stats = await (await fetch(`${url}/stats`)).json();
+
+    expect(stats).toEqual({ requests: 0, byStatus: {} });
+  });
+
   it('Health and stats requests are not counted', async () => {
     const url = await aSource();
     await fetch(`${url}/health`);
@@ -183,13 +237,21 @@ describe('FakeSource', () => {
 
   it('The listing follows the configured clock', async () => {
     const url = await aSource({ faults: { formatVariants: false } });
-    const generator = new ListingGenerator(noFaults);
-    const seconds = Math.floor(START.getTime() / 1000);
 
-    const body = (await (await fetch(`${url}/listings/${ID}`)).json()) as { title: string };
+    const body = await (await fetch(`${url}/listings/${ID}`)).json();
 
-    const expected = generator.listing(ID, generator.versionAt(ID, seconds)).title;
-    expect(body.title.replace(/\s+/g, ' ').trim()).toBe(expected);
+    expect(body).toEqual({
+      id: ID,
+      title: 'Competitor 00001 r5415',
+      tagline: 'Tagline 5416 of Competitor 00001',
+      price: '$93/mo',
+      description: 'Competitor 00001 description, revision 5416. Track leads & deals in one place.',
+      renderedAt: '2026-12-01T23:58:00.000Z',
+      requestId: expect.any(String),
+      promoBanner: null,
+      viewerCount: expect.any(Number),
+      cache: expect.any(Object),
+    });
   });
 
   it('Stats count the requests by status', async () => {

@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import type { PriceParserFallback } from '../../domain/listing/price-parser-fallback.js';
 import { NotImplementedPriceParserFallback } from '../summary/not-implemented-price-parser-fallback.js';
+import { Sha256ListingHasher } from '@competitor-pulse/kernel';
 import { ListingNormalizerImpl } from './listing-normalizer.impl.js';
+
+const listingHasher = new Sha256ListingHasher();
 
 const aRaw = (fields: Record<string, unknown> = {}) => ({
   title: 'Acme CRM',
@@ -18,6 +21,7 @@ describe('ListingNormalizerImpl', () => {
   beforeEach(() => {
     normalizer = new ListingNormalizerImpl({
       priceParserFallback: new NotImplementedPriceParserFallback(),
+      listingHasher,
     });
   });
 
@@ -28,7 +32,7 @@ describe('ListingNormalizerImpl', () => {
         throw new Error('not implemented');
       });
 
-      new ListingNormalizerImpl({ priceParserFallback: fallback }).normalize({
+      new ListingNormalizerImpl({ priceParserFallback: fallback, listingHasher }).normalize({
         raw: aRaw({ price: 'Contact sales' }),
       });
 
@@ -58,6 +62,7 @@ describe('ListingNormalizerImpl', () => {
 
       const { listing } = new ListingNormalizerImpl({
         priceParserFallback: fallback,
+        listingHasher,
       }).normalize({
         raw: aRaw({ price: 'about ninety-nine dollars a month' }),
       });
@@ -78,7 +83,7 @@ describe('ListingNormalizerImpl', () => {
     ])('does not ask the fallback for %s', (_case, fields) => {
       const fallback = mockDeep<PriceParserFallback>();
 
-      new ListingNormalizerImpl({ priceParserFallback: fallback }).normalize({
+      new ListingNormalizerImpl({ priceParserFallback: fallback, listingHasher }).normalize({
         raw: aRaw(fields),
       });
 

@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
 import { decodeHTML } from 'entities';
 import type { Listing, Price } from '@competitor-pulse/contracts';
+import type { ListingHasher } from '@competitor-pulse/kernel';
 import type {
   ListingNormalizer,
   NormalizeListingNormalizerRequest,
@@ -20,6 +20,7 @@ const CURRENCY_OF_SYMBOL: Record<string, string> = {
 export interface ListingNormalizerImplDeps {
   /** Reads a price the strict parser cannot. */
   priceParserFallback: PriceParserFallback;
+  listingHasher: ListingHasher;
 }
 
 export class ListingNormalizerImpl implements ListingNormalizer {
@@ -32,7 +33,7 @@ export class ListingNormalizerImpl implements ListingNormalizer {
       description: this.text(req.raw.description),
       price: this.price(this.text(req.raw.price)),
     };
-    return { listing, hash: this.hash(listing) };
+    return { listing, hash: this.d.listingHasher.hash(listing) };
   }
 
   private text(value: unknown): string | null {
@@ -78,13 +79,5 @@ export class ListingNormalizerImpl implements ListingNormalizer {
     } catch {
       return unread;
     }
-  }
-
-  /** The parsed price is compared; the text only when the price could not be read. */
-  private hash(listing: Listing): string {
-    const { text, amount, currency, period } = listing.price;
-    const price = amount === null ? { text } : { amount, currency, period };
-    const compared = [listing.title, listing.tagline, listing.description, price];
-    return createHash('sha256').update(JSON.stringify(compared)).digest('hex');
   }
 }

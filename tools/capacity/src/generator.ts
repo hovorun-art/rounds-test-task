@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { Sha256ListingHasher } from '@competitor-pulse/kernel';
 
 export interface GeneratorConfig {
   /** Changes of price, tagline, description or title a competitor goes through a day, on average. */
@@ -42,6 +43,7 @@ const FAILURES = [
  */
 export class ListingGenerator {
   private readonly config: GeneratorConfig;
+  private readonly hasher = new Sha256ListingHasher();
 
   constructor(config: Partial<GeneratorConfig> = {}) {
     this.config = {
@@ -97,9 +99,7 @@ export class ListingGenerator {
 
   /** The hash the server stores for a listing it reads as `listing`. */
   hashOf(listing: GeneratedListing): string {
-    const { amount, currency, period } = listing.price;
-    const compared = [listing.title, listing.tagline, listing.description, { amount, currency, period }];
-    return createHash('sha256').update(JSON.stringify(compared)).digest('hex');
+    return this.hasher.hash(listing);
   }
 
   /** What the source answers for an id at a second. */

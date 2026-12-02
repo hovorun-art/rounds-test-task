@@ -1,4 +1,4 @@
-import { type Clock, CLOCK, SLEEPER, type Sleeper } from '@competitor-pulse/kernel';
+import { type Clock, CLOCK, SLEEPER, type Sleeper, Sha256ListingHasher } from '@competitor-pulse/kernel';
 import { LOGGER, type Logger } from '@competitor-pulse/service-kit';
 import {
   type BeforeApplicationShutdown,
@@ -87,7 +87,7 @@ export class PollingModule {
         {
           provide: LISTING_NORMALIZER,
           inject: [PRICE_PARSER_FALLBACK],
-          useFactory: (priceParserFallback: PriceParserFallback) => new ListingNormalizerImpl({ priceParserFallback }),
+          useFactory: (priceParserFallback: PriceParserFallback) => new ListingNormalizerImpl({ priceParserFallback, listingHasher: new Sha256ListingHasher() }),
         },
         {
           provide: LISTING_SOURCE,

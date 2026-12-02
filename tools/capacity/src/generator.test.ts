@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { type Answer, type GeneratedListing, ListingGenerator } from './generator.js';
 
@@ -64,7 +63,8 @@ describe('ListingGenerator', () => {
     const first = generator.listing('competitor-00001', 3);
     const second = generator.listing('competitor-00002', 3);
 
-    expect(first).not.toEqual(second);
+    expect(first.price).toEqual({ amount: 78, currency: 'USD', period: 'MONTH' });
+    expect(second.price).toEqual({ amount: 18, currency: 'EUR', period: 'MONTH' });
   });
 
   it('Equal listings have the same hash', () => {
@@ -158,6 +158,7 @@ describe('ListingGenerator', () => {
     const body = bodyOf(generator.answer(ID, SECONDS + 11));
 
     expect(body.description).toBe('Competitor 00007 description, revision 4237. Track leads & deals in one place.');
+    expect(body.price).toBe('€52/mo');
   });
 
   it.each([
@@ -223,7 +224,7 @@ describe('ListingGenerator', () => {
     expect(generator.answer(ID, 1_800_000_000)).toEqual({ kind: 'not-listed' });
   });
 
-  it('The hash is the sha256 of the compared fields the server hashes', () => {
+  it('The hash of a listing is the one the server stores for it', () => {
     const generator = new ListingGenerator();
     const listing = {
       title: 'Acme',
@@ -232,11 +233,44 @@ describe('ListingGenerator', () => {
       price: { amount: 10, currency: 'USD', period: 'MONTH' as const },
     };
 
-    const hash = generator.hashOf(listing);
+    expect(generator.hashOf(listing)).toBe('a4f2b39a93a16b6db896221154e79627030512803d9b8ac4856456bef1fea8d9');
+  });
 
-    const expected = createHash('sha256')
-      .update('["Acme","Tag","Desc",{"amount":10,"currency":"USD","period":"MONTH"}]')
-      .digest('hex');
-    expect(hash).toBe(expected);
+  it.each([
+    { seconds: SECONDS, price: 'EUR 52 per month' },
+    { seconds: SECONDS + 2, price: '€52 / month' },
+    { seconds: SECONDS + 5, price: '€52.00/mo' },
+    { seconds: SECONDS + 11, price: '€52/mo' },
+  ])('A price at second $seconds is written $price', ({ seconds, price }) => {
+    const generator = new ListingGenerator({ ...clean });
+
+    const body = bodyOf(generator.answer(ID, seconds));
+
+    expect(body.price).toBe(price);
+  });
+
+  it('A competitor changes four times a day, give or take a quarter', () => {
+    const generator = new ListingGenerator({ changesPerDay: 4 });
+
+    expect(generator.timing(ID).period).toBe(26_552);
+  });
+
+  it.each([
+    { index: 0, id: 'competitor-00001' },
+    { index: 5999, id: 'competitor-06000' },
+  ])('The competitor at index $index is $id', ({ index, id }) => {
+    expect(new ListingGenerator().idOf(index)).toBe(id);
+  });
+
+  it('A delisted competitor is not listed even when every answer would fail', () => {
+    const generator = new ListingGenerator({ delistedRate: 1, failureRate: 1, partialRate: 1 });
+
+    expect(generator.answer(ID, SECONDS)).toEqual({ kind: 'not-listed' });
+  });
+
+  it('A failure wins over a partial answer', () => {
+    const generator = new ListingGenerator({ delistedRate: 0, failureRate: 1, partialRate: 1 });
+
+    expect(generator.answer(ID, SECONDS)).toEqual({ kind: 'failure', status: 503, body: '{"error":"service_unavailable"}' });
   });
 });

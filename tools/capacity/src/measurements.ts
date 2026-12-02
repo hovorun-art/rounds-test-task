@@ -115,9 +115,9 @@ export class Measurements {
     const oldestPoll = oldest.rows[0]!.oldest;
     return {
       pollsPerMinute: {
-        min: Math.min(...counts),
+        min: counts.length === 0 ? 0 : Math.min(...counts),
         mean: counts.reduce((sum, count) => sum + count, 0) / Math.max(1, counts.length),
-        max: Math.max(...counts),
+        max: counts.length === 0 ? 0 : Math.max(...counts),
       },
       pollsPerCompetitor: perCompetitor.rows,
       notPolled: total.rows[0]!.total - polled,
@@ -187,9 +187,9 @@ export class Measurements {
       { name: 'List: last change of a page of competitors, retention', sql: newest('$2::timestamp', 'AND s.changed').replace('__SOURCE__', page), params: [sample, kept] },
       {
         name: 'Timeline page of one competitor',
-        sql: `SELECT * FROM snapshots WHERE competitor_id = $1 AND deleted_at IS NULL AND created_at >= $2::timestamp
-              AND fetched_at < $3::timestamp ORDER BY fetched_at DESC, id DESC LIMIT 50`,
-        params: [id, kept, end],
+        sql: `SELECT * FROM snapshots WHERE competitor_id = $1 AND status = 'POLLED'::"PollStatus" AND deleted_at IS NULL
+              AND created_at >= $2::timestamp ORDER BY fetched_at DESC, id DESC LIMIT 100`,
+        params: [id, kept],
       },
       {
         name: 'Summarizer: the poll before a changed poll, retention',
@@ -219,8 +219,8 @@ export class Measurements {
   /** The list and the timeline through the API, three calls each. */
   private async apiTimes(sample: string[]): Promise<{ name: string; medianMs: number }[]> {
     const calls = [
-      { name: 'GET /competitors', url: `${this.p.apiUrl}/competitors` },
-      { name: 'GET /competitors/:id/snapshots', url: `${this.p.apiUrl}/competitors/${sample[0]}/snapshots` },
+      { name: 'GET /competitors', url: `${this.p.apiUrl}/api/competitors` },
+      { name: 'GET /competitors/:id/snapshots', url: `${this.p.apiUrl}/api/competitors/${sample[0]}/snapshots` },
     ];
     const times: { name: string; medianMs: number }[] = [];
     for (const call of calls) {
@@ -229,6 +229,9 @@ export class Measurements {
         const started = performance.now();
         const response = await fetch(call.url);
         await response.arrayBuffer();
+        if (!response.ok) {
+          throw new Error(`GET ${call.url} answered ${response.status}`);
+        }
         durations.push(performance.now() - started);
       }
       times.push({ name: call.name, medianMs: durations.sort((a, b) => a - b)[1]! });

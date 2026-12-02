@@ -16,6 +16,11 @@ const FULL_COMPETITORS = 6000;
 const CYCLE_SECONDS = FULL_COMPETITORS / SOURCE_RATE;
 /** The server's clock starts this long before a UTC midnight. */
 const LEAD_SECONDS = 120;
+/** Where the stack of `compose.yaml` listens on this machine (the published ports). */
+const DATABASE_URL = 'postgresql://competitor_pulse:competitor_pulse@localhost:54320/competitor_pulse';
+const API_URL = 'http://localhost:3000';
+const SOURCE_URL = 'http://localhost:4003';
+/** The same source as the server reaches it, inside the Compose network. */
 const SOURCE_BASE_URL = 'http://capacity-source:4003';
 
 /**
@@ -32,7 +37,7 @@ export class CapacityRunner {
     const stack = new ComposeStack();
     console.log('Building the images and migrating the database');
     await stack.prepare();
-    const client = new Client({ connectionString: this.p.databaseUrl });
+    const client = new Client({ connectionString: DATABASE_URL });
     await client.connect();
     try {
       console.log(`Seeding ${SEEDED_DAYS} days up to ${startedAt.toISOString()}`);
@@ -50,8 +55,8 @@ export class CapacityRunner {
             midnight,
             retentionDays: RETENTION_DAYS,
             sourceRate: SOURCE_RATE,
-            sourceUrl: this.p.sourceUrl,
-            apiUrl: this.p.apiUrl,
+            sourceUrl: SOURCE_URL,
+            apiUrl: API_URL,
           },
         );
       const before = await measurements(startedAt).snapshot();

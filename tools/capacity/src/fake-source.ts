@@ -34,8 +34,9 @@ export class FakeSource {
     this.server = createServer((req, res) => {
       const path = new URL(req.url ?? '/', 'http://localhost').pathname;
       const listing = LISTING_PATH.exec(path);
-      if (req.method === 'GET' && listing) {
-        this.handleListing(res, decodeURIComponent(listing[1]!));
+      const id = listing ? this.decode(listing[1]!) : null;
+      if (req.method === 'GET' && id !== null) {
+        this.handleListing(res, id);
       } else if (req.method === 'GET' && path === '/stats') {
         this.send(res, 200, { requests: this.requests, byStatus: this.byStatus }, {}, false);
       } else if (req.method === 'GET' && path === '/health') {
@@ -56,6 +57,15 @@ export class FakeSource {
   close(): Promise<void> {
     this.server.closeAllConnections();
     return new Promise((resolve) => this.server.close(() => resolve()));
+  }
+
+  /** The id as the path spells it, or null when the path is not valid percent-encoding. */
+  private decode(segment: string): string | null {
+    try {
+      return decodeURIComponent(segment);
+    } catch {
+      return null;
+    }
   }
 
   private handleListing(res: ServerResponse, id: string): void {

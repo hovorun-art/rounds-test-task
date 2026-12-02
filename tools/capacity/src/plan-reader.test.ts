@@ -15,6 +15,12 @@ describe('PlanReader', () => {
     expect(new PlanReader().partitionsScanned(PLAN)).toBe(2);
   });
 
+  it('Does not count a partition the plan never executed', () => {
+    const plan = ['  ->  Index Scan using snapshots_2026_09_01_pkey on snapshots_2026_09_01 s_1  (never executed)'];
+
+    expect(new PlanReader().partitionsScanned(plan)).toBe(0);
+  });
+
   it('Reads the execution time', () => {
     expect(new PlanReader().executionMs(PLAN)).toBe(0.081);
   });
