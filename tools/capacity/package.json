@@ -1,0 +1,21 @@
+{
+  "name": "@competitor-pulse/capacity",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc --noEmit",
+    "lint": "eslint . --cache --max-warnings 0 --no-error-on-unmatched-pattern",
+    "test:unit": "vitest run --passWithNoTests --exclude \"**/*.int.test.ts\" --exclude \"**/*.e2e.test.ts\"",
+    "capacity:check": "tsx --tsconfig ../../tsconfig.json src/capacity-check.ts",
+    "source": "tsx --tsconfig ../../tsconfig.json src/source-main.ts"
+  },
+  "dependencies": {
+    "pg": "8.23.1",
+    "tsx": "4.23.15",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  }
+}

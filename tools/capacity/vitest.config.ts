@@ -1,0 +1,4 @@
+import { defineConfig } from 'vitest/config';
+import { workspaceTest } from '../../tooling/vitest.js';
+
+export default defineConfig({ test: workspaceTest() });

@@ -47,9 +47,9 @@ Owns: apps/server/src/{domain,infra,app}/polling/** except competitor-poll.impl*
 
 Owns: tools/capacity/**, docker/capacity-source.Dockerfile, compose.yaml, package.json (root workspaces and script), tests/system-e2e/** for the new service · Depends on: 1 · Done when: npm run check
 
-- [ ] 4.1 tools/capacity workspace: package.json, tsconfig, the root `workspaces` entry and the root script `capacity:check`
-- [ ] 4.2 Listing generator (tests in generator.test.ts): deterministic per id and time, about one change a day of price, tagline, description or title, noise fields, varying price formats, failed and partial answers, delistings, all by config
-- [ ] 4.3 Fake listing source over HTTP from the generator, with the configured clock start and speed, the global rate limit answering `429` with `Retry-After` (tests in fake-source.test.ts)
-- [ ] 4.4 Capacity-source Dockerfile and Compose service under the `capacity` profile; system-e2e test of the Compose config
-- [ ] 4.5 Seeder: refuses a database with any competitor row, writes the competitors, the listing states, 91 days of polls with ids from their sequence and the day partitions, and a done summary per changed poll, in batches
-- [ ] 4.6 Runner and report: starts the server with the fake source and the clock just before a UTC midnight for the configured minutes, then prints polling evenness, budget use, the day dropped, the LLM cap reset, table sizes, and the plans and times of the schedule, list, timeline page and summarizer reads
+- [x] 4.1 tools/capacity workspace: package.json, tsconfig, the root `workspaces` entry and the root script `capacity:check`
+- [x] 4.2 Listing generator (tests in generator.test.ts): deterministic per id and time, about one change a day of price, tagline, description or title, noise fields, varying price formats, failed and partial answers, delistings, all by config
+- [x] 4.3 Fake listing source over HTTP from the generator, with the configured clock start and speed, the global rate limit answering `429` with `Retry-After` (tests in fake-source.test.ts)
+- [x] 4.4 Capacity-source Dockerfile and Compose service under the `capacity` profile; system-e2e test of the Compose config
+- [x] 4.5 Seeder: refuses a database with any competitor row, writes the competitors, the listing states, 91 days of polls with ids from their sequence and the day partitions, and a done summary per changed poll, in batches
+- [x] 4.6 Runner and report: starts the server with the fake source and the clock just before a UTC midnight for the configured minutes, then prints polling evenness, budget use, the day dropped, the LLM cap reset, table sizes, and the plans and times of the schedule, list, timeline page and summarizer reads

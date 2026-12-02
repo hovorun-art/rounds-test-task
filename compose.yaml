@@ -29,6 +29,9 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-mock-api-key}
       LLM_MODEL: ${LLM_MODEL:-mock-model}
       PORT: "3000"
+      # Only when set in the shell: the clock of a capacity run (see capacity-source).
+      CLOCK_START:
+      CLOCK_SPEED:
     ports:
       - "3000:3000"
 
@@ -47,6 +50,19 @@ services:
       dockerfile: docker/listing-source.Dockerfile
     ports:
       - "4002:4002"
+
+  # The listing source of `npm run capacity:check`: generated competitors, the same clock as the server's.
+  # The server reaches it with LISTING_SOURCE_BASE_URL=http://capacity-source:4003.
+  capacity-source:
+    profiles: ["capacity"]
+    build:
+      context: .
+      dockerfile: docker/capacity-source.Dockerfile
+    environment:
+      CLOCK_START:
+      CLOCK_SPEED:
+    ports:
+      - "4003:4003"
 
   mock-llm:
     build:
