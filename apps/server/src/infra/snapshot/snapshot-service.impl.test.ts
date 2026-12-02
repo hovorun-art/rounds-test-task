@@ -5,7 +5,8 @@ import { CompetitorNotTrackedError } from '../../domain/competitor/competitor-er
 import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
 import type { ListingStateRecord, ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import type { SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
-import type { ChangeClassifier } from '../../domain/summary/change-classifier.js';
+import type { ClassifyChangeClassifierRequest, ChangeClassifier } from '../../domain/summary/change-classifier.js';
+import type { ChangeHistory } from '../../domain/summary/change-history.js';
 import type { ChangeSummaryRecord, ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
 import { SnapshotServiceImpl } from './snapshot-service.impl.js';
 
@@ -53,17 +54,21 @@ const aSummaryRow = (snapshotId: number, overrides: Partial<ChangeSummaryRecord>
   ...overrides,
 });
 
+/** What the change history gives for a change: only the classifier input matters to the service. */
+const aContext = (classify: ClassifyChangeClassifierRequest) => ({ listing: classify.listing, before: null, classify });
+
 describe('SnapshotServiceImpl', () => {
   const competitors = mockDeep<CompetitorRepository>();
   const snapshots = mockDeep<SnapshotRepository>();
   const states = mockDeep<ListingStateRepository>();
   const summaries = mockDeep<ChangeSummaryRepository>();
   const classifier = mockDeep<ChangeClassifier>();
+  const history = mockDeep<ChangeHistory>();
   let service: SnapshotServiceImpl;
 
   beforeEach(() => {
-    [competitors, snapshots, states, summaries, classifier].forEach((mock) => mockReset(mock));
-    service = new SnapshotServiceImpl({ competitors, snapshots, states, summaries, classifier });
+    [competitors, snapshots, states, summaries, classifier, history].forEach((mock) => mockReset(mock));
+    service = new SnapshotServiceImpl({ competitors, snapshots, states, summaries, classifier, history });
   });
 
   function track(id: string) {
@@ -263,46 +268,54 @@ describe('SnapshotServiceImpl', () => {
 
     it('A code summary', async () => {
       aChangedPage(aSummaryRow(2, { source: 'RULE', status: 'DONE' }));
+      const classify = {
+        listing: aListing('$59/mo', 59),
+        previous: { outcome: 'LISTED' as const, listing: aListing('$49/mo', 49) },
+        lastListed: aListing('$49/mo', 49),
+        earlier: [aListing('$49/mo', 49)],
+      };
+      history.read.mockResolvedValueOnce(new Map([[2n, aContext(classify)]]));
       classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['RENAMED', 'PRICE_CHANGED'] });
 
       const [poll] = await service.list({ competitorId: 'acme-crm' });
 
-      expect(classifier.classify).toHaveBeenCalledWith({
-        listing: aListing('$59/mo', 59),
-        previous: { outcome: 'LISTED', listing: aListing('$49/mo', 49) },
-        lastListed: null,
-        earlier: [aListing('$59/mo', 59)],
+      expect(history.read).toHaveBeenCalledWith({
+        changes: [{ snapshot: aPoll(2, { stateId: 6, changed: true }), stateId: 6 }],
       });
+      expect(classifier.classify).toHaveBeenCalledWith(classify);
       expect(poll).toMatchObject({ summary: null, summaryStatus: 'DONE', changes: ['RENAMED', 'PRICE_CHANGED'] });
     });
 
-    it('A code summary of a return is compared with the last listing before the delisting', async () => {
+    it('reads the history of every code summary of a page at once and of no other', async () => {
       track('acme-crm');
-      snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 6, changed: true })]);
-      snapshots.find.mockResolvedValueOnce([aPoll(3, { outcome: 'NOT_LISTED', changed: true })]);
-      summaries.find.mockResolvedValueOnce([aSummaryRow(4, { source: 'RULE', status: 'DONE' })]);
       snapshots.find.mockResolvedValueOnce([
         aPoll(4, { stateId: 6, changed: true }),
-        aPoll(3, { outcome: 'NOT_LISTED', changed: true }),
+        aPoll(3, { stateId: 5, changed: true }),
         aPoll(2, { stateId: 5, changed: true }),
       ]);
-      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 4 })]);
-      states.find.mockResolvedValueOnce([
-        aState(4, aListing('$39/mo', 39)),
-        aState(5, aListing('$49/mo', 49)),
-        aState(6, aListing('$59/mo', 59)),
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
+      summaries.find.mockResolvedValueOnce([
+        aSummaryRow(4, { source: 'RULE', status: 'DONE' }),
+        aSummaryRow(3, { source: 'LLM', status: 'DONE', text: 'Cheaper.' }),
+        aSummaryRow(2, { source: 'RULE', status: 'DONE' }),
       ]);
-      classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['BACK', 'PRICE_CHANGED'] });
+      states.find.mockResolvedValueOnce([aState(5, aListing('$49/mo', 49)), aState(6, aListing('$59/mo', 59))]);
+      const classify = { listing: null, previous: null, lastListed: null, earlier: [] };
+      history.read.mockResolvedValueOnce(new Map([[4n, aContext(classify)], [2n, aContext(classify)]]));
+      classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['PRICE_CHANGED'] });
+      classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['RENAMED'] });
 
-      const [poll] = await service.list({ competitorId: 'acme-crm' });
+      const page = await service.list({ competitorId: 'acme-crm' });
 
-      expect(classifier.classify).toHaveBeenCalledWith(
-        expect.objectContaining({
-          previous: { outcome: 'NOT_LISTED', listing: null },
-          lastListed: aListing('$49/mo', 49),
-        }),
-      );
-      expect(poll?.changes).toEqual(['BACK', 'PRICE_CHANGED']);
+      expect(history.read).toHaveBeenCalledTimes(1);
+      expect(history.read).toHaveBeenCalledWith({
+        changes: [
+          { snapshot: aPoll(4, { stateId: 6, changed: true }), stateId: 6 },
+          { snapshot: aPoll(2, { stateId: 5, changed: true }), stateId: 5 },
+        ],
+      });
+      expect(page.map((poll) => poll.changes)).toEqual([['PRICE_CHANGED'], null, ['RENAMED']]);
     });
 
     it.each(['UNUSABLE', 'UNAVAILABLE', 'CAP_REACHED'] as const)('No summary and why: %s', async (status) => {
@@ -738,16 +751,15 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('gives the newest changed poll of each competitor with its LLM summary', async () => {
-      snapshots.find.mockResolvedValueOnce([aPoll(4, { changed: true }), aPoll(2, { changed: true })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(4, { changed: true })]);
       summaries.find.mockResolvedValueOnce([aSummaryRow(4, { status: 'DONE', text: 'Faster setup.' })]);
-      states.find.mockResolvedValueOnce([]);
 
       const lastChanges = await service.lastChanges({ competitorIds: ['acme-crm', 'orbit-hr'] });
 
       expect(snapshots.find).toHaveBeenCalledWith({
         where: { competitorId: { in: ['acme-crm', 'orbit-hr'] }, status: 'POLLED', changed: true },
         newestPerCompetitor: true,
-        limit: 3,
+        limit: 1,
       });
       expect(summaries.find).toHaveBeenCalledWith({ where: { snapshotId: { in: [4n] } } });
       expect(lastChanges).toEqual([
@@ -763,32 +775,29 @@ describe('SnapshotServiceImpl', () => {
       ]);
     });
 
-    it('works out the kinds of a code summary from the changed polls and the first poll', async () => {
-      snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 6, changed: true }), aPoll(2, { stateId: 5, changed: true })]);
+    it('works out the kinds of a code summary from the history of its change', async () => {
+      snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 6, changed: true })]);
       summaries.find.mockResolvedValueOnce([aSummaryRow(4, { source: 'RULE', status: 'DONE' })]);
-      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 4 })]);
-      states.find.mockResolvedValueOnce([
-        aState(4, aListing('$39/mo', 39)),
-        aState(5, aListing('$49/mo', 49)),
-        aState(6, aListing('$59/mo', 59)),
-      ]);
+      const classify = {
+        listing: aListing('$59/mo', 59),
+        previous: { outcome: 'LISTED' as const, listing: aListing('$49/mo', 49) },
+        lastListed: aListing('$49/mo', 49),
+        earlier: [aListing('$49/mo', 49)],
+      };
+      history.read.mockResolvedValueOnce(new Map([[4n, aContext(classify)]]));
       classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['PRICE_CHANGED'] });
 
       const [last] = await service.lastChanges({ competitorIds: ['acme-crm'] });
 
-      expect(snapshots.find).toHaveBeenNthCalledWith(2, {
-        where: { competitorId: { in: ['acme-crm'] }, status: 'POLLED', outcome: { not: 'FAILED' } },
-        newestPerCompetitor: true,
-        limit: 1,
-        direction: 'asc',
+      expect(snapshots.find).toHaveBeenCalledTimes(1);
+      expect(history.read).toHaveBeenCalledWith({
+        changes: [{ snapshot: aPoll(4, { stateId: 6, changed: true }), stateId: 6 }],
       });
-      expect(classifier.classify).toHaveBeenCalledWith(
-        expect.objectContaining({ previous: { outcome: 'LISTED', listing: aListing('$49/mo', 49) } }),
-      );
+      expect(classifier.classify).toHaveBeenCalledWith(classify);
       expect(last?.lastChange).toMatchObject({ summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED'] });
     });
 
-    it('groups the changed polls by competitor and reads the first poll only of the one written by code', async () => {
+    it('reads the history only for the change written by code, whatever the competitor', async () => {
       snapshots.find.mockResolvedValueOnce([
         aPoll(4, { changed: true }),
         aPoll(5, { competitorId: 'orbit-hr', stateId: 8, changed: true }),
@@ -797,18 +806,16 @@ describe('SnapshotServiceImpl', () => {
         aSummaryRow(4, { status: 'DONE', text: 'Faster setup.' }),
         aSummaryRow(5, { source: 'RULE', status: 'DONE' }),
       ]);
-      snapshots.find.mockResolvedValueOnce([aPoll(1, { competitorId: 'orbit-hr', stateId: 7 })]);
-      states.find.mockResolvedValueOnce([
-        { ...aState(7, aListing('$39/mo', 39)), competitorId: 'orbit-hr' },
-        { ...aState(8, aListing('$59/mo', 59)), competitorId: 'orbit-hr' },
-      ]);
+      history.read.mockResolvedValueOnce(
+        new Map([[5n, aContext({ listing: null, previous: null, lastListed: null, earlier: [] })]]),
+      );
       classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['PRICE_CHANGED'] });
 
       const lastChanges = await service.lastChanges({ competitorIds: ['acme-crm', 'orbit-hr'] });
 
-      expect(snapshots.find).toHaveBeenNthCalledWith(2, expect.objectContaining({
-        where: expect.objectContaining({ competitorId: { in: ['orbit-hr'] } }),
-      }));
+      expect(history.read).toHaveBeenCalledWith({
+        changes: [{ snapshot: aPoll(5, { competitorId: 'orbit-hr', stateId: 8, changed: true }), stateId: 8 }],
+      });
       expect(lastChanges).toEqual([
         {
           competitorId: 'acme-crm',
@@ -821,53 +828,9 @@ describe('SnapshotServiceImpl', () => {
       ]);
     });
 
-    it('compares a return with the last listing before the delisting', async () => {
-      snapshots.find.mockResolvedValueOnce([
-        aPoll(4, { stateId: 6, changed: true }),
-        aPoll(3, { outcome: 'NOT_LISTED', changed: true }),
-        aPoll(2, { stateId: 5, changed: true }),
-      ]);
-      summaries.find.mockResolvedValueOnce([aSummaryRow(4, { source: 'RULE', status: 'DONE' })]);
-      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 4 })]);
-      states.find.mockResolvedValueOnce([
-        aState(4, aListing('$39/mo', 39)),
-        aState(5, aListing('$49/mo', 49)),
-        aState(6, aListing('$59/mo', 59)),
-      ]);
-      classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['BACK'] });
-
-      const [last] = await service.lastChanges({ competitorIds: ['acme-crm'] });
-
-      expect(classifier.classify).toHaveBeenCalledWith(
-        expect.objectContaining({
-          previous: { outcome: 'NOT_LISTED', listing: null },
-          lastListed: aListing('$49/mo', 49),
-        }),
-      );
-      expect(last?.lastChange).toMatchObject({ changes: ['BACK'] });
-    });
-
-    it('compares the only changed poll of a competitor with its first poll', async () => {
-      snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 6, changed: true })]);
-      summaries.find.mockResolvedValueOnce([aSummaryRow(4, { source: 'RULE', status: 'DONE' })]);
-      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 4 })]);
-      states.find.mockResolvedValueOnce([aState(4, aListing('$39/mo', 39)), aState(6, aListing('$59/mo', 59))]);
-      classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['PRICE_CHANGED'] });
-
-      await service.lastChanges({ competitorIds: ['acme-crm'] });
-
-      expect(classifier.classify).toHaveBeenCalledWith(
-        expect.objectContaining({
-          listing: aListing('$59/mo', 59),
-          previous: { outcome: 'LISTED', listing: aListing('$39/mo', 39) },
-        }),
-      );
-    });
-
     it.each(['PENDING', 'UNAVAILABLE'] as const)('gives the %s status of a summary that is not done', async (status) => {
       snapshots.find.mockResolvedValueOnce([aPoll(4, { changed: true })]);
       summaries.find.mockResolvedValueOnce([aSummaryRow(4, { status })]);
-      states.find.mockResolvedValueOnce([]);
 
       const [last] = await service.lastChanges({ competitorIds: ['acme-crm'] });
 

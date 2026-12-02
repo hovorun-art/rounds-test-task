@@ -7,7 +7,7 @@ import type { PrismaClient } from '../../generated/prisma/client.js';
 import { PrismaListingStateRepository } from '../../infra/snapshot/prisma-listing-state-repository.js';
 import { PrismaSnapshotRepository } from '../../infra/snapshot/prisma-snapshot-repository.js';
 import { SnapshotServiceImpl } from '../../infra/snapshot/snapshot-service.impl.js';
-import { CHANGE_HISTORY } from '../../domain/summary/change-history.js';
+import { CHANGE_HISTORY, type ChangeHistory } from '../../domain/summary/change-history.js';
 import { ChangeHistoryImpl } from '../../infra/summary/change-history.impl.js';
 import { CHANGE_CLASSIFIER, type ChangeClassifier } from '../../domain/summary/change-classifier.js';
 import {
@@ -47,6 +47,7 @@ import { SnapshotController } from './snapshot.controller.js';
         LISTING_STATE_REPOSITORY,
         CHANGE_SUMMARY_REPOSITORY,
         CHANGE_CLASSIFIER,
+        CHANGE_HISTORY,
       ],
       useFactory: (
         competitors: CompetitorRepository,
@@ -54,7 +55,8 @@ import { SnapshotController } from './snapshot.controller.js';
         states: ListingStateRepository,
         summaries: ChangeSummaryRepository,
         classifier: ChangeClassifier,
-      ) => new SnapshotServiceImpl({ competitors, snapshots, states, summaries, classifier }),
+        history: ChangeHistory,
+      ) => new SnapshotServiceImpl({ competitors, snapshots, states, summaries, classifier, history }),
     },
   ],
   exports: [SNAPSHOT_REPOSITORY, LISTING_STATE_REPOSITORY, CHANGE_HISTORY, SNAPSHOT_SERVICE],
