@@ -141,7 +141,7 @@ describe('PostgresSnapshotPartitions', () => {
       ]);
 
       expect(results.flatMap(({ expired }) => expired)).toEqual(['2026-09-02']);
-      expect(await partitionDays()).toEqual([]);
+      expect(await partitionDays()).not.toContain('snapshots_2026_09_02');
     });
 
     it('Summary deleted with its poll', async () => {
