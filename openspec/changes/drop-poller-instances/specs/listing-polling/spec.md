@@ -1,5 +1,44 @@
 ## MODIFIED Requirements
 
+### Requirement: Poll due competitors
+The server SHALL poll every tracked competitor whose last poll started at least the configured interval ago and that has no poll in progress, the most overdue first and never polled ones before them, and SHALL not poll a removed competitor.
+
+#### Scenario: A tracked competitor is polled
+- **WHEN** `acme-crm` is tracked and has never been polled
+- **THEN** the listing source is asked for `acme-crm` and its timeline holds one finished poll
+
+#### Scenario: A competitor polled within the interval is not polled again
+- **WHEN** `acme-crm` finished a poll less than the configured interval ago
+- **THEN** the listing source is not asked for `acme-crm`
+
+#### Scenario: A competitor is polled again after the interval
+- **WHEN** the last poll of `acme-crm` started more than the configured interval ago
+- **THEN** the listing source is asked for `acme-crm` again and its timeline holds two polls
+
+#### Scenario: Never polled and longest waiting go first
+- **WHEN** `orbit-hr` was polled long ago, `acme-crm` more recently, both are due, and `north-analytics` was never polled
+- **THEN** the source is asked for `north-analytics`, then `orbit-hr`, then `acme-crm`
+
+#### Scenario: A removed competitor is not polled
+- **WHEN** `acme-crm` was removed
+- **THEN** the listing source is not asked for `acme-crm`
+
+#### Scenario: Removed while due
+- **WHEN** `acme-crm` is due and is removed before its poll starts
+- **THEN** no poll of `acme-crm` is stored and the source is not asked for it
+
+#### Scenario: A competitor with a poll in progress is not polled again
+- **WHEN** a poll of `acme-crm` is still waiting for the source and the interval passes
+- **THEN** no second poll of `acme-crm` starts
+
+#### Scenario: Added competitor is polled
+- **WHEN** `acme-crm` is added
+- **THEN** it is polled without waiting for the configured refresh period
+
+#### Scenario: Too many to fit the rate
+- **WHEN** more competitors are tracked than the configured rate can poll within the interval
+- **THEN** each is polled about once per number of competitors divided by the rate, and none waits much longer than the others
+
 ### Requirement: Stay within the source rate limit
 The server SHALL send the listing source at most the configured number of requests per second, and on a `429` answer SHALL send no request for the time in its `Retry-After`, then ask again within the same poll.
 
