@@ -26,12 +26,41 @@ describe('SpacedRateLimiter', () => {
     });
   };
 
-  it('acquire waits for the spacing', async () => {
+  it('does not wait for the first request', async () => {
     await limiter.acquire();
+
+    expect(sleeper.sleep).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { requestsPerSecond: 4, spacingMs: 250 },
+    { requestsPerSecond: 2.5, spacingMs: 400 },
+  ])('acquire waits $spacingMs ms for the spacing at $requestsPerSecond requests per second', async (row) => {
+    const spaced = new SpacedRateLimiter({ clock, sleeper }, { requestsPerSecond: row.requestsPerSecond });
+    await spaced.acquire();
     sleepOnce();
 
+    await spaced.acquire();
+
+    expect(sleeper.sleep).toHaveBeenCalledTimes(1);
+    expect(sleeper.sleep).toHaveBeenCalledWith({ ms: row.spacingMs });
+  });
+
+  it('does not wait when the spacing has already passed', async () => {
+    await limiter.acquire();
+    vi.advanceTimersByTime(250);
+
     await limiter.acquire();
 
+    expect(sleeper.sleep).not.toHaveBeenCalled();
+  });
+
+  it('gives two concurrent requests separate slots', async () => {
+    sleepOnce();
+
+    await Promise.all([limiter.acquire(), limiter.acquire()]);
+
+    expect(sleeper.sleep).toHaveBeenCalledTimes(1);
     expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 250 });
   });
 
@@ -41,6 +70,7 @@ describe('SpacedRateLimiter', () => {
 
     await limiter.acquire();
 
+    expect(sleeper.sleep).toHaveBeenCalledTimes(1);
     expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 30_000 });
   });
 
@@ -51,6 +81,7 @@ describe('SpacedRateLimiter', () => {
 
     await limiter.acquire();
 
+    expect(sleeper.sleep).toHaveBeenCalledTimes(1);
     expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 10_000 });
   });
 
@@ -61,7 +92,22 @@ describe('SpacedRateLimiter', () => {
 
     await limiter.acquire();
 
+    expect(sleeper.sleep).toHaveBeenCalledTimes(1);
     expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 250 });
   });
 
+  it('waits longer when a pause comes while it waits for the spacing', async () => {
+    await limiter.acquire();
+    sleeper.sleep.mockImplementationOnce(async (req) => {
+      limiter.pause({ seconds: 1 });
+      vi.advanceTimersByTime(req.ms);
+    });
+    sleepOnce();
+
+    await limiter.acquire();
+
+    expect(sleeper.sleep).toHaveBeenCalledTimes(2);
+    expect(sleeper.sleep).toHaveBeenNthCalledWith(1, { ms: 250 });
+    expect(sleeper.sleep).toHaveBeenNthCalledWith(2, { ms: 750 });
+  });
 });

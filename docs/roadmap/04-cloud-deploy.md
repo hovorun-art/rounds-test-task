@@ -10,4 +10,5 @@ The system runs on a public host, and the README says how it was deployed and ho
 
 ## Open questions
 
-- [ ] Which cloud host and how the provided source and mock LLM run there.
+- [ ] How the provided source and mock LLM run there.
+- [x] Which cloud host: AWS EC2 behind nginx, PostgreSQL on the same machine (user, 2026-12-02); `capacity:check` from `production-capacity` is run there after the deploy.

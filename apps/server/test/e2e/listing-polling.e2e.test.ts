@@ -106,16 +106,80 @@ describe('listing polling', () => {
       running = await ServerUnderTest.start({ autoStart: true });
     });
 
-    it('The loop starts with the app and stops when it closes', async () => {
-      running.listingSource.fetch.mockResolvedValueOnce(running.listed());
+    it('Added competitor is polled: the loop starts with the app, polls an added competitor at once and stops when it closes', async () => {
+      running.listingSource.fetch.mockResolvedValueOnce(running.listed()).mockResolvedValueOnce(running.listed());
       await running.track('acme-crm');
+      // The first poll shows the loop has made its first refresh; the next refresh is a minute away.
       await vi.waitFor(() => expect(running.listingSource.fetch).toHaveBeenCalledWith({ competitorId: 'acme-crm' }), {
+        timeout: 5000,
+      });
+      await running.track('orbit-hr');
+      await vi.waitFor(() => expect(running.listingSource.fetch).toHaveBeenCalledWith({ competitorId: 'orbit-hr' }), {
         timeout: 5000,
       });
 
       await running.stop();
 
-      expect(running.listingSource.fetch).toHaveBeenCalledTimes(1);
+      expect(running.listingSource.fetch).toHaveBeenCalledTimes(2);
     }, 30_000); // stopping it also stops its PostgreSQL
+  });
+
+  describe('one of two instances', () => {
+    let instance: ServerUnderTest;
+
+    // acme-crm and ferry-pay fall to instance 0 of 2, orbit-hr to instance 1.
+    beforeAll(async () => {
+      instance = await ServerUnderTest.start({
+        env: { POLL_INSTANCE_INDEX: '0', POLL_INSTANCE_COUNT: '2', SOURCE_REQUESTS_PER_SECOND: '4', PARTITION_DAYS_AHEAD: '10' },
+      });
+    });
+
+    afterAll(() => instance.stop());
+
+    beforeEach(async () => {
+      await instance.emptyDatabase();
+      instance.resetPolling();
+    });
+
+    it('Each instance polls its share', async () => {
+      await instance.track('acme-crm');
+      await instance.track('orbit-hr');
+      await instance.track('ferry-pay');
+      instance.listingSource.fetch.mockResolvedValueOnce(instance.listed()).mockResolvedValueOnce(instance.listed());
+
+      await instance.tick();
+
+      expect(instance.listingSource.fetch).toHaveBeenCalledTimes(2);
+      expect(instance.listingSource.fetch).toHaveBeenCalledWith({ competitorId: 'acme-crm' });
+      expect(instance.listingSource.fetch).toHaveBeenCalledWith({ competitorId: 'ferry-pay' });
+    });
+
+    it('Requests are spaced by the rate divided between the instances', async () => {
+      await instance.track('acme-crm');
+      await instance.track('ferry-pay');
+      const sentAt: number[] = [];
+      const answerAndNote = async () => {
+        sentAt.push(Date.now());
+        return instance.listed();
+      };
+      instance.listingSource.fetch.mockImplementationOnce(answerAndNote).mockImplementationOnce(answerAndNote);
+
+      await instance.tick();
+
+      // 4 requests a second shared by 2 instances: 2 a second, 500 ms apart (a timer may fire a millisecond early).
+      expect(sentAt[1]! - sentAt[0]!).toBeGreaterThanOrEqual(499);
+    });
+
+    it('Polls are stored on any day: the partition job makes the configured days ahead at start', async () => {
+      await instance.track('acme-crm');
+      instance.listingSource.fetch.mockResolvedValueOnce(instance.listed());
+      instance.advanceTime({ seconds: 9 * 24 * 60 * 60 });
+
+      // The job runs beside the first ticks; a poll that found no partition yet is tried again after the interval.
+      await vi.waitFor(async () => {
+        await instance.pollOnce({ answer: instance.listed() });
+        expect(await instance.pollsOf('acme-crm')).toHaveLength(1);
+      });
+    });
   });
 });

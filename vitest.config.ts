@@ -10,7 +10,7 @@ import { workspaceTest } from './tooling/vitest.js';
 export default defineConfig({
   test: {
     maxWorkers: workspaceTest().maxWorkers,
-    projects: globSync('{apps,packages,tests}/*/vitest.config.ts').map((config) => ({
+    projects: globSync('{apps,packages,tests,tools}/*/vitest.config.ts').map((config) => ({
       extends: config,
       root: dirname(config),
       test: {

@@ -22,11 +22,21 @@ type SnapshotRow = Prisma.SnapshotGetPayload<object>;
 export class PrismaSnapshotRepository implements SnapshotRepository {
   constructor(private readonly d: PrismaSnapshotRepositoryDeps) {}
 
+  /**
+   * Raw SQL, an exception to plain CRUD: one statement inserts the poll only while its competitor is tracked and holds
+   * the competitor row FOR SHARE meanwhile, so a removal committing at the same moment is never missed.
+   */
   async create(req: CreateSnapshotRepositoryRequest): Promise<CreateSnapshotRepositoryResponse> {
-    const row = await this.d.prisma.snapshot.create({
-      data: { competitorId: req.competitorId, status: 'POLLING', createdAt: req.startedAt },
-    });
-    return this.toRecord(row);
+    const startedAt = this.utc(req.startedAt);
+    const rows = await this.d.prisma.$queryRaw<SnapshotRecord[]>`
+      INSERT INTO snapshots (competitor_id, status, created_at, updated_at)
+      SELECT c.id, 'POLLING'::"PollStatus",${startedAt}, ${startedAt}
+      FROM competitors c
+      WHERE c.id = ${req.competitorId} AND c.deleted_at IS NULL
+      FOR SHARE OF c
+      RETURNING id, competitor_id AS "competitorId", status::text AS status, created_at AS "createdAt",
+        fetched_at AS "fetchedAt", outcome::text AS outcome, failure::text AS failure, state_id AS "stateId", changed`;
+    return rows[0] ?? null;
   }
 
   async find(req: FindSnapshotRepositoryRequest): Promise<FindSnapshotRepositoryResponse> {
@@ -68,6 +78,8 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
             Prisma.sql`AND s.id < anchor.id_lt`,
           ]
         : [Prisma.sql`unnest(${where.competitorId.in}::text[]) AS anchor(id)`, Prisma.empty];
+    const startedSince =
+      where.createdAt === undefined ? Prisma.empty : Prisma.sql`AND s.created_at >= ${this.utc(where.createdAt.gte)}`;
     const changed = where.changed === undefined ? Prisma.empty : Prisma.sql`AND s.changed`;
     const outcome =
       where.outcome === undefined ? Prisma.empty : Prisma.sql`AND s.outcome <> ${where.outcome.not}::"PollOutcome"`;
@@ -79,10 +91,15 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
           s.fetched_at AS "fetchedAt", s.outcome::text AS outcome, s.failure::text AS failure,
           s.state_id AS "stateId", s.changed
         FROM snapshots s
-        WHERE s.competitor_id = anchor.id AND s.deleted_at IS NULL ${status} ${changed} ${outcome} ${olderThan}
+        WHERE s.competitor_id = anchor.id AND s.deleted_at IS NULL ${startedSince} ${status} ${changed} ${outcome} ${olderThan}
         ORDER BY s.id ${direction}
         LIMIT ${req.limit}
       ) AS newest`;
+  }
+
+  /** A time as a UTC `timestamp`, the way Prisma stores its dates. */
+  private utc(time: Date): Prisma.Sql {
+    return Prisma.sql`(${time.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
   }
 
   private toRecord(row: SnapshotRow): SnapshotRecord {

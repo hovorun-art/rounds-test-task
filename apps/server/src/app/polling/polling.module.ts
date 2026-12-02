@@ -1,4 +1,4 @@
-import { type Clock, CLOCK, SLEEPER, type Sleeper } from '@competitor-pulse/kernel';
+import { type Clock, CLOCK, SLEEPER, type Sleeper, Sha256ListingHasher } from '@competitor-pulse/kernel';
 import { LOGGER, type Logger } from '@competitor-pulse/service-kit';
 import {
   type BeforeApplicationShutdown,
@@ -15,6 +15,7 @@ import { LISTING_SOURCE, type ListingSource } from '../../domain/listing/listing
 import { PRICE_PARSER_FALLBACK, type PriceParserFallback } from '../../domain/listing/price-parser-fallback.js';
 import { COMPETITOR_POLL, type CompetitorPoll } from '../../domain/polling/competitor-poll.js';
 import { POLLING_LOOP, type PollingLoop } from '../../domain/polling/polling-loop.js';
+import { POLLING_SCHEDULE } from '../../domain/polling/polling-schedule.js';
 import {
   LISTING_STATE_REPOSITORY,
   type ListingStateRepository,
@@ -32,8 +33,6 @@ import { CompetitorPollImpl } from '../../infra/polling/competitor-poll.impl.js'
 import { PollingLoopImpl } from '../../infra/polling/polling-loop.impl.js';
 import { NotImplementedPriceParserFallback } from '../../infra/summary/not-implemented-price-parser-fallback.js';
 import { SpacedRateLimiter } from '../../infra/rate/spaced-rate-limiter.js';
-import { SystemClock } from '../../infra/time/system-clock.js';
-import { TimerSleeper } from '../../infra/time/timer-sleeper.js';
 import { CompetitorRepositoryModule } from '../competitor/competitor-repository.module.js';
 import { SERVER_CONFIG, type ServerConfig } from '../server.config.js';
 import { SnapshotModule } from '../snapshot/snapshot.module.js';
@@ -74,11 +73,13 @@ export class PollingModule {
   static register(req: RegisterPollingModuleRequest): DynamicModule {
     return {
       module: PollingModule,
+      /** The competitor service, in another module, tells the schedule of an add or remove. */
+      global: true,
       imports: [CompetitorRepositoryModule, SnapshotModule, ChangeSummaryRepositoryModule],
       providers: [
         { provide: POLLING_AUTO_START, useValue: req.autoStart ?? true },
-        { provide: CLOCK, useValue: req.clock ?? new SystemClock() },
-        { provide: SLEEPER, useValue: new TimerSleeper() },
+        // The e2e tests drive the loop by their own clock; otherwise it is the server's one (TimeModule).
+        ...(req.clock ? [{ provide: CLOCK, useValue: req.clock }] : []),
         {
           provide: PRICE_PARSER_FALLBACK,
           useFactory: () => new NotImplementedPriceParserFallback(),
@@ -86,7 +87,7 @@ export class PollingModule {
         {
           provide: LISTING_NORMALIZER,
           inject: [PRICE_PARSER_FALLBACK],
-          useFactory: (priceParserFallback: PriceParserFallback) => new ListingNormalizerImpl({ priceParserFallback }),
+          useFactory: (priceParserFallback: PriceParserFallback) => new ListingNormalizerImpl({ priceParserFallback, listingHasher: new Sha256ListingHasher() }),
         },
         {
           provide: LISTING_SOURCE,
@@ -142,6 +143,7 @@ export class PollingModule {
               {
                 requestTimeoutSeconds: config.SOURCE_REQUEST_TIMEOUT_SECONDS,
                 deadlineSeconds: config.POLL_DEADLINE_SECONDS,
+                retentionDays: config.HISTORY_RETENTION_DAYS,
               },
             ),
         },
@@ -162,7 +164,7 @@ export class PollingModule {
                 competitors,
                 snapshots,
                 poll,
-                limiter: new SpacedRateLimiter({ clock, sleeper }, { requestsPerSecond: config.SOURCE_REQUESTS_PER_SECOND }),
+                limiter: new SpacedRateLimiter({ clock, sleeper }, { requestsPerSecond: config.POLL_REQUESTS_PER_SECOND }),
                 clock,
                 sleeper,
                 logger,
@@ -171,12 +173,19 @@ export class PollingModule {
                 intervalSeconds: config.POLL_INTERVAL_SECONDS,
                 deadlineSeconds: config.POLL_DEADLINE_SECONDS,
                 stuckMarginSeconds: config.POLL_STUCK_MARGIN_SECONDS,
+                instanceIndex: config.POLL_INSTANCE_INDEX,
+                instanceCount: config.POLL_INSTANCE_COUNT,
+                maxInFlight: config.POLL_MAX_IN_FLIGHT,
+                refreshSeconds: config.POLL_REFRESH_SECONDS,
+                reportSeconds: config.POLL_REPORT_SECONDS,
+                requestsPerSecond: config.POLL_REQUESTS_PER_SECOND,
               },
             ),
         },
+        { provide: POLLING_SCHEDULE, useExisting: POLLING_LOOP },
         PollingLifecycle,
       ],
-      exports: [POLLING_LOOP],
+      exports: [POLLING_LOOP, POLLING_SCHEDULE],
     };
   }
 }

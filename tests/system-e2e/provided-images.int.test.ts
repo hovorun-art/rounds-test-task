@@ -21,6 +21,12 @@ describe('provided app images', () => {
     expect(response.status).toBe(200);
   });
 
+  it('Capacity source image answers health', async () => {
+    const response = await getFromImage({ image: IMAGES.capacitySource, port: 4003, path: '/health' });
+
+    expect(response.status).toBe(200);
+  });
+
   it('Mock LLM image answers stats', async () => {
     const response = await getFromImage({ image: IMAGES.mockLlm, port: 4001, path: '/control/stats' });
 

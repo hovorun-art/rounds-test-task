@@ -32,6 +32,8 @@ export class ServerUnderTest {
   /** The LLM, mocked at its port: tests stub its answers and read the calls it got. */
   readonly llm: DeepMockProxy<LlmClient> = mockDeep<LlmClient>();
   private clockOffsetMs = 0;
+  /** The day partitions `seedPoll` already made: they outlive `emptyDatabase`, which only empties the tables. */
+  private readonly madeDays = new Set<string>();
   private app!: INestApplication;
   private baseUrl!: string;
 
@@ -42,8 +44,9 @@ export class ServerUnderTest {
    * with a mocked listing source, a mocked LLM, and a polling loop that only runs when a test calls `tick` (unless
    * `autoStart` is true: then it runs with the app, as in production) and a summarizer loop that only runs when a
    * test calls `summarize` (unless `autoStart` is true); their clock is the real one plus what `advanceTime` added (it only moves forward).
+   * `env` sets config values on top of the test defaults.
    */
-  static async start(req: { autoStart?: boolean } = {}): Promise<ServerUnderTest> {
+  static async start(req: { autoStart?: boolean; env?: Record<string, string> } = {}): Promise<ServerUnderTest> {
     const database = await MigratedDatabase.start();
     const config = new ZodConfigLoader({
       env: {
@@ -58,6 +61,7 @@ export class ServerUnderTest {
         SOURCE_REQUESTS_PER_SECOND: '1000',
         LLM_CALLS_PER_MINUTE: '6000000',
         LLM_TICK_SECONDS: '1',
+        ...req.env,
       },
     }).load({ schema: ServerConfigSchema });
 
@@ -93,10 +97,15 @@ export class ServerUnderTest {
     return this.database.empty();
   }
 
-  /** Forgets the listing source's and the LLM's stubs and calls; the clock is never moved back (the loops keep their request spacing). */
+  /**
+   * Forgets the listing source's and the LLM's stubs and calls, and moves the clock past the interval: the polling
+   * loop keeps its schedule in memory across tests, so a competitor of an earlier test is due again. The clock is never
+   * moved back (the loops keep their request spacing).
+   */
   resetPolling(): void {
     mockReset(this.listingSource);
     mockReset(this.llm);
+    this.advanceTime({ seconds: POLL_INTERVAL_SECONDS + 1 });
   }
 
   /** Moves the polling clock forward; the polls already made keep their times. */
@@ -152,10 +161,13 @@ export class ServerUnderTest {
     failure?: FailureReason;
   }): Promise<void> {
     const snapshots = this.provider<SnapshotRepository>(SNAPSHOT_REPOSITORY);
-    const poll = await snapshots.create({
-      competitorId: req.competitorId,
-      startedAt: this.pollingNow(),
-    });
+    // The poll started when it finished: the timeline pages by finish time and bounds its read by start time.
+    const day = req.fetchedAt.toISOString().slice(0, 10);
+    if (!this.madeDays.has(day)) {
+      await this.database.addDays([day]);
+      this.madeDays.add(day);
+    }
+    const poll = (await snapshots.create({ competitorId: req.competitorId, startedAt: req.fetchedAt }))!;
     await snapshots.update({
       where: { id: poll.id, status: 'POLLING' },
       data: {

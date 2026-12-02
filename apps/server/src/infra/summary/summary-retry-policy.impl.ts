@@ -1,3 +1,4 @@
+import { UtcDaysImpl } from '@competitor-pulse/kernel';
 import type { Random } from '@competitor-pulse/kernel';
 import type {
   AtCapSummaryRetryPolicyRequest,
@@ -19,9 +20,9 @@ export interface SummaryRetryPolicyImplParams {
   capMaxAgeHours: number;
 }
 
-const DAY_MS = 24 * 3600 * 1000;
 
 export class SummaryRetryPolicyImpl implements SummaryRetryPolicy {
+  private readonly days = new UtcDaysImpl();
   constructor(
     private readonly d: SummaryRetryPolicyImplDeps,
     private readonly p: SummaryRetryPolicyImplParams,
@@ -46,14 +47,14 @@ export class SummaryRetryPolicyImpl implements SummaryRetryPolicy {
       case 'CAP_REACHED':
         return req.polledAt < this.atCap({ now }).olderThan
           ? { status: 'CAP_REACHED', attempts: attemptsGivenBack, nextAttemptAt: null }
-          : { status: 'PENDING', attempts: attemptsGivenBack, nextAttemptAt: this.nextUtcMidnight(now) };
+          : { status: 'PENDING', attempts: attemptsGivenBack, nextAttemptAt: this.days.nextMidnight({ time: now }) };
     }
   }
 
   atCap(req: AtCapSummaryRetryPolicyRequest): AtCapSummaryRetryPolicyResponse {
     return {
       olderThan: new Date(req.now.getTime() - this.p.capMaxAgeHours * 3600 * 1000),
-      waitUntil: this.nextUtcMidnight(req.now),
+      waitUntil: this.days.nextMidnight({ time: req.now }),
     };
   }
 
@@ -65,9 +66,5 @@ export class SummaryRetryPolicyImpl implements SummaryRetryPolicy {
 
   private after(now: Date, ms: number): Date {
     return new Date(now.getTime() + ms);
-  }
-
-  private nextUtcMidnight(now: Date): Date {
-    return new Date((Math.floor(now.getTime() / DAY_MS) + 1) * DAY_MS);
   }
 }

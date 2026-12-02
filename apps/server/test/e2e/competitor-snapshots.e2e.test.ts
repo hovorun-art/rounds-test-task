@@ -22,11 +22,19 @@ describe('competitor snapshots', () => {
     return PricePointListSchema.parse(await response.json());
   }
 
-  /** Stores finished not-listed polls one second apart: more than a route can make in a test. */
-  async function seedPolls(id: string, count: number): Promise<void> {
-    for (let second = 1; second <= count; second++) {
-      await server.seedPoll({ competitorId: id, fetchedAt: new Date(Date.UTC(2026, 11, 1, 10, 0, second)) });
+  /**
+   * Stores finished not-listed polls one second apart, ending a day ago so they stay inside the retention; answers
+   * their finish times, oldest first.
+   */
+  async function seedPolls(id: string, count: number): Promise<string[]> {
+    const lastSecond = Math.floor(Date.now() / 1000) * 1000 - 24 * 60 * 60 * 1000;
+    const fetchedAt: string[] = [];
+    for (let back = count - 1; back >= 0; back--) {
+      const time = new Date(lastSecond - back * 1000);
+      await server.seedPoll({ competitorId: id, fetchedAt: time });
+      fetchedAt.push(time.toISOString());
     }
+    return fetchedAt;
   }
 
   describe('list', () => {
@@ -102,20 +110,25 @@ describe('competitor snapshots', () => {
 
     it('Older pages', async () => {
       await server.track('acme-crm');
-      await seedPolls('acme-crm', 105);
+      const seeded = await seedPolls('acme-crm', 105);
       const firstPage = await server.pollsOf('acme-crm');
 
       const secondPage = await server.pollsOf('acme-crm', `?before=${firstPage[99]!.fetchedAt}`);
 
       expect(firstPage).toHaveLength(100);
       expect(secondPage).toHaveLength(5);
-      expect(secondPage.map((poll) => poll.fetchedAt)).toEqual([
-        '2026-12-01T10:00:05.000Z',
-        '2026-12-01T10:00:04.000Z',
-        '2026-12-01T10:00:03.000Z',
-        '2026-12-01T10:00:02.000Z',
-        '2026-12-01T10:00:01.000Z',
-      ]);
+      expect(secondPage.map((poll) => poll.fetchedAt)).toEqual([seeded[4], seeded[3], seeded[2], seeded[1], seeded[0]]);
+    });
+
+    it('Expired polls are not listed', async () => {
+      await server.track('acme-crm');
+      const day = 24 * 60 * 60 * 1000;
+      await server.seedPoll({ competitorId: 'acme-crm', fetchedAt: new Date(Date.now() - 91 * day) });
+      await server.seedPoll({ competitorId: 'acme-crm', fetchedAt: new Date(Date.now() - day) });
+
+      const polls = await server.pollsOf('acme-crm');
+
+      expect(polls).toHaveLength(1);
     });
 
     it('Only changed polls', async () => {

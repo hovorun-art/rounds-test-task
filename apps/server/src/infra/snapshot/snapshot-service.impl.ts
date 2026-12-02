@@ -1,3 +1,4 @@
+import { UtcDaysImpl, type Clock } from '@competitor-pulse/kernel';
 import type { ChangeKind, Listing, PricePoint, Snapshot, SummaryStatus } from '@competitor-pulse/contracts';
 import { CompetitorNotTrackedError } from '../../domain/competitor/competitor-errors.js';
 import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
@@ -31,6 +32,12 @@ export interface SnapshotServiceImplDeps {
   summaries: ChangeSummaryRepository;
   classifier: ChangeClassifier;
   history: ChangeHistory;
+  clock: Clock;
+}
+
+export interface SnapshotServiceImplParams {
+  /** The days of polls kept: every read looks no further back. */
+  retentionDays: number;
 }
 
 /** What a changed poll shows of its summary. */
@@ -49,14 +56,21 @@ interface SummaryStateRequest {
 const PAGE_SIZE = 100;
 
 export class SnapshotServiceImpl implements SnapshotService {
-  constructor(private readonly d: SnapshotServiceImplDeps) {}
+  private readonly days = new UtcDaysImpl();
+  constructor(
+    private readonly d: SnapshotServiceImplDeps,
+    private readonly p: SnapshotServiceImplParams,
+  ) {}
 
   async list(req: ListSnapshotServiceRequest): Promise<ListSnapshotServiceResponse> {
     await this.requireTracked(req.competitorId);
+    const since = this.keptSince();
     const polls = await this.d.snapshots.find({
       where: {
         competitorId: req.competitorId,
         status: 'POLLED',
+        // A poll starts before it finishes, so the cursor bounds the start too and the read skips the later days.
+        createdAt: { gte: since, ...(req.before && { lt: req.before }) },
         ...(req.before && { fetchedAt: { lt: req.before } }),
         ...(req.changed && { changed: true }),
       },
@@ -64,7 +78,7 @@ export class SnapshotServiceImpl implements SnapshotService {
       limit: PAGE_SIZE,
     });
     const changed = polls.filter((poll) => poll.changed);
-    const beforePage = await this.findBeforeChanged(req.competitorId, changed.at(-1));
+    const beforePage = await this.findBeforeChanged(req.competitorId, since, changed.at(-1));
     const previous = new Map(changed.map((poll, index) => [poll.id, changed[index + 1] ?? beforePage]));
     const rows = changed.length === 0 ? [] : await this.d.summaries.find({ where: { snapshotId: { in: changed.map((poll) => poll.id) } } });
     const rowOf = new Map(rows.map((row) => [row.snapshotId, row]));
@@ -92,8 +106,9 @@ export class SnapshotServiceImpl implements SnapshotService {
   /** A price changes only on a changed poll, so the first poll and the changed ones are enough. */
   async prices(req: PricesSnapshotServiceRequest): Promise<PricesSnapshotServiceResponse> {
     await this.requireTracked(req.competitorId);
-    const first = await this.findFirst(req.competitorId);
-    const changed = await this.findChanged(req.competitorId, 'asc');
+    const since = this.keptSince();
+    const first = await this.findFirst(req.competitorId, since);
+    const changed = await this.findChanged(req.competitorId, since, 'asc');
     const polls = first === null ? [] : [first, ...changed];
     const listings = await this.findListings(polls);
     const points: PricePoint[] = [];
@@ -116,20 +131,21 @@ export class SnapshotServiceImpl implements SnapshotService {
   async current(req: CurrentSnapshotServiceRequest): Promise<CurrentSnapshotServiceResponse> {
     const competitorId = req.competitorId;
     await this.requireTracked(competitorId);
-    const last = await this.findLast(competitorId);
-    const changed = await this.findChanged(competitorId, 'desc');
-    const first = await this.findFirst(competitorId);
+    const since = this.keptSince();
+    const last = await this.findLast(competitorId, since);
+    const changed = await this.findChanged(competitorId, since, 'desc');
+    const first = await this.findFirst(competitorId, since);
     const history = first === null ? changed : [...changed, first];
 
-    const lastKnown = last?.outcome === 'FAILED' ? await this.findPrevious(competitorId) : last;
+    const lastKnown = last?.outcome === 'FAILED' ? await this.findPrevious(competitorId, since) : last;
     const notListedFrom =
       lastKnown?.outcome === 'NOT_LISTED' ? history.find((poll) => poll.outcome === 'NOT_LISTED')! : null;
-    const lastListed = notListedFrom === null ? lastKnown : await this.findPrevious(competitorId, notListedFrom.id);
+    const lastListed = notListedFrom === null ? lastKnown : await this.findPrevious(competitorId, since, notListedFrom.id);
     const listedHistory = history.filter((poll) => poll.outcome === 'LISTED');
     const listings = await this.findListings(lastListed === null ? listedHistory : [...listedHistory, lastListed]);
 
     const listing = lastListed && this.listingOf(lastListed, listings);
-    const since = (key: (listing: Listing) => string | null) => {
+    const unchangedSince = (key: (listing: Listing) => string | null) => {
       let at: Date | null = null;
       for (const poll of listedHistory) {
         if (key(this.listingOf(poll, listings)!) !== key(listing!)) {
@@ -143,16 +159,22 @@ export class SnapshotServiceImpl implements SnapshotService {
       listing,
       listedAt: lastListed?.fetchedAt?.toISOString() ?? null,
       since: {
-        title: since((value) => value.title),
-        tagline: since((value) => value.tagline),
-        description: since((value) => value.description),
-        price: since((value) => this.priceKey(value.price)),
+        title: unchangedSince((value) => value.title),
+        tagline: unchangedSince((value) => value.tagline),
+        description: unchangedSince((value) => value.description),
+        price: unchangedSince((value) => this.priceKey(value.price)),
       },
       lastPoll: last && { fetchedAt: last.fetchedAt!.toISOString(), outcome: last.outcome!, failure: last.failure },
       notListed: notListedFrom && {
         since: notListedFrom.fetchedAt!.toISOString(),
         polls: await this.d.snapshots.count({
-          where: { competitorId, status: 'POLLED', outcome: 'NOT_LISTED', id: { gte: notListedFrom.id } },
+          where: {
+            competitorId,
+            status: 'POLLED',
+            outcome: 'NOT_LISTED',
+            id: { gte: notListedFrom.id },
+            createdAt: { gte: since },
+          },
         }),
       },
     };
@@ -163,7 +185,7 @@ export class SnapshotServiceImpl implements SnapshotService {
       return [];
     }
     const polls = await this.d.snapshots.find({
-      where: { competitorId: { in: req.competitorIds }, status: 'POLLED' },
+      where: { competitorId: { in: req.competitorIds }, status: 'POLLED', createdAt: { gte: this.keptSince() } },
       newestPerCompetitor: true,
       limit: 1,
     });
@@ -179,7 +201,12 @@ export class SnapshotServiceImpl implements SnapshotService {
       return [];
     }
     const lasts = await this.d.snapshots.find({
-      where: { competitorId: { in: req.competitorIds }, status: 'POLLED', changed: true },
+      where: {
+        competitorId: { in: req.competitorIds },
+        status: 'POLLED',
+        changed: true,
+        createdAt: { gte: this.keptSince() },
+      },
       newestPerCompetitor: true,
       limit: 1,
     });
@@ -199,9 +226,9 @@ export class SnapshotServiceImpl implements SnapshotService {
   }
 
   /** The newest finished poll of the competitor, failed ones included. */
-  private async findLast(competitorId: string): Promise<SnapshotRecord | null> {
+  private async findLast(competitorId: string, since: Date): Promise<SnapshotRecord | null> {
     const [last] = await this.d.snapshots.find({
-      where: { competitorId, status: 'POLLED' },
+      where: { competitorId, status: 'POLLED', createdAt: { gte: since } },
       order: { by: 'id', direction: 'desc' },
       limit: 1,
     });
@@ -209,9 +236,9 @@ export class SnapshotServiceImpl implements SnapshotService {
   }
 
   /** The first finished poll of the competitor that is not FAILED. */
-  private async findFirst(competitorId: string): Promise<SnapshotRecord | null> {
+  private async findFirst(competitorId: string, since: Date): Promise<SnapshotRecord | null> {
     const [first] = await this.d.snapshots.find({
-      where: { ...COMPARABLE_POLL, competitorId },
+      where: { ...COMPARABLE_POLL, competitorId, createdAt: { gte: since } },
       order: { by: 'id', direction: 'asc' },
       limit: 1,
     });
@@ -219,11 +246,12 @@ export class SnapshotServiceImpl implements SnapshotService {
   }
 
   /** The last finished poll of the competitor that is not FAILED, before the given poll; left out, the newest. */
-  private async findPrevious(competitorId: string, beforeId?: bigint): Promise<SnapshotRecord | null> {
+  private async findPrevious(competitorId: string, since: Date, beforeId?: bigint): Promise<SnapshotRecord | null> {
     const [previous] = await this.d.snapshots.find({
       where: {
         ...COMPARABLE_POLL,
         competitorId,
+        createdAt: { gte: since },
         ...(beforeId !== undefined && { id: { lt: beforeId } }),
       },
       order: { by: 'id', direction: 'desc' },
@@ -237,21 +265,25 @@ export class SnapshotServiceImpl implements SnapshotService {
    * shows, so it is the changed poll before it or, when there is none, the first poll; the same holds between the
    * changed polls of a page, which is why one read serves the whole page.
    */
-  private async findBeforeChanged(competitorId: string, changed?: SnapshotRecord): Promise<SnapshotRecord | null> {
+  private async findBeforeChanged(
+    competitorId: string,
+    since: Date,
+    changed?: SnapshotRecord,
+  ): Promise<SnapshotRecord | null> {
     if (changed === undefined) {
       return null;
     }
     const [before] = await this.d.snapshots.find({
-      where: { competitorId, status: 'POLLED', changed: true, id: { lt: changed.id } },
+      where: { competitorId, status: 'POLLED', changed: true, id: { lt: changed.id }, createdAt: { gte: since } },
       order: { by: 'id', direction: 'desc' },
       limit: 1,
     });
-    return before ?? (await this.findFirst(competitorId));
+    return before ?? (await this.findFirst(competitorId, since));
   }
 
-  private findChanged(competitorId: string, direction: 'asc' | 'desc'): Promise<SnapshotRecord[]> {
+  private findChanged(competitorId: string, since: Date, direction: 'asc' | 'desc'): Promise<SnapshotRecord[]> {
     return this.d.snapshots.find({
-      where: { competitorId, status: 'POLLED', changed: true },
+      where: { competitorId, status: 'POLLED', changed: true, createdAt: { gte: since } },
       order: { by: 'fetchedAt', direction },
     });
   }
@@ -284,6 +316,11 @@ export class SnapshotServiceImpl implements SnapshotService {
   private changeKinds(context: ChangeContext): ChangeKind[] {
     const classified = this.d.classifier.classify(context.classify);
     return classified.source === 'RULE' ? classified.kinds : [];
+  }
+
+  /** The oldest start of a poll still kept. */
+  private keptSince(): Date {
+    return this.days.before({ time: this.d.clock.now(), days: this.p.retentionDays });
   }
 
   private async requireTracked(competitorId: string): Promise<void> {

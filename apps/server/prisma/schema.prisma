@@ -41,7 +41,7 @@ model ListingState {
 }
 
 model Snapshot {
-  id           BigInt         @id @default(autoincrement())
+  id           BigInt         @default(autoincrement())
   competitorId String         @map("competitor_id")
   competitor   Competitor     @relation(fields: [competitorId], references: [id], onDelete: Restrict)
   status       PollStatus
@@ -56,10 +56,13 @@ model Snapshot {
   updatedAt    DateTime       @updatedAt @map("updated_at")
   deletedAt    DateTime?      @map("deleted_at")
 
+  // The table is PARTITION BY RANGE (created_at), one partition per UTC day: Postgres needs the key in the primary key.
+  @@id([id, createdAt])
   @@index([competitorId, createdAt])
   @@index([competitorId, fetchedAt])
   @@index([competitorId, id])
   @@index([status])
+  @@index([stateId])
   @@map("snapshots")
 }
 
@@ -103,18 +106,21 @@ enum SummaryStatus {
 
 /// One per changed poll, written by the poll with its finished snapshot; the summarizer's work queue.
 model ChangeSummary {
-  id            Int            @id @default(autoincrement())
-  snapshotId    BigInt         @unique @map("snapshot_id")
-  snapshot      Snapshot       @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
-  source        SummarySource?
-  status        SummaryStatus
-  text          String?
-  attempts      Int            @default(0)
-  nextAttemptAt DateTime       @default(now()) @map("next_attempt_at")
-  createdAt     DateTime       @default(now()) @map("created_at")
-  updatedAt     DateTime       @updatedAt @map("updated_at")
-  deletedAt     DateTime?      @map("deleted_at")
+  id                Int            @id @default(autoincrement())
+  snapshotId        BigInt         @map("snapshot_id")
+  /// A copy of the poll's start: a foreign key to a partitioned table holds the partition key. Never changes.
+  snapshotCreatedAt DateTime       @map("snapshot_created_at")
+  snapshot          Snapshot       @relation(fields: [snapshotId, snapshotCreatedAt], references: [id, createdAt], onDelete: Restrict)
+  source            SummarySource?
+  status            SummaryStatus
+  text              String?
+  attempts          Int            @default(0)
+  nextAttemptAt     DateTime       @default(now()) @map("next_attempt_at")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+  deletedAt         DateTime?      @map("deleted_at")
 
+  @@unique([snapshotId, snapshotCreatedAt])
   @@map("change_summaries")
 }
 

@@ -5,6 +5,8 @@ export type SummarySource = 'RULE' | 'LLM';
 export interface ChangeSummaryRecord {
   id: number;
   snapshotId: bigint;
+  /** The poll's start, copied: with `snapshotId` it names the poll in its day partition. */
+  snapshotCreatedAt: Date;
   /** Who writes the summary; null until a row of the migration, or one whose classification threw, is classified. */
   source: SummarySource | null;
   status: SummaryStatus;
@@ -17,6 +19,8 @@ export interface ChangeSummaryRecord {
 
 export interface CreateChangeSummaryRepositoryRequest {
   snapshotId: bigint;
+  /** The poll's start, copied: with `snapshotId` it names the poll in its day partition. */
+  snapshotCreatedAt: Date;
   source: SummarySource | null;
   status: 'PENDING' | 'DONE';
 }

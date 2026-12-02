@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { COMPETITOR_REPOSITORY, type CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
 import { COMPETITOR_SERVICE } from '../../domain/competitor/competitor-service.js';
+import { POLLING_SCHEDULE, type PollingSchedule } from '../../domain/polling/polling-schedule.js';
 import { SNAPSHOT_SERVICE, type SnapshotService } from '../../domain/snapshot/snapshot-service.js';
 import { CompetitorServiceImpl } from '../../infra/competitor/competitor-service.impl.js';
 import { SnapshotModule } from '../snapshot/snapshot.module.js';
@@ -13,9 +14,9 @@ import { CompetitorController } from './competitor.controller.js';
   providers: [
     {
       provide: COMPETITOR_SERVICE,
-      inject: [COMPETITOR_REPOSITORY, SNAPSHOT_SERVICE],
-      useFactory: (competitors: CompetitorRepository, snapshots: SnapshotService) =>
-        new CompetitorServiceImpl({ competitors, snapshots }),
+      inject: [COMPETITOR_REPOSITORY, SNAPSHOT_SERVICE, POLLING_SCHEDULE],
+      useFactory: (competitors: CompetitorRepository, snapshots: SnapshotService, schedule: PollingSchedule) =>
+        new CompetitorServiceImpl({ competitors, snapshots, schedule }),
     },
   ],
 })

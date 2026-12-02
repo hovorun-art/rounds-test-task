@@ -173,4 +173,18 @@ describe('PrismaListingStateRepository', () => {
       expect(await repository.find({ where: { competitorId: 'acme-crm', hash: 'h1' } })).toEqual([]);
     });
   });
+
+  describe('a state used by a poll', () => {
+    const deleteState = (id: number) => raw.$executeRaw`DELETE FROM listing_states WHERE id = ${id}`;
+
+    it('Unused listing states are deleted: the same listing later gets a new state', async () => {
+      const state = await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+      await deleteState(state!.id);
+
+      const renewed = await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+
+      expect(renewed).toEqual({ ...state, id: expect.any(Number) });
+      expect(renewed!.id).not.toBe(state!.id);
+    });
+  });
 });

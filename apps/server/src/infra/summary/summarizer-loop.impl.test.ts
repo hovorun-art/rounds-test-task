@@ -40,6 +40,7 @@ const AFTER = aListing({ tagline: 'The CRM that closes deals' });
 const aRow = (fields: Partial<ChangeSummaryRecord> = {}): ChangeSummaryRecord => ({
   id: 1,
   snapshotId: 10n,
+  snapshotCreatedAt: POLLED_AT,
   source: 'LLM',
   status: 'PENDING',
   text: null,
@@ -320,6 +321,24 @@ describe('SummarizerLoopImpl', () => {
     });
   });
 
+  describe('the polls behind the rows', () => {
+    it('The polls of the rows are read only within the days of the rows', async () => {
+      const early = new Date('2026-11-30T12:00:00.000Z');
+      const late = new Date('2026-12-02T08:00:00.001Z');
+      const rows = [aRow({ snapshotCreatedAt: late }), aRow({ id: 2, snapshotId: 11n, snapshotCreatedAt: early })];
+      takeRows(...rows);
+      readsFor(...rows);
+      anyDecision();
+      anyDecision();
+
+      await loop.tick();
+
+      expect(snapshots.find).toHaveBeenCalledWith({
+        where: { id: { in: [10n, 11n] }, createdAt: { gte: early, lt: new Date('2026-12-02T08:00:00.002Z') } },
+      });
+    });
+  });
+
   describe('too many requests', () => {
     it('429 waits as told', async () => {
       const retryAt = new Date('2026-12-02T10:00:30.000Z');
@@ -526,7 +545,7 @@ describe('SummarizerLoopImpl', () => {
       expect(budget.reserve).not.toHaveBeenCalled();
     });
 
-    it('An outcome for a row whose lease ran out is dropped', async () => {
+    it('Summary deleted while worked on: an outcome for a row whose lease ran out is dropped', async () => {
       takeRow(aRow());
       answer({ kind: 'ANSWER', text: 'x', cutOff: false });
       answerCheck.check.mockReturnValueOnce({ kind: 'USABLE', text: 'x' });
@@ -536,7 +555,34 @@ describe('SummarizerLoopImpl', () => {
 
       await loop.tick();
 
-      expect(logger.info).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('dropped') }));
+      expect(logger.info).toHaveBeenCalledWith({
+        message: 'Summary outcome dropped, the lease ran out',
+        details: { id: 1 },
+      });
+      expect(budget.release).not.toHaveBeenCalled();
+      expect(summaries.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('Summary deleted while worked on: the other summaries go on and nothing else changes', async () => {
+      const kept = aRow();
+      const deleted = aRow({ id: 2, snapshotId: 11n });
+      takeRows(deleted, kept);
+      snapshots.find.mockResolvedValueOnce([aPoll({ id: 10n })]);
+      history.read.mockResolvedValueOnce(new Map([[10n, CHANGE]]));
+      answer({ kind: 'ANSWER', text: 'x', cutOff: false });
+      answerCheck.check.mockReturnValueOnce({ kind: 'USABLE', text: 'x' });
+      decide({ status: 'DONE', attempts: 1, nextAttemptAt: null });
+
+      await loop.tick();
+
+      expect(llm.complete).toHaveBeenCalledTimes(1);
+      expect(budget.reserve).toHaveBeenCalledTimes(1);
+      expect(summaries.update).toHaveBeenCalledTimes(1);
+      expect(summaries.update).toHaveBeenCalledWith({
+        where: THE_LEASE,
+        data: { status: 'DONE', attempts: 1, source: 'LLM', text: 'x' },
+      });
+      expect(logger.error).not.toHaveBeenCalled();
     });
   });
 

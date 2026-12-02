@@ -89,7 +89,7 @@ describe('CompetitorPollImpl', () => {
         clock,
         logger,
       },
-      { requestTimeoutSeconds: 10, deadlineSeconds: 60 },
+      { requestTimeoutSeconds: 10, deadlineSeconds: 60, retentionDays: 90 },
     );
     transaction.run.mockImplementationOnce(({ work }) => work());
     snapshots.create.mockResolvedValueOnce(aPoll());
@@ -272,6 +272,7 @@ describe('CompetitorPollImpl', () => {
           status: 'POLLED',
           outcome: { not: 'FAILED' },
           id: { lt: 7n },
+          createdAt: { gte: new Date('2026-09-02T10:00:00.000Z') },
         },
         order: { by: 'id', direction: 'desc' },
         limit: 1,
@@ -418,6 +419,7 @@ describe('CompetitorPollImpl', () => {
 
       expect(summaries.create).toHaveBeenCalledWith({
         snapshotId: 7n,
+        snapshotCreatedAt: STARTED,
         source: 'RULE',
         status: 'DONE',
       });
@@ -432,6 +434,7 @@ describe('CompetitorPollImpl', () => {
 
       expect(summaries.create).toHaveBeenCalledWith({
         snapshotId: 7n,
+        snapshotCreatedAt: STARTED,
         source: 'LLM',
         status: 'PENDING',
       });
@@ -482,7 +485,12 @@ describe('CompetitorPollImpl', () => {
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
       expect(history.read).toHaveBeenCalledWith({ changes: [{ snapshot: aPoll(), stateId: null }] });
-      expect(summaries.create).toHaveBeenCalledWith({ snapshotId: 7n, source: 'RULE', status: 'DONE' });
+      expect(summaries.create).toHaveBeenCalledWith({
+        snapshotId: 7n,
+        snapshotCreatedAt: STARTED,
+        source: 'RULE',
+        status: 'DONE',
+      });
     });
 
     it('Classification fails in the poll', async () => {
@@ -497,6 +505,7 @@ describe('CompetitorPollImpl', () => {
       expect(snapshots.update).toHaveBeenCalledWith(finishedWith({ outcome: 'LISTED', changed: true }));
       expect(summaries.create).toHaveBeenCalledWith({
         snapshotId: 7n,
+        snapshotCreatedAt: STARTED,
         source: null,
         status: 'PENDING',
       });
@@ -577,6 +586,69 @@ describe('CompetitorPollImpl', () => {
 
       await expect(poll.poll({ competitorId: 'acme-crm', onRateLimited })).resolves.toBeUndefined();
 
+      expect(logger.error).toHaveBeenCalledTimes(1);
+    });
+
+    it('Removed while due: stores nothing and asks the source nothing when the competitor is no longer tracked', async () => {
+      snapshots.create.mockReset();
+      snapshots.create.mockResolvedValueOnce(null);
+
+      await expect(poll.poll({ competitorId: 'acme-crm', onRateLimited })).resolves.toBeUndefined();
+
+      expect(source.fetch).not.toHaveBeenCalled();
+      expect(snapshots.update).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('A used listing state is kept: finds or creates the state again when it was deleted under the poll', async () => {
+      const gone = aState(1, 'Acme');
+      const renewed = aState(2, 'Acme');
+      sourceListsTitle('Acme', gone);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.update.mockReset();
+      snapshots.update.mockRejectedValueOnce(new Error('foreign key')).mockResolvedValueOnce(1);
+      transaction.run.mockImplementationOnce(({ work }) => work());
+      states.find.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      states.create.mockResolvedValueOnce(renewed);
+      normalizer.normalize.mockReturnValueOnce({ listing: renewed.listing, hash: renewed.hash });
+      snapshots.find.mockResolvedValueOnce([]);
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(snapshots.update).toHaveBeenLastCalledWith(finishedWith({ outcome: 'LISTED', stateId: 2 }));
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('leaves the poll for the sweep when the save on the renewed state fails too', async () => {
+      const gone = aState(1, 'Acme');
+      const renewed = aState(2, 'Acme');
+      sourceListsTitle('Acme', gone);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.update.mockReset();
+      snapshots.update.mockRejectedValueOnce(new Error('foreign key')).mockRejectedValueOnce(new Error('database down'));
+      transaction.run.mockImplementationOnce(({ work }) => work());
+      states.find.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      states.create.mockResolvedValueOnce(renewed);
+      normalizer.normalize.mockReturnValueOnce({ listing: renewed.listing, hash: renewed.hash });
+      snapshots.find.mockResolvedValueOnce([]);
+
+      await expect(poll.poll({ competitorId: 'acme-crm', onRateLimited })).resolves.toBeUndefined();
+
+      expect(snapshots.update).toHaveBeenCalledTimes(2);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not retry a failed save when its state is still there', async () => {
+      const state = aState(1, 'Acme');
+      sourceListsTitle('Acme', state);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.update.mockReset();
+      snapshots.update.mockRejectedValueOnce(new Error('database down'));
+      states.find.mockResolvedValueOnce([state]);
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(snapshots.update).toHaveBeenCalledTimes(1);
       expect(logger.error).toHaveBeenCalledTimes(1);
     });
 
