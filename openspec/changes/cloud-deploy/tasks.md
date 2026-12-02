@@ -50,4 +50,4 @@ Owns: scripts/deploy.sh, scripts/deploy-destroy.sh, package.json, package-lock.j
 - [x] 4.5 docs/deploy.md: prerequisites (AWS login, Docker, Terraform), deploy, address, overrides, cost, `capacity:check` over an SSM port forward, destroy
 - [x] 4.6 Check "Deploy ends with a healthy HTTPS address": `npm run deploy` with the user's AWS login; then check "Deployed host has no key pair" with `aws ec2 describe-instances`
 - [x] 4.7 Check "Redeploy keeps the tracked competitors": add a competitor at the CloudFront address, `npm run deploy` again, the competitor is listed
-- [ ] 4.8 Check "Destroy removes the deployment": only after the user agrees, `npm run deploy:destroy`, then `terraform state list` is empty
+- [ ] 4.8 (Deferred by the user, see decisions.md: the deployment stays up.) Check "Destroy removes the deployment": only after the user agrees, `npm run deploy:destroy`, then `terraform state list` is empty
