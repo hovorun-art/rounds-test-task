@@ -40,7 +40,7 @@ The server SHALL strip surrounding spaces from an added id and accept it only wh
 - **THEN** the answer is `400` with code `VALIDATION_FAILED`, and nothing is added
 
 ### Requirement: List tracked competitors
-`GET /api/competitors` SHALL answer `200` with every competitor tracked now as `[{ "id", "createdAt", "lastPoll" }]`, sorted by id, and without the removed ones; `lastPoll` is `{ "fetchedAt", "outcome", "failure" }` of its newest finished poll, or `null` when it has none.
+`GET /api/competitors` SHALL answer `200` with every competitor tracked now as `[{ "id", "createdAt", "lastPoll", "lastChange" }]`, sorted by id, and without the removed ones; `lastPoll` is `{ "fetchedAt", "outcome", "failure" }` of its newest finished poll, or `null` when it has none; `lastChange` is `{ "fetchedAt", "summary", "summaryStatus", "changes" }` of its newest changed poll, or `null` when it has none.
 
 #### Scenario: List sorted by id
 - **WHEN** `orbit-hr`, `acme-crm` and `north-analytics` are tracked
@@ -57,6 +57,10 @@ The server SHALL strip surrounding spaces from an added id and accept it only wh
 #### Scenario: The last poll of each competitor
 - **WHEN** `acme-crm` was polled twice, the newer poll failed with reason `TIMEOUT`, and `orbit-hr` was never polled
 - **THEN** `acme-crm` has `lastPoll` with the newer `fetchedAt`, `outcome` `FAILED` and `failure` `TIMEOUT`, and `orbit-hr` has `lastPoll` `null`
+
+#### Scenario: The last change of each competitor
+- **WHEN** `acme-crm` changed its tagline twice, the newer change with an LLM summary, and `orbit-hr` never changed
+- **THEN** `acme-crm` has `lastChange` with the newer change's `fetchedAt`, `summaryStatus` `DONE` and its summary, and `orbit-hr` has `lastChange` `null`
 
 ### Requirement: Remove a competitor
 `DELETE /api/competitors/:id` SHALL stop tracking the id and answer `204` when it is tracked now, and answer `404` with code `NOT_FOUND` otherwise.
@@ -85,7 +89,7 @@ Adding an id that was removed SHALL track the same competitor again, answering `
 - **THEN** the answer is `201`, `acme-crm` is listed, and its `createdAt` is still the time of the first add
 
 ### Requirement: Competitor list view
-The web app SHALL open on the competitor list view, matching the layout and look of the "1 · Competitor list" and "1 · List states" boards in `design/` (desktop only, without the 24-hour parts), with a form to add an id, each tracked id linking to its timeline with its tracked-since date, its last poll and a remove button, and a message when no competitor is tracked.
+The web app SHALL open on the competitor list view, matching the layout and look of the "1 · Competitor list" and "1 · List states" boards in `design/` (desktop only, with the 24-hour parts), with a form to add an id, each tracked id linking to its timeline with its tracked-since date, its last poll and a remove button, and a message when no competitor is tracked.
 
 #### Scenario: Shows tracked competitors
 - **WHEN** the user opens the web app and competitors are tracked
@@ -118,3 +122,11 @@ The web app SHALL open on the competitor list view, matching the layout and look
 #### Scenario: Shows the list loading and failing
 - **WHEN** the list is loading or fails to load
 - **THEN** the page shows the loading or the load error state from the list states board, with a way to try again
+
+#### Scenario: Marks a change in the last 24 hours
+- **WHEN** `acme-crm` changed 3 hours ago and `orbit-hr` last changed 2 days ago
+- **THEN** the row of `acme-crm` is marked changed with the time and summary line of that change, and the row of `orbit-hr` is not marked
+
+#### Scenario: Changed in 24h filter
+- **WHEN** the user picks "Changed in 24h"
+- **THEN** only the competitors with a change in the last 24 hours are shown
