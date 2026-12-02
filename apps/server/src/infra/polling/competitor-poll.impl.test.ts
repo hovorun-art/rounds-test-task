@@ -395,6 +395,7 @@ describe('CompetitorPollImpl', () => {
       states.create.mockResolvedValueOnce(after);
       snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
       states.find.mockResolvedValueOnce([before, after]);
+      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
       return { before, after };
     };
 
@@ -488,8 +489,6 @@ describe('CompetitorPollImpl', () => {
           outcome: 'LISTED',
           id: { lt: 7n },
         },
-        order: { by: 'id', direction: 'desc' },
-        limit: 1,
       });
     });
 
@@ -498,6 +497,7 @@ describe('CompetitorPollImpl', () => {
       source.fetch.mockResolvedValueOnce({ kind: 'NOT_LISTED' });
       snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
       states.find.mockResolvedValueOnce([listed]);
+      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
       classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['DELISTED'] });
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
@@ -515,11 +515,15 @@ describe('CompetitorPollImpl', () => {
       });
     });
 
-    it('counts a state that already existed as earlier, so a flip back is a revert', async () => {
+    it('counts a state an earlier listed poll had as earlier, so a flip back is a revert', async () => {
       const [flipped, existing] = [aState(1, 'Acme'), aState(2, 'Acme CRM')];
       sourceListsTitle('Acme CRM', existing);
       snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
       states.find.mockResolvedValueOnce([flipped, existing]);
+      snapshots.find.mockResolvedValueOnce([
+        aFinishedPoll({ id: 3n, outcome: 'LISTED', stateId: 2 }),
+        aFinishedPoll({ id: 6n, outcome: 'LISTED', stateId: 1 }),
+      ]);
       classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['TAGLINE_REVERTED'] });
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
@@ -529,7 +533,23 @@ describe('CompetitorPollImpl', () => {
       );
     });
 
-    it('is pending with no source when the classification fails, and the poll is still finished', async () => {
+    it('does not count a state no finished poll had as earlier, even when it was created a moment before', async () => {
+      const [before, justCreated] = [aState(1, 'Acme'), aState(2, 'Acme CRM')];
+      sourceListsTitle('Acme CRM', justCreated);
+      states.find.mockReset();
+      states.find.mockResolvedValueOnce([]).mockResolvedValueOnce([justCreated]);
+      states.create.mockResolvedValueOnce(null);
+      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
+      states.find.mockResolvedValueOnce([before, justCreated]);
+      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
+      classifier.classify.mockReturnValueOnce({ source: 'LLM' });
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(classifier.classify).toHaveBeenCalledWith(expect.objectContaining({ earlier: [before.listing] }));
+    });
+
+    it('Classification fails in the poll', async () => {
       pollChangesFromState1();
       classifier.classify.mockImplementationOnce(() => {
         throw new Error('bad listing');

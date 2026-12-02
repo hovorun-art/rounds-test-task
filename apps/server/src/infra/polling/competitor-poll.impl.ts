@@ -53,8 +53,6 @@ interface SummarySourceRequest {
   snapshot: SnapshotRecord;
   /** The poll's listing; null when it was not listed. */
   listing: Listing | null;
-  /** The state of the listing, and whether this poll just created it; null when it was not listed. */
-  state: { id: number; created: boolean } | null;
   previous: SnapshotRecord;
 }
 
@@ -127,7 +125,6 @@ export class CompetitorPollImpl implements CompetitorPoll {
           ? await this.summarySource({
               snapshot,
               listing: null,
-              state: null,
               previous: previous!,
             })
           : null;
@@ -165,7 +162,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
   private async listed(snapshot: SnapshotRecord, raw: Record<string, unknown>): Promise<Asked> {
     const { listing, hash } = this.d.normalizer.normalize({ raw });
     const competitorId = snapshot.competitorId;
-    const { state, created } = await this.findOrCreateState({
+    const state = await this.findOrCreateState({
       competitorId,
       hash,
       listing,
@@ -183,7 +180,6 @@ export class CompetitorPollImpl implements CompetitorPoll {
       ? await this.summarySource({
           snapshot,
           listing,
-          state: { id: state.id, created },
           previous,
         })
       : null;
@@ -191,29 +187,23 @@ export class CompetitorPollImpl implements CompetitorPoll {
   }
 
   /** A poll of the same listing at the same time finds the state its competitor already has by the hash. */
-  private async findOrCreateState(
-    state: CreateListingStateRepositoryRequest,
-  ): Promise<{ state: ListingStateRecord; created: boolean }> {
+  private async findOrCreateState(state: CreateListingStateRepositoryRequest): Promise<ListingStateRecord> {
     const where = { competitorId: state.competitorId, hash: state.hash };
     const [found] = await this.d.states.find({ where });
-    if (found) {
-      return { state: found, created: false };
-    }
-    const created = await this.d.states.create(state);
-    return created
-      ? { state: created, created: true }
-      : { state: (await this.d.states.find({ where }))[0]!, created: false };
+    return found ?? (await this.d.states.create(state)) ?? (await this.d.states.find({ where }))[0]!;
   }
 
   /** Who writes the summary of a changed poll; null when the classification throws, the summarizer retries it later. */
   private async summarySource(req: SummarySourceRequest): Promise<SummarySource | null> {
-    const { snapshot, listing, state, previous } = req;
+    const { snapshot, listing, previous } = req;
     try {
       const returned = previous.outcome === 'NOT_LISTED';
-      const [states, lastListed] = await Promise.all([
+      const [states, listedBefore] = await Promise.all([
         this.d.states.find({ where: { competitorId: snapshot.competitorId } }),
-        returned ? this.findLastListed(snapshot) : null,
+        this.findListedBefore(snapshot),
       ]);
+      const lastListed = returned ? listedBefore.at(-1) : undefined;
+      const earlierIds = new Set(listedBefore.map((poll) => poll.stateId));
       const listingOf = new Map(states.map((known) => [known.id, known.listing]));
       const { source } = this.d.classifier.classify({
         listing,
@@ -222,7 +212,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
           listing: listingOf.get(previous.stateId ?? 0) ?? null,
         },
         lastListed: listingOf.get(lastListed?.stateId ?? 0) ?? null,
-        earlier: states.filter((known) => !(state?.created && known.id === state.id)).map((known) => known.listing),
+        earlier: states.filter((known) => earlierIds.has(known.id)).map((known) => known.listing),
       });
       return source;
     } catch (error) {
@@ -234,19 +224,11 @@ export class CompetitorPollImpl implements CompetitorPoll {
     }
   }
 
-  /** The last listed poll before this one: a return is compared with it, not with the delisting. */
-  private async findLastListed(snapshot: SnapshotRecord): Promise<SnapshotRecord | null> {
-    const [lastListed] = await this.d.snapshots.find({
-      where: {
-        competitorId: snapshot.competitorId,
-        status: 'POLLED',
-        outcome: 'LISTED',
-        id: { lt: snapshot.id },
-      },
-      order: { by: 'id', direction: 'desc' },
-      limit: 1,
+  /** The listed polls before this one, oldest first: the states they had are the earlier values, the last is what a return is compared with. */
+  private findListedBefore(snapshot: SnapshotRecord): Promise<SnapshotRecord[]> {
+    return this.d.snapshots.find({
+      where: { competitorId: snapshot.competitorId, status: 'POLLED', outcome: 'LISTED', id: { lt: snapshot.id } },
     });
-    return lastListed ?? null;
   }
 
   /** The last finished poll before this one that is not FAILED. */
