@@ -10,7 +10,13 @@ export type FieldChange =
   | { field: 'title' | 'tagline' | 'description'; segments: DiffSegment[] }
   | { field: 'price' | 'status'; before: string | null; after: string | null };
 
+/** A field of a change card: a change, or the value the poll found when it did not change. */
+export type CardField = FieldChange | { field: ListingField; value: string | null };
+
+type ListingField = 'title' | 'tagline' | 'price' | 'description';
+
 const TEXT_FIELDS = ['title', 'tagline', 'description'] as const;
+const LISTING_FIELDS: ListingField[] = ['title', 'tagline', 'price', 'description'];
 
 /** The same price however it is written; the text counts only when there is no amount (like the server's hash). */
 function samePrice(a: Price, b: Price): boolean {
@@ -53,4 +59,18 @@ export function changedFields({ listing, previous, outcome }: Snapshot): FieldCh
     }
   }
   return fields;
+}
+
+/** Every field a changed poll's card shows: the status change, then each field of its listing, changed or not. */
+export function cardFields(snapshot: Snapshot): CardField[] {
+  const changes = changedFields(snapshot);
+  const status = changes.filter((change) => change.field === 'status');
+  const { listing } = snapshot;
+  if (!listing) return status;
+  return [
+    ...status,
+    ...LISTING_FIELDS.map(
+      (field) => changes.find((change) => change.field === field) ?? { field, value: field === 'price' ? listing.price.text : listing[field] },
+    ),
+  ];
 }

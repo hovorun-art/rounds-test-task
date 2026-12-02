@@ -119,7 +119,7 @@ Shows one competitor's polls newest first, through the API and the timeline view
 - **THEN** the answer is `404` with code `NOT_FOUND`
 
 ### Requirement: Competitor timeline view
-The web app SHALL show a competitor's timeline at its own address, matching the layout and look of the "2 · Competitor timeline" and "2 · Timeline states" boards in `design/` (desktop only), with the summary line of each changed poll, and without the 24-hour parts and the promo banner row.
+The web app SHALL show a competitor's timeline at its own address, matching the layout and look of the "2 · Competitor timeline" board in `design/Timeline.dc.html` of the timeline-full-listing change and the "2 · Timeline states" board in `design/` (desktop only), with the summary line of each changed poll, and without the 24-hour parts and the promo banner.
 
 #### Scenario: Header with the current price and its chart
 - **WHEN** the user opens the timeline of `acme-crm`
@@ -129,13 +129,37 @@ The web app SHALL show a competitor's timeline at its own address, matching the 
 - **WHEN** the timeline of `acme-crm` has polls
 - **THEN** they are shown newest first, each with its time in the viewer's local time
 
+#### Scenario: Unchanged polls show the newest listing
+- **WHEN** three unchanged listed polls follow each other
+- **THEN** the newest of them is shown with its time as a card marked "No change since previous poll" with its title, tagline, price, its description cut to two lines and "Summary not needed"
+
 #### Scenario: Unchanged polls are folded
-- **WHEN** several unchanged listed polls follow each other
-- **THEN** they are shown as one row "N polls, no change" with their time range, which opens to list each poll's time
+- **WHEN** three unchanged listed polls follow each other
+- **THEN** below the card of the newest one a row "2 earlier polls, same listing" with the time range of those two opens to list each poll's time
+
+#### Scenario: A single unchanged poll has no fold
+- **WHEN** an unchanged listed poll stands between two changes
+- **THEN** it is shown as its card and no "earlier polls" row
 
 #### Scenario: A change shows before and after
 - **WHEN** a poll changed the tagline and the price
 - **THEN** it is shown marked as changed with each changed field before and after, removed and added words of a text marked
+
+#### Scenario: A change shows the whole listing
+- **WHEN** a listed poll changed only its tagline
+- **THEN** its card also shows the title, price and description as plain values, and only the tagline is marked as changed
+
+#### Scenario: Unchanged description is cut
+- **WHEN** a change card shows a description that did not change
+- **THEN** the description is cut to two lines with "Show full description", which shows it in full and becomes "Show less"
+
+#### Scenario: A change to not listed
+- **WHEN** a poll got `404` after a listed poll
+- **THEN** its card shows the status before and after and says it has no listing fields because the source returned 404
+
+#### Scenario: A change back to listed
+- **WHEN** a listed poll follows a not-listed poll
+- **THEN** its card shows the status before and after and every field of its listing
 
 #### Scenario: A failed poll shows its reason
 - **WHEN** a poll failed with reason `RATE_LIMITED`
