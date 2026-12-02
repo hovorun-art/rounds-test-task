@@ -18,6 +18,7 @@ import {
   type SnapshotFinish,
   type SnapshotRecord,
   type SnapshotRepository,
+  type SnapshotWhere,
 } from '../../domain/snapshot/snapshot-repository.js';
 import type { ChangeClassifier } from '../../domain/summary/change-classifier.js';
 import type {
@@ -226,34 +227,28 @@ export class CompetitorPollImpl implements CompetitorPoll {
   }
 
   /** The last finished poll before this one that is not FAILED. */
-  private async findPrevious(snapshot: SnapshotRecord): Promise<SnapshotRecord | null> {
-    const [previous] = await this.d.snapshots.find({
-      where: {
-        ...COMPARABLE_POLL,
-        competitorId: snapshot.competitorId,
-        id: { lt: snapshot.id },
-        createdAt: { gte: this.days.before({ time: snapshot.createdAt, days: this.p.retentionDays }) },
-      },
-      order: { by: 'id', direction: 'desc' },
-      limit: 1,
-    });
-    return previous ?? null;
+  private findPrevious(snapshot: SnapshotRecord): Promise<SnapshotRecord | null> {
+    return this.findLastBefore(snapshot, COMPARABLE_POLL);
   }
 
-  /** The last listed poll before this one, within the retention. */
-  private async findLastListed(snapshot: SnapshotRecord): Promise<SnapshotRecord | null> {
-    const [listed] = await this.d.snapshots.find({
+  /** The last listed poll before this one. */
+  private findLastListed(snapshot: SnapshotRecord): Promise<SnapshotRecord | null> {
+    return this.findLastBefore(snapshot, { status: 'POLLED', outcome: 'LISTED' });
+  }
+
+  /** The last poll before this one that matches `where`, within the retention. */
+  private async findLastBefore(snapshot: SnapshotRecord, where: SnapshotWhere): Promise<SnapshotRecord | null> {
+    const [last] = await this.d.snapshots.find({
       where: {
+        ...where,
         competitorId: snapshot.competitorId,
-        status: 'POLLED',
-        outcome: 'LISTED',
         id: { lt: snapshot.id },
         createdAt: { gte: this.days.before({ time: snapshot.createdAt, days: this.p.retentionDays }) },
       },
       order: { by: 'id', direction: 'desc' },
       limit: 1,
     });
-    return listed ?? null;
+    return last ?? null;
   }
 
   private canRequestAgain(snapshot: SnapshotRecord): boolean {
