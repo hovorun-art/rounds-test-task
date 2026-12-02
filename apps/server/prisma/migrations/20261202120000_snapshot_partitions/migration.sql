@@ -28,9 +28,9 @@ ALTER SEQUENCE "snapshots_id_seq" OWNED BY "snapshots"."id";
 -- A partition for every day that has polls and for today and the next 7 days.
 DO $$
 DECLARE
-    day DATE;
+    partition_day DATE;
 BEGIN
-    FOR day IN
+    FOR partition_day IN
         SELECT "day" FROM (
             SELECT DISTINCT "created_at"::date AS "day" FROM "snapshots_old"
             UNION
@@ -40,7 +40,7 @@ BEGIN
     LOOP
         EXECUTE format(
             'CREATE TABLE %I PARTITION OF "snapshots" FOR VALUES FROM (%L) TO (%L)',
-            'snapshots_' || to_char(day, 'YYYY_MM_DD'), day, day + 1
+            'snapshots_' || to_char(partition_day, 'YYYY_MM_DD'), partition_day, partition_day + 1
         );
     END LOOP;
 END $$;
