@@ -460,7 +460,25 @@ describe('CompetitorPollImpl', () => {
       expect(states.update).toHaveBeenCalledWith({ where: { id: 1 }, data: { usedAt: POLL_START } });
     });
 
-    it('A/B flip goes to the LLM once per pair: pending when the pair has no done LLM summary', async () => {
+    it('A/B flip goes to the LLM once per pair: the flip back is a pair of its own', async () => {
+      sourceListsTitle('Acme', ACME);
+      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 2 })]);
+      beforeIsMarked(ACME_CRM);
+      classifier.classify.mockReturnValueOnce({ source: 'LLM' });
+      summaries.find.mockResolvedValueOnce([]);
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(summaries.find).toHaveBeenCalledWith({
+        where: { beforeStateId: 2, afterStateId: 1, status: 'DONE', source: 'LLM' },
+        limit: 1,
+      });
+      expect(summaries.create).toHaveBeenCalledWith(
+        aPairRow({ beforeStateId: 2, afterStateId: 1, source: 'LLM', status: 'PENDING' }),
+      );
+    });
+
+    it('is pending when the pair has no done LLM summary', async () => {
       pollChangesFromState1();
       classifier.classify.mockReturnValueOnce({ source: 'LLM' });
       summaries.find.mockResolvedValueOnce([]);

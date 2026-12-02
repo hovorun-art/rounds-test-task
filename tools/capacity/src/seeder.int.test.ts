@@ -7,6 +7,7 @@ import { Seeder } from './seeder.js';
 
 /** About one change an hour, so the six hours seeded hold several versions of each competitor. */
 const generator = new ListingGenerator({ changesPerDay: 24 });
+const CYCLE_SECONDS = 600;
 
 describe('Seeder on a database migrated with the server migrations', () => {
   let container: StartedPostgreSqlContainer;
@@ -22,7 +23,7 @@ describe('Seeder on a database migrated with the server migrations', () => {
         competitors: 2,
         from: new Date('2026-06-01T00:00:00.000Z'),
         until: new Date('2026-06-01T06:00:00.000Z'),
-        cycleSeconds: 600,
+        cycleSeconds: CYCLE_SECONDS,
       },
     ).run();
   }, 120_000);
@@ -74,10 +75,20 @@ describe('Seeder on a database migrated with the server migrations', () => {
       expect(rows.length).toBeGreaterThan(2);
       expect(rows.map((row) => row.after)).toEqual(rows.map((row) => row.polled));
       expect(rows.map((row) => row.before)).toEqual(
-        rows.map((row) => generatedHash(competitorId, Number(row.seconds) - 600)),
+        rows.map((row) => generatedHash(competitorId, Number(row.seconds) - CYCLE_SECONDS)),
       );
     },
   );
+
+  it('Every changed poll has a summary with both listings of its pair', async () => {
+    const { rows } = await client.query<{ missing: number }>(
+      `SELECT count(*)::int AS missing FROM snapshots s
+       LEFT JOIN change_summaries c ON c.snapshot_id = s.id AND c.snapshot_created_at = s.created_at
+       WHERE s.changed AND (c.id IS NULL OR c.before_state_id IS NULL OR c.after_state_id IS NULL)`,
+    );
+
+    expect(rows[0]!.missing).toBe(0);
+  });
 
   it('Every summary is a done LLM summary with no code kinds', async () => {
     const { rows } = await client.query(
@@ -94,5 +105,17 @@ describe('Seeder on a database migrated with the server migrations', () => {
     );
 
     expect(rows[0]!.early).toBe(0);
+  });
+
+  it('No listing state is marked used after the first poll that found the next listing', async () => {
+    const { rows } = await client.query<{ late: number }>(
+      `SELECT count(*)::int AS late FROM listing_states l
+       WHERE l.used_at > (
+         SELECT min(s.created_at) FROM snapshots s
+         WHERE s.competitor_id = l.competitor_id AND s.state_id <> l.id
+           AND s.created_at > (SELECT max(f.created_at) FROM snapshots f WHERE f.state_id = l.id))`,
+    );
+
+    expect(rows[0]!.late).toBe(0);
   });
 });

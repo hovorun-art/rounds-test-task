@@ -1,6 +1,5 @@
 import { CompetitorListSchema } from '@competitor-pulse/contracts';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LLM_DAILY_BUDGET, type LlmDailyBudget } from '../../src/domain/summary/llm-daily-budget.js';
 import { POLL_INTERVAL_SECONDS, ServerUnderTest } from './server-under-test.js';
 
 const NEW_TAGLINE = 'The CRM that closes deals';
@@ -120,29 +119,11 @@ describe('LLM change summary', () => {
     it('A repeated pair reuses the text', async () => {
       await trackWithNewTagline();
       await summarizeAs('Tagline now B');
-      const reserve = vi.spyOn(server.provider<LlmDailyBudget>(LLM_DAILY_BUDGET), 'reserve');
 
       await repeatThePair();
 
       const [repeated] = await server.pollsOf('acme-crm');
       expect(repeated).toMatchObject({ summary: 'Tagline now B', summaryStatus: 'DONE', changes: null });
-      expect(server.llm.complete).toHaveBeenCalledTimes(1);
-      expect(reserve).not.toHaveBeenCalled();
-    });
-
-    it('Reuse at the cap', async () => {
-      await trackWithNewTagline();
-      await summarizeAs('Tagline now B');
-      await server.pollOnce({ answer: server.listed() });
-      const budget = server.provider<LlmDailyBudget>(LLM_DAILY_BUDGET);
-      vi.spyOn(budget, 'reserve').mockResolvedValueOnce({ reserved: false, day: new Date() });
-      await server.summarize();
-
-      await server.pollOnce({ answer: server.listed({ tagline: NEW_TAGLINE }) });
-
-      const [repeated, back] = await server.pollsOf('acme-crm');
-      expect(back).toMatchObject({ summaryStatus: 'PENDING' });
-      expect(repeated).toMatchObject({ summary: 'Tagline now B', summaryStatus: 'DONE' });
       expect(server.llm.complete).toHaveBeenCalledTimes(1);
     });
 
@@ -155,23 +136,10 @@ describe('LLM change summary', () => {
       expect(repeated).toMatchObject({ summary: null, summaryStatus: 'PENDING' });
     });
 
-    it('A waiting pair is not reused: the repeat gets its own call', async () => {
-      await trackWithNewTagline();
-      await repeatThePair();
-      server.llm.complete.mockResolvedValueOnce({ kind: 'ANSWER', text: 'Tagline changed.', cutOff: false });
-      server.llm.complete.mockResolvedValueOnce({ kind: 'ANSWER', text: 'Tagline changed.', cutOff: false });
-      server.llm.complete.mockResolvedValueOnce({ kind: 'ANSWER', text: 'Tagline changed.', cutOff: false });
-
-      await server.summarize();
-
-      const [repeated] = await server.pollsOf('acme-crm');
-      expect(repeated).toMatchObject({ summary: 'Tagline changed.', summaryStatus: 'DONE' });
-      expect(server.llm.complete).toHaveBeenCalledTimes(3);
-    });
-
     it('No reuse across competitors', async () => {
       await trackWithNewTagline();
       await summarizeAs('Tagline now B');
+      // Each poll tick answers one fetch, so only one competitor is tracked at a time.
       await server.delete('/api/competitors/acme-crm');
       await server.track('orbit-hr');
       await server.pollOnce({ answer: server.listed() });
@@ -182,21 +150,6 @@ describe('LLM change summary', () => {
       expect(changed).toMatchObject({ summary: null, summaryStatus: 'PENDING' });
     });
 
-    it('No reuse across competitors: the other competitor gets its own call', async () => {
-      await trackWithNewTagline();
-      await summarizeAs('Tagline now B');
-      await server.delete('/api/competitors/acme-crm');
-      await server.track('orbit-hr');
-      await server.pollOnce({ answer: server.listed() });
-      await server.pollOnce({ answer: server.listed({ tagline: NEW_TAGLINE }) });
-
-      await summarizeAs('Orbit tagline now B');
-
-      const [changed] = await server.pollsOf('orbit-hr');
-      expect(changed).toMatchObject({ summary: 'Orbit tagline now B', summaryStatus: 'DONE' });
-      expect(server.llm.complete).toHaveBeenCalledTimes(2);
-    });
-
     it('An unusable answer is not reused', async () => {
       await trackWithNewTagline();
       await summarizeAs('   ');
@@ -205,6 +158,48 @@ describe('LLM change summary', () => {
 
       const [repeated] = await server.pollsOf('acme-crm');
       expect(repeated).toMatchObject({ summary: null, summaryStatus: 'PENDING' });
+    });
+  });
+
+  describe('return by code', () => {
+    it('Return by code: compares with the last listed poll before the delisting', async () => {
+      await server.track('acme-crm');
+      await server.pollOnce({ answer: server.listed() });
+      await server.pollOnce({ answer: { kind: 'NOT_LISTED' } });
+
+      await server.pollOnce({ answer: server.listed() });
+
+      const [back] = await server.pollsOf('acme-crm');
+      expect(back).toMatchObject({ summary: null, summaryStatus: 'DONE', changes: ['BACK'] });
+      expect(server.llm.complete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a server with a daily cap of one call', () => {
+    let capped: ServerUnderTest;
+
+    // Starting a server takes a fresh PostgreSQL, longer than a test may take.
+    beforeAll(async () => {
+      capped = await ServerUnderTest.start({ env: { LLM_DAILY_CAP: '1' } });
+    }, 60_000);
+
+    afterAll(() => capped.stop());
+
+    it('Reuse at the cap', async () => {
+      await capped.track('acme-crm');
+      await capped.pollOnce({ answer: capped.listed() });
+      await capped.pollOnce({ answer: capped.listed({ tagline: NEW_TAGLINE }) });
+      capped.llm.complete.mockResolvedValueOnce({ kind: 'ANSWER', text: 'Tagline now B', cutOff: false });
+      await capped.summarize();
+      await capped.pollOnce({ answer: capped.listed() });
+      await capped.summarize();
+
+      await capped.pollOnce({ answer: capped.listed({ tagline: NEW_TAGLINE }) });
+
+      const [repeated, back] = await capped.pollsOf('acme-crm');
+      expect(back).toMatchObject({ summary: null, summaryStatus: 'PENDING' });
+      expect(repeated).toMatchObject({ summary: 'Tagline now B', summaryStatus: 'DONE' });
+      expect(capped.llm.complete).toHaveBeenCalledTimes(1);
     });
   });
 

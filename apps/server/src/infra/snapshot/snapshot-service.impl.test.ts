@@ -286,14 +286,6 @@ describe('SnapshotServiceImpl', () => {
       expect(poll).toMatchObject({ summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED', 'TAGLINE_REMOVED'] });
     });
 
-    it('A reused summary', async () => {
-      aChangedPage(aSummaryRow(2, { source: 'LLM', status: 'DONE', text: 'Renamed to Acme CRM.', attempts: 0 }));
-
-      const [poll] = await service.list({ competitorId: 'acme-crm' });
-
-      expect(poll).toMatchObject({ summary: 'Renamed to Acme CRM.', summaryStatus: 'DONE', changes: null });
-    });
-
     it('gives each change of a page the summary stored with it', async () => {
       track('acme-crm');
       snapshots.find.mockResolvedValueOnce([

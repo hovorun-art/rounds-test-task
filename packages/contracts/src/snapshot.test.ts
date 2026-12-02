@@ -104,7 +104,9 @@ describe('SnapshotSchema', () => {
   it.each([['RENAMED'], ['TAGLINE_REVERTED'], ['DESCRIPTION_REVERTED']])('A changed text is not a code kind: %s', (kind) => {
     const summarized = { ...aSnapshot, changed: true, summaryStatus: 'DONE', changes: [kind] };
 
-    expect(SnapshotSchema.safeParse(summarized).success).toBe(false);
+    const result = SnapshotSchema.safeParse(summarized);
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['changes', 0]]);
   });
 
   it('A changed poll carries its summary state', () => {

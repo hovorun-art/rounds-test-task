@@ -214,18 +214,31 @@ describe('PrismaChangeSummaryRepository', () => {
     it('answers the done LLM rows of one pair', async () => {
       const a = await aState('acme-crm', 'hash-a');
       const b = await aState('acme-crm', 'hash-b');
+      const c = await aState('acme-crm', 'hash-c');
       const pair = { beforeStateId: a.id, afterStateId: b.id };
-      const done = await aRow('acme-crm');
       const waiting = await aRow('acme-crm');
+      const byCode = await aRow('acme-crm');
       const reversed = await aRow('acme-crm');
-      await raw.changeSummary.update({ where: { id: done.id }, data: { ...pair, status: 'DONE', text: 'Tagline now B' } });
+      const otherAfter = await aRow('acme-crm');
+      const otherBefore = await aRow('acme-crm');
+      const done = await aRow('acme-crm');
       await raw.changeSummary.update({ where: { id: waiting.id }, data: pair });
+      await raw.changeSummary.update({ where: { id: byCode.id }, data: { ...pair, source: 'RULE', status: 'DONE' } });
       await raw.changeSummary.update({
         where: { id: reversed.id },
         data: { beforeStateId: b.id, afterStateId: a.id, status: 'DONE', text: 'Tagline back to A' },
       });
+      await raw.changeSummary.update({
+        where: { id: otherAfter.id },
+        data: { beforeStateId: a.id, afterStateId: c.id, status: 'DONE', text: 'Tagline now C' },
+      });
+      await raw.changeSummary.update({
+        where: { id: otherBefore.id },
+        data: { beforeStateId: c.id, afterStateId: b.id, status: 'DONE', text: 'Tagline from C to B' },
+      });
+      await raw.changeSummary.update({ where: { id: done.id }, data: { ...pair, status: 'DONE', text: 'Tagline now B' } });
 
-      const rows = await repository.find({ where: { ...pair, status: 'DONE', source: 'LLM' }, limit: 1 });
+      const rows = await repository.find({ where: { ...pair, status: 'DONE', source: 'LLM' } });
 
       expect(rows.map((row) => row.text)).toEqual(['Tagline now B']);
     });

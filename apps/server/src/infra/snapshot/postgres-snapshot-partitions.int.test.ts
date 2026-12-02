@@ -103,6 +103,30 @@ describe('PostgresSnapshotPartitions', () => {
       { timeout: 30_000 },
     );
 
+  /** Starts `during` while a poll's mark of the state is not committed, and commits once `during` waits on that row. */
+  const whileTheStateIsMarked = async <T>(stateId: number, during: () => Promise<T>): Promise<T> => {
+    let running: Promise<T> | undefined;
+    await raw.$transaction(
+      async (transaction) => {
+        await transaction.listingState.update({ where: { id: stateId }, data: { usedAt: at('2026-09-05T00:00:00Z') } });
+        running = during();
+        await waitUntilARowLockIsAwaited();
+      },
+      { timeout: 30_000 },
+    );
+    return running!;
+  };
+
+  const waitUntilARowLockIsAwaited = async (): Promise<void> => {
+    await expect
+      .poll(async () => {
+        const [row] = await raw.$queryRaw<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE wait_event_type = 'Lock'`;
+        return row!.waiting;
+      }, { timeout: 10_000, interval: 20 })
+      .toBe(1);
+  };
+
   describe('making days', () => {
     it('Polls are stored on any day: makes every missing day up to the days ahead', async () => {
       const result = await partitions.makeDays({ today: at('2030-03-01T10:00:00Z'), daysAhead: 2 });
@@ -305,14 +329,8 @@ describe('PostgresSnapshotPartitions', () => {
 
     it('keeps a state a poll marks used while the delete runs', async () => {
       const marked = await aState('marked', OLD);
-      let deleting: ReturnType<typeof partitions.deleteUnusedStates> | undefined;
-      await raw.$transaction(async (transaction) => {
-        await transaction.listingState.update({ where: { id: marked.id }, data: { usedAt: at('2026-09-05T00:00:00Z') } });
-        deleting = partitions.deleteUnusedStates({ before: RETENTION_START });
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      });
 
-      const result = await deleting;
+      const result = await whileTheStateIsMarked(marked.id, () => partitions.deleteUnusedStates({ before: RETENTION_START }));
 
       expect(result).toEqual({ deleted: 0 });
       expect((await raw.listingState.findMany()).map((state) => state.id)).toEqual([marked.id]);
