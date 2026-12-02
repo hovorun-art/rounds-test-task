@@ -56,6 +56,10 @@ describe('SummaryRetryPolicyImpl', () => {
     expect(decide({ kind: 'FAILED' }, 3)).toEqual({ status: 'UNAVAILABLE', attempts: 3, nextAttemptAt: null });
   });
 
+  it('ends unavailable when a failure comes with attempts over the limit', () => {
+    expect(decide({ kind: 'FAILED' }, 4)).toEqual({ status: 'UNAVAILABLE', attempts: 4, nextAttemptAt: null });
+  });
+
   it('waits for Retry-After on a 429 and gives the attempt back', () => {
     expect(decide({ kind: 'RATE_LIMITED', retryAfterSeconds: 30 }, 2)).toEqual({
       status: 'PENDING',

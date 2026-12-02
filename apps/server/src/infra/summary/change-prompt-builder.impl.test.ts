@@ -13,7 +13,7 @@ const aListing = (overrides: Partial<Listing> = {}): Listing => ({
 describe('ChangePromptBuilderImpl', () => {
   const builder = new ChangePromptBuilderImpl({ askedLength: 200, fieldMaxLength: 300 });
 
-  it('puts the changed fields first and the unchanged ones after', () => {
+  it('Changed fields first', () => {
     const before = aListing();
     const after = aListing({ tagline: 'Close deals faster' });
 
@@ -56,7 +56,7 @@ describe('ChangePromptBuilderImpl', () => {
     expect(system).toContain('up to 200 characters');
   });
 
-  it('sends the added sentence of a long description with some text before it, not the whole text twice', () => {
+  it('A long field sends its changed part', () => {
     const longText = 'Word '.repeat(80);
     const before = aListing({ description: longText });
     const after = aListing({ description: `${longText}Now with AI.` });

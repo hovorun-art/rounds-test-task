@@ -58,6 +58,24 @@ describe('CompetitorServiceImpl', () => {
     });
   });
 
+  it('brings back a removed id with its last change', async () => {
+    competitors.create.mockResolvedValueOnce(null);
+    competitors.update.mockResolvedValueOnce({ id: 'acme-crm', createdAt: FIRST_ADDED });
+    const lastChange = {
+      fetchedAt: '2026-12-01T12:00:00.000Z',
+      summary: 'The tagline now promises faster setup.',
+      summaryStatus: 'DONE',
+      changes: null,
+    } as const;
+    snapshots.lastPolls.mockResolvedValueOnce([]);
+    snapshots.lastChanges.mockResolvedValueOnce([{ competitorId: 'acme-crm', lastChange }]);
+
+    const added = await service.add({ id: 'acme-crm' });
+
+    expect(snapshots.lastChanges).toHaveBeenCalledWith({ competitorIds: ['acme-crm'] });
+    expect(added.lastChange).toEqual(lastChange);
+  });
+
   it('refuses an id tracked now', async () => {
     competitors.create.mockResolvedValueOnce(null);
     competitors.update.mockResolvedValueOnce(null);

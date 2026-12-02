@@ -786,6 +786,39 @@ describe('SnapshotServiceImpl', () => {
       expect(last?.lastChange).toMatchObject({ summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED'] });
     });
 
+    it('groups the changed polls by competitor and reads the first poll only of the one written by code', async () => {
+      snapshots.find.mockResolvedValueOnce([
+        aPoll(4, { changed: true }),
+        aPoll(5, { competitorId: 'orbit-hr', stateId: 8, changed: true }),
+      ]);
+      summaries.find.mockResolvedValueOnce([
+        aSummaryRow(4, { status: 'DONE', text: 'Faster setup.' }),
+        aSummaryRow(5, { source: 'RULE', status: 'DONE' }),
+      ]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { competitorId: 'orbit-hr', stateId: 7 })]);
+      states.find.mockResolvedValueOnce([
+        { ...aState(7, aListing('$39/mo', 39)), competitorId: 'orbit-hr' },
+        { ...aState(8, aListing('$59/mo', 59)), competitorId: 'orbit-hr' },
+      ]);
+      classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['PRICE_CHANGED'] });
+
+      const lastChanges = await service.lastChanges({ competitorIds: ['acme-crm', 'orbit-hr'] });
+
+      expect(snapshots.find).toHaveBeenNthCalledWith(2, expect.objectContaining({
+        where: expect.objectContaining({ competitorId: { in: ['orbit-hr'] } }),
+      }));
+      expect(lastChanges).toEqual([
+        {
+          competitorId: 'acme-crm',
+          lastChange: { fetchedAt: '2026-12-01T10:04:00.000Z', summary: 'Faster setup.', summaryStatus: 'DONE', changes: null },
+        },
+        {
+          competitorId: 'orbit-hr',
+          lastChange: { fetchedAt: '2026-12-01T10:05:00.000Z', summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED'] },
+        },
+      ]);
+    });
+
     it('compares a return with the last listing before the delisting', async () => {
       snapshots.find.mockResolvedValueOnce([
         aPoll(4, { stateId: 6, changed: true }),
