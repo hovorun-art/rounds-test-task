@@ -51,6 +51,6 @@ Owns: apps/server/src/infra/summary/summarizer-loop.impl{,.test}.ts, apps/server
 
 Owns: apps/web/src/features/timeline/summary-line{,.test}.tsx, apps/web/src/features/timeline/competitor-timeline-page.test.tsx, apps/web/src/features/competitors/competitor-list-page.test.tsx, apps/web/src/locales/** · Depends on: 1 · Done when: npm run check
 
-- [ ] 5.1 Test "A code summary line" with PRICE_CHANGED and TAGLINE_REMOVED (competitor-timeline-page.test.tsx); summary-line.test.tsx and competitor-list-page.test.tsx drop the rename cases
-- [ ] 5.2 The other scenarios of "Competitor timeline view" keep their existing tests green (competitor-timeline-page.test.tsx)
-- [ ] 5.3 summary-line.tsx without the RENAMED values; en.json without RENAMED, TAGLINE_REVERTED, DESCRIPTION_REVERTED
+- [x] 5.1 Test "A code summary line" with PRICE_CHANGED and TAGLINE_REMOVED (competitor-timeline-page.test.tsx); summary-line.test.tsx and competitor-list-page.test.tsx drop the rename cases
+- [x] 5.2 The other scenarios of "Competitor timeline view" keep their existing tests green (competitor-timeline-page.test.tsx)
+- [x] 5.3 summary-line.tsx without the RENAMED values; en.json without RENAMED, TAGLINE_REVERTED, DESCRIPTION_REVERTED

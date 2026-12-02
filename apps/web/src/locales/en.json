@@ -91,15 +91,12 @@
   "summary": {
     "aiMark": "AI",
     "pending": "Summary pending",
-    "kindShort": { "PRICE_CHANGED": "Price changed", "RENAMED": "Renamed" },
+    "kindShort": { "PRICE_CHANGED": "Price changed" },
     "kind": {
       "PRICE_CHANGED": "Price changed from {{from}} to {{to}}",
-      "RENAMED": "Renamed from {{from}} to {{to}}",
       "DELISTED": "No longer listed (404)",
       "BACK": "Listed again",
       "NOW_LISTED": "Now listed",
-      "TAGLINE_REVERTED": "Tagline went back to an earlier text",
-      "DESCRIPTION_REVERTED": "Description went back to an earlier text",
       "TAGLINE_REMOVED": "Tagline removed",
       "DESCRIPTION_REMOVED": "Description removed"
     },

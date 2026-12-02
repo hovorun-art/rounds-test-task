@@ -378,19 +378,20 @@ describe('CompetitorTimelinePage', () => {
       expect(within(change).getByText('$59/mo').tagName).toBe('INS');
     });
 
-    it('A code summary line: lists the rename and the price change with their values', async () => {
+    it('A code summary line: lists the price change with its values and the removed tagline', async () => {
       const changed = aChangedPoll(
         '2026-03-05T10:16:00.000Z',
-        aListing({ title: 'Acme CRM 2.0', price: aPrice('$59/mo', 59) }),
-        aListing({ title: 'Acme CRM', price: aPrice('$49/mo', 49) }),
+        aListing({ tagline: null, price: aPrice('$59/mo', 59) }),
+        aListing({ price: aPrice('$49/mo', 49) }),
       );
-      serveTimeline({ polls: [{ ...changed, summary: null, summaryStatus: 'DONE', changes: ['RENAMED', 'PRICE_CHANGED'] }] });
+      serveTimeline({ polls: [{ ...changed, summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED', 'TAGLINE_REMOVED'] }] });
 
       renderTimeline();
 
       const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
-      expect(within(change).getByText('Renamed from Acme CRM to Acme CRM 2.0')).toBeInTheDocument();
       expect(within(change).getByText('Price changed from $49 / month to $59 / month')).toBeInTheDocument();
+      expect(within(change).getByText('Tagline removed')).toBeInTheDocument();
+      expect(within(change).queryByText('AI')).not.toBeInTheDocument();
     });
 
     it('shows the status before and after for a delisted listing', async () => {
