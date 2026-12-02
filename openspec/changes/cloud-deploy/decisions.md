@@ -1,0 +1,24 @@
+# Decisions: cloud-deploy
+
+- 2026-12-02 AWS EC2 behind nginx, PostgreSQL on the same machine - why: the roadmap's answer for milestone 4; instead of: other clouds; by: user
+- 2026-12-02 One EC2 host running the existing Compose stack - why: fastest and cheapest for now; instead of: ECS Fargate + RDS, Lightsail containers; by: user
+- 2026-12-02 The mock LLM runs on the host as the LLM - why: no key to manage, same as local; instead of: a real LLM provider; by: user
+- 2026-12-02 Planned as an OpenSpec change - why: the system becomes publicly reachable; instead of: a plain branch; by: user
+- 2026-12-02 Deploy now although the `readme` change is not done - why: the user wants the system in AWS now; the deploy story lives in docs/deploy.md; instead of: waiting for `readme`; by: user
+- 2026-12-02 The web image's own nginx is the public entry, published on port 80 - why: it already serves the page and proxies /api; a second nginx adds nothing; instead of: a host nginx; by: agent (technical)
+- 2026-12-02 Access to the host over SSM Session Manager - why: no SSH key to keep and no port 22 open; instead of: SSH; by: agent (technical)
+- 2026-12-02 Terraform for the infrastructure - why: already installed and declarative, so a second deploy and the destroy are one command; instead of: AWS CLI scripts, CDK; by: agent (technical)
+- 2026-12-02 Images built locally for arm64 and pushed to ECR; the host only pulls - why: a 2 GB host builds slowly; the Mac builds arm64 natively; instead of: building on the host from a copy in S3; by: user
+- 2026-12-02 Port 80 open to anyone - why: a reviewer opens the link without sending an IP; instead of: an IP allow-list; by: user
+- 2026-12-02 eu-central-1, t4g.small (arm64, 2 GB, Amazon Linux 2023) - why: enough for five containers, about $15/month; instead of: x86 or larger hosts; by: user confirmed assumption
+- 2026-12-02 Terraform state in a git-ignored local file - why: one person deploys; instead of: an S3 backend; by: user confirmed assumption
+- 2026-12-02 The deploy story goes into docs/deploy.md now; the readme change links it - why: readme is not written yet; instead of: waiting for readme; by: user confirmed assumption
+- 2026-12-02 capacity:check against the host is a manual step in docs/deploy.md - why: it is a measurement, not part of shipping; instead of: running it in npm run deploy; by: user confirmed assumption
+- 2026-12-02 npm run deploy passes LISTING_SOURCE_BASE_URL and the LLM_* variables from the shell to the host - why: the assignment points the backend at the reviewers' own instances (docs/instructions.md line 22); instead of: a host fixed to the bundled services; by: agent (technical), shown to the user before approval
+- 2026-12-02 HTTPS through CloudFront with its default *.cloudfront.net certificate - why: cheap, no domain needed; instead of: HTTP on the bare IP, an own domain with ACM; by: user
+- 2026-12-02 Port 80 on the host open only to the CloudFront origin-facing prefix list - why: nobody bypasses HTTPS and the headers by hitting the IP; instead of: port 80 open to anyone; by: agent (technical), follows from the user's CloudFront choice
+- 2026-12-02 Security and cache headers set in the web image's nginx, for the static responses only; /api keeps the server's helmet headers - why: one place, tested locally, no duplicated headers on the API; instead of: a CloudFront response headers policy; by: user asked for nginx headers, placement agent (technical)
+- 2026-12-02 Build sequentially - why: a small change; instead of: parallel groups; by: user
+- 2026-12-02 The Terraform checks (fmt, terraform test with a mocked aws provider, plan only) run as test:integration of an infra/aws workspace - why: no AWS login needed and they join check:full like the other tool-dependent tests; instead of: terraform validate only, tests that hit AWS; by: agent (technical)
+- 2026-12-02 The compose files and the .env reach the host inside the SSM command - why: no S3 bucket and no instance replacement when they change; instead of: user data, an S3 bucket; by: agent (technical)
+- 2026-12-02 The destroy check runs only after the user agrees - why: the user wants the system up; destroying it is theirs to decide; instead of: destroying as part of the build; by: agent (technical)
