@@ -74,7 +74,12 @@ function UnchangedCard({ snapshot }: { snapshot: Snapshot }) {
   const absent = t('timeline.absent');
   return (
     <article className="tl-same" aria-label={t('timeline.pollAt', { time: formatDateTime(snapshot.fetchedAt) })}>
-      <span className="tl-same-mark">{t('timeline.noChange')}</span>
+      <span className="tl-same-mark">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+          <path d="M5 12h14" />
+        </svg>
+        {t('timeline.noChange')}
+      </span>
       <p>
         <strong>{listing.title ?? absent}</strong>
         {listing.tagline && ` — ${listing.tagline}`}

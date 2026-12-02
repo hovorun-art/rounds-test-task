@@ -596,6 +596,9 @@ a:focus-visible,
   color: #262626;
 }
 .tl-same-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   align-self: flex-start;
   padding: 2px 8px;
   border-radius: 6px;
