@@ -25,6 +25,7 @@
     "changedFilter": "Changed in 24h",
     "changedAt": "Changed {{ago}}",
     "noChange": "No change yet",
+    "noneChanged": "No competitor changed in the last 24 hours",
     "empty": "No competitors are tracked yet.",
     "emptyHint": "Add a competitor id in the field above. Its listing is polled on schedule and every poll is kept.",
     "loadError": "The competitors could not be loaded.",

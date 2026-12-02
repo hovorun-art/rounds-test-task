@@ -364,6 +364,30 @@ describe('CompetitorTimelinePage', () => {
       expect(within(change).queryByText('Title')).not.toBeInTheDocument();
     });
 
+    it('shows the LLM summary with the AI mark next to the field diff', async () => {
+      const changed = aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ price: aPrice('$59/mo', 59) }));
+      serveTimeline({
+        polls: [{ ...changed, summary: 'Acme raised its monthly price.', summaryStatus: 'DONE', changes: ['PRICE_CHANGED'] }],
+      });
+
+      renderTimeline();
+
+      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+      expect(within(change).getByText('Acme raised its monthly price.')).toBeInTheDocument();
+      expect(within(change).getByText('AI')).toBeInTheDocument();
+      expect(within(change).getByText('$59/mo').tagName).toBe('INS');
+    });
+
+    it('shows no summary line on an unchanged poll', async () => {
+      serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z')] });
+
+      renderTimeline();
+
+      await pollRows();
+      expect(screen.queryByText('AI')).not.toBeInTheDocument();
+      expect(screen.queryByText('Summary pending')).not.toBeInTheDocument();
+    });
+
     it('shows the status before and after for a delisted listing', async () => {
       serveTimeline({ polls: [aChangedPoll('2026-03-05T10:16:00.000Z', null)] });
 

@@ -370,9 +370,53 @@ describe('CompetitorListPage', () => {
       renderPage();
       await listedIds();
 
+      const filter = screen.getByRole('button', { name: 'Changed in 24h' });
+
+      await userEvent.click(filter);
+
+      expect(filter).toHaveAttribute('aria-pressed', 'true');
+      expect(await listedIds()).toEqual(['acme-crm']);
+    });
+
+    it('Changed in 24h filter: pressing it again shows every competitor', async () => {
+      serveCompetitorList([aChangedCompetitor('acme-crm', 3), aChangedCompetitor('orbit-hr', 48), aCompetitor('zen')]);
+      renderPage();
+      await listedIds();
+      const filter = screen.getByRole('button', { name: 'Changed in 24h' });
+      await userEvent.click(filter);
+
+      await userEvent.click(filter);
+
+      expect(filter).toHaveAttribute('aria-pressed', 'false');
+      expect(await listedIds()).toEqual(['acme-crm', 'orbit-hr', 'zen']);
+    });
+
+    it('Changed in 24h filter: says so when no competitor changed in the last 24 hours', async () => {
+      serveCompetitorList([aChangedCompetitor('orbit-hr', 48), aCompetitor('zen')]);
+      renderPage();
+      await listedIds();
+
       await userEvent.click(screen.getByRole('button', { name: 'Changed in 24h' }));
 
-      expect(await listedIds()).toEqual(['acme-crm']);
+      expect(await screen.findByText('No competitor changed in the last 24 hours')).toBeInTheDocument();
+      expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    });
+
+    it('Shows "No change yet" for a competitor that never changed', async () => {
+      serveCompetitorList([aCompetitor('zen')]);
+
+      renderPage();
+
+      expect(within(await rowOf('zen')).getByText('No change yet')).toBeInTheDocument();
+    });
+
+    it('Shows "Summary pending" for a recent change without its summary yet', async () => {
+      const changed = aChangedCompetitor('acme-crm', 3);
+      serveCompetitorList([{ ...changed, lastChange: { ...changed.lastChange!, summary: null, summaryStatus: 'PENDING' } }]);
+
+      renderPage();
+
+      expect(within(await rowOf('acme-crm')).getByText('Summary pending')).toBeInTheDocument();
     });
   });
 });

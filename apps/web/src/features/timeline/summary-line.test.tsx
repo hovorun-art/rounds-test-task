@@ -53,6 +53,50 @@ describe('SummaryLine', () => {
     expect(screen.getByText('Price changed from $49/mo to Contact us')).toBeInTheDocument();
   });
 
+  it('writes an absent price side as Not set when the price was read without its text', () => {
+    renderLine({
+      changes: ['PRICE_CHANGED'],
+      summaryStatus: 'DONE',
+      listing: aListing({ text: '$59/mo' }),
+      previous: { outcome: 'LISTED', listing: aListing() },
+    });
+
+    expect(screen.getByText('Price changed from Not set to $59/mo')).toBeInTheDocument();
+  });
+
+  it('writes a price change without a period or currency from the amount alone', () => {
+    renderLine({
+      changes: ['PRICE_CHANGED'],
+      summaryStatus: 'DONE',
+      listing: aListing({ text: '59', amount: 59 }),
+      previous: { outcome: 'LISTED', listing: aListing({ text: '49', amount: 49 }) },
+    });
+
+    expect(screen.getByText('Price changed from 49 to 59')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['PRICE_CHANGED', 'Price changed'],
+    ['RENAMED', 'Renamed'],
+  ] as const)('writes the short %s line when there is no listing to compare', (kind, line) => {
+    renderLine({ changes: [kind], summaryStatus: 'DONE', listing: null, previous: { outcome: 'NOT_LISTED', listing: null } });
+
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['DELISTED', 'No longer listed (404)'],
+    ['BACK', 'Listed again'],
+    ['NOW_LISTED', 'Now listed'],
+    ['DESCRIPTION_REVERTED', 'Description went back to an earlier text'],
+    ['TAGLINE_REMOVED', 'Tagline removed'],
+    ['DESCRIPTION_REMOVED', 'Description removed'],
+  ] as const)('writes the %s line', (kind, line) => {
+    renderLine({ changes: [kind], summaryStatus: 'DONE' });
+
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
   it('writes a rename and one line for each other changed field', () => {
     renderLine({
       changes: ['RENAMED', 'TAGLINE_REVERTED'],

@@ -100,6 +100,7 @@ export function CompetitorListPage() {
             <span>{t('competitors.columns.lastPoll')}</span>
             <span />
           </div>
+          {onlyChanged && shown.length === 0 && <p className="muted">{t('competitors.noneChanged')}</p>}
           <ul className="list" aria-label={t('competitors.listLabel')}>
             {shown.map((competitor) => (
               <li key={competitor.id} className="row list-item">
