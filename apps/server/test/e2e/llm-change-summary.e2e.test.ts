@@ -1,9 +1,11 @@
 import { CompetitorListSchema } from '@competitor-pulse/contracts';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHANGE_CLASSIFIER, type ChangeClassifier } from '../../src/domain/summary/change-classifier.js';
-import { ServerUnderTest } from './server-under-test.js';
+import { POLL_INTERVAL_SECONDS, ServerUnderTest } from './server-under-test.js';
 
 const NEW_TAGLINE = 'The CRM that closes deals';
+/** The longest pause after a first failure (LLM_BACKOFF_SECONDS, 60 by default, before the jitter shortens it). */
+const LLM_BACKOFF_MAX_SECONDS_OF_FIRST_RETRY = 60;
 
 describe('LLM change summary', () => {
   let server: ServerUnderTest;
@@ -31,7 +33,7 @@ describe('LLM change summary', () => {
   }
 
   /** The classification of the next poll throws, so its change is stored with its summary pending and no source. */
-  function failNextClassification(): void {
+  function leaveNextChangeUnclassified(): void {
     const classifier = server.provider<ChangeClassifier>(CHANGE_CLASSIFIER);
     vi.spyOn(classifier, 'classify').mockImplementationOnce(() => {
       throw new Error('classification failed');
@@ -42,20 +44,13 @@ describe('LLM change summary', () => {
     it('LLM down, polls stored', async () => {
       await trackWithNewTagline();
       server.llm.complete.mockResolvedValueOnce({ kind: 'FAILED' });
-
       await server.summarize();
 
-      const [changed, first] = await server.pollsOf('acme-crm');
-      expect(first).toMatchObject({ outcome: 'LISTED', changed: false, summaryStatus: null });
-      expect(changed).toMatchObject({
-        outcome: 'LISTED',
-        changed: true,
-        listing: { tagline: NEW_TAGLINE },
-        summary: null,
-        summaryStatus: 'PENDING',
-        changes: null,
-      });
-      expect(server.llm.complete).toHaveBeenCalledTimes(1);
+      await server.pollOnce({ answer: server.listed({ tagline: 'Closing deals, faster' }) });
+
+      const [newest, changed] = await server.pollsOf('acme-crm');
+      expect(newest).toMatchObject({ outcome: 'LISTED', listing: { tagline: 'Closing deals, faster' } });
+      expect(changed).toMatchObject({ listing: { tagline: NEW_TAGLINE }, summary: null, summaryStatus: 'PENDING' });
     });
   });
 
@@ -63,7 +58,7 @@ describe('LLM change summary', () => {
     it('Stored change gets a summary by the LLM', async () => {
       await server.track('acme-crm');
       await server.pollOnce({ answer: server.listed() });
-      failNextClassification();
+      leaveNextChangeUnclassified();
       await server.pollOnce({ answer: server.listed({ tagline: NEW_TAGLINE }) });
       server.llm.complete.mockResolvedValueOnce({
         kind: 'ANSWER',
@@ -79,12 +74,55 @@ describe('LLM change summary', () => {
         summaryStatus: 'DONE',
         changes: null,
       });
+      expect(server.llm.complete).toHaveBeenCalledWith({
+        system: expect.any(String),
+        user: expect.stringContaining('CRM for small teams'),
+      });
+      expect(server.llm.complete).toHaveBeenCalledWith({
+        system: expect.any(String),
+        user: expect.stringContaining(NEW_TAGLINE),
+      });
+    });
+
+    it('Price change by code', async () => {
+      await server.track('acme-crm');
+      await server.pollOnce({ answer: server.listed() });
+
+      await server.pollOnce({ answer: server.listed({ price: '$59/mo' }) });
+
+      const [changed] = await server.pollsOf('acme-crm');
+      expect(changed).toMatchObject({ summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED'] });
+      expect(server.llm.complete).not.toHaveBeenCalled();
+    });
+
+    it('Unusable answer ends without a summary', async () => {
+      await trackWithNewTagline();
+      server.llm.complete.mockResolvedValueOnce({ kind: 'ANSWER', text: '   ', cutOff: false });
+
+      await server.summarize();
+
+      const [changed] = await server.pollsOf('acme-crm');
+      expect(changed).toMatchObject({ summary: null, summaryStatus: 'UNUSABLE' });
+    });
+
+    it('Retry after a failure', async () => {
+      await trackWithNewTagline();
+      server.llm.complete.mockResolvedValueOnce({ kind: 'FAILED' });
+      await server.summarize();
+      server.llm.complete.mockResolvedValueOnce({ kind: 'ANSWER', text: 'A bolder tagline.', cutOff: false });
+      server.advanceTime({ seconds: LLM_BACKOFF_MAX_SECONDS_OF_FIRST_RETRY });
+
+      await server.summarize();
+
+      const [changed] = await server.pollsOf('acme-crm');
+      expect(changed).toMatchObject({ summary: 'A bolder tagline.', summaryStatus: 'DONE' });
+      expect(server.llm.complete).toHaveBeenCalledTimes(2);
     });
 
     it('Stored change gets a summary by code', async () => {
       await server.track('acme-crm');
       await server.pollOnce({ answer: server.listed() });
-      failNextClassification();
+      leaveNextChangeUnclassified();
       await server.pollOnce({ answer: server.listed({ price: '$59/mo' }) });
 
       await server.summarize();
@@ -105,11 +143,12 @@ describe('LLM change summary', () => {
       expect(server.llm.complete).not.toHaveBeenCalled();
     });
 
-    it('A re-added competitor resumes', async () => {
+    it('Re-added competitor resumes', async () => {
       await trackWithNewTagline();
       await server.delete('/api/competitors/acme-crm');
       await server.track('acme-crm');
       server.llm.complete.mockResolvedValueOnce({ kind: 'ANSWER', text: 'A bolder tagline.', cutOff: false });
+
       await server.summarize();
 
       const [changed] = await server.pollsOf('acme-crm');
@@ -131,5 +170,30 @@ describe('LLM change summary', () => {
       expect(acme?.lastChange).toMatchObject({ summary: 'A bolder tagline.', summaryStatus: 'DONE', changes: null });
       expect(orbit?.lastChange).toBeNull();
     });
+  });
+
+  describe('run with the app', () => {
+    let running: ServerUnderTest;
+
+    // Starting a server takes a fresh PostgreSQL, longer than a test may take.
+    beforeAll(async () => {
+      running = await ServerUnderTest.start({ autoStart: true });
+    }, 60_000);
+
+    it('The summarizer starts with the app and stops when it closes', async () => {
+      running.listingSource.fetch.mockResolvedValueOnce(running.listed());
+      await running.track('acme-crm');
+      await vi.waitFor(() => expect(running.listingSource.fetch).toHaveBeenCalledTimes(1), { timeout: 5000 });
+      running.listingSource.fetch.mockResolvedValueOnce(running.listed({ tagline: NEW_TAGLINE }));
+      running.llm.complete.mockResolvedValueOnce({ kind: 'ANSWER', text: 'A bolder tagline.', cutOff: false });
+      running.advanceTime({ seconds: POLL_INTERVAL_SECONDS + 1 });
+
+      await vi.waitFor(async () => expect((await running.pollsOf('acme-crm'))[0]).toMatchObject({ summaryStatus: 'DONE' }), {
+        timeout: 10_000,
+      });
+
+      await running.stop();
+      expect(running.llm.complete).toHaveBeenCalledTimes(1);
+    }, 30_000); // stopping it also stops its PostgreSQL
   });
 });

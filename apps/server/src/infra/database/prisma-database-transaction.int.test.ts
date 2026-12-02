@@ -58,10 +58,14 @@ describe('PrismaDatabaseTransaction', () => {
   });
 
   it('rolls back only the run that throws when two runs overlap', async () => {
+    let commitDone: () => void = () => undefined;
+    const committed = new Promise<void>((resolve) => {
+      commitDone = resolve;
+    });
     const failing = transaction.run({
       work: async () => {
         await routed.competitor.create({ data: { id: 'acme-crm' } });
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await committed;
         throw new Error('the first run failed');
       },
     });
@@ -69,7 +73,7 @@ describe('PrismaDatabaseTransaction', () => {
       work: async () => {
         await routed.competitor.create({ data: { id: 'orbit-hr' } });
       },
-    });
+    }).then(commitDone);
 
     await expect(failing).rejects.toThrow('the first run failed');
     await committing;

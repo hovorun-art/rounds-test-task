@@ -414,8 +414,8 @@ describe('PrismaSnapshotRepository', () => {
       expect(ids(await newest(['acme-crm'], 'POLLED'))).toEqual([done.id]);
     });
 
-    it('finds the newest changed polls of each competitor, up to the limit, and the oldest comparable one', async () => {
-      const first = await finished('acme-crm', listedAt('2026-12-01T10:00:00Z'));
+    it('finds the newest changed polls of each competitor, up to the limit', async () => {
+      await finished('acme-crm', listedAt('2026-12-01T10:00:00Z'));
       await finished('acme-crm', failedAt('2026-12-01T10:05:00Z'));
       await finished('acme-crm', notListedAt('2026-12-01T10:15:00Z'));
       const second = await finished('acme-crm', notListedAt('2026-12-01T10:30:00Z'));
@@ -427,14 +427,22 @@ describe('PrismaSnapshotRepository', () => {
         newestPerCompetitor: true,
         limit: 2,
       });
+
+      expect(ids(changed)).toEqual([third.id, second.id]);
+    });
+
+    it('finds the oldest poll that is not failed', async () => {
+      await finished('acme-crm', failedAt('2026-12-01T10:00:00Z'));
+      const oldestListed = await finished('acme-crm', listedAt('2026-12-01T10:15:00Z'));
+      await finished('acme-crm', notListedAt('2026-12-01T10:30:00Z'));
+
       const oldest = await repository.find({
         where: { competitorId: { in: ['acme-crm'] }, outcome: { not: 'FAILED' } },
         newestPerCompetitor: true,
         direction: 'asc',
       });
 
-      expect(ids(changed)).toEqual([third.id, second.id]);
-      expect(ids(oldest)).toEqual([first.id]);
+      expect(ids(oldest)).toEqual([oldestListed.id]);
     });
 
     it('limits the changed polls of each competitor on its own and leaves out a deleted one', async () => {

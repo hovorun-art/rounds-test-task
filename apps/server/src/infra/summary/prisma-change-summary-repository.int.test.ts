@@ -193,6 +193,24 @@ describe('PrismaChangeSummaryRepository', () => {
       ]);
     });
 
+    it('answers a taken row with every field', async () => {
+      const row = await aRow('acme-crm', { source: 'LLM' });
+
+      const taken = await takeOne();
+
+      expect(taken).toEqual([
+        {
+          id: row.id,
+          snapshotId: row.snapshotId,
+          source: 'LLM',
+          status: 'PENDING',
+          text: null,
+          attempts: 1,
+          nextAttemptAt: LEASE_UNTIL,
+        },
+      ]);
+    });
+
     it('does not take a row twice while its lease runs', async () => {
       await aRow('acme-crm');
       await repository.take({ now: NOW, limit: 1, leaseUntil: LEASE_UNTIL });
@@ -357,6 +375,23 @@ describe('PrismaChangeSummaryRepository', () => {
       expect(parked).toEqual({ capReached: 0, waiting: 0 });
     });
 
+    it('leaves a pending row of code', async () => {
+      await aRow('acme-crm', { source: 'RULE', startedAt: '2026-12-01T10:00:00Z' });
+
+      const parked = await parkAll();
+
+      expect(parked).toEqual({ capReached: 0, waiting: 0 });
+    });
+
+    it('leaves a deleted row', async () => {
+      const row = await aRow('acme-crm', { source: 'LLM', startedAt: '2026-12-01T10:00:00Z' });
+      await raw.changeSummary.update({ where: { id: row.id }, data: { deletedAt: NOW } });
+
+      const parked = await parkAll();
+
+      expect(parked).toEqual({ capReached: 0, waiting: 0 });
+    });
+
     it('leaves a row that is leased', async () => {
       await aRow('acme-crm', { source: 'LLM', nextAttemptAt: LEASE_UNTIL });
 
@@ -429,6 +464,21 @@ describe('PrismaChangeSummaryRepository', () => {
           text: 'The tagline now stresses speed.',
         }),
       ]);
+    });
+
+    it('changes nothing once the row is no longer pending', async () => {
+      const row = await aRow('acme-crm');
+      await raw.changeSummary.update({ where: { id: row.id }, data: { status: 'DONE' } });
+
+      const count = await repository.update({
+        where: { id: row.id, status: 'PENDING', nextAttemptAt: row.nextAttemptAt },
+        data: { status: 'UNAVAILABLE' },
+      });
+
+      expect(count).toBe(0);
+      expect(await raw.changeSummary.findUnique({ where: { id: row.id } })).toEqual(
+        expect.objectContaining({ status: 'DONE' }),
+      );
     });
 
     it('changes nothing once the lease was renewed by another take', async () => {

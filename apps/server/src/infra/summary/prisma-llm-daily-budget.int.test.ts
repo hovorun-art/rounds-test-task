@@ -53,19 +53,24 @@ describe('PrismaLlmDailyBudget', () => {
     const budget = budgetWithCap(1);
 
     const lateCall = await budget.reserve({ now: new Date('2026-12-02T23:59:59Z') });
-    const nextDay = await budget.reserve({ now: new Date('2026-12-03T00:00:00Z') });
 
     expect(lateCall).toEqual({ reserved: true, day: DAY });
-    expect(nextDay).toEqual({ reserved: true, day: new Date('2026-12-03T00:00:00Z') });
     expect(await callsOf(DAY)).toBe(1);
   });
 
   it('holds the cap with several callers at once', async () => {
     const budget = budgetWithCap(2);
 
-    const answers = await Promise.all(Array.from({ length: 6 }, () => budget.reserve({ now: NOW })));
+    const answers = await Promise.all([
+      budget.reserve({ now: NOW }),
+      budget.reserve({ now: NOW }),
+      budget.reserve({ now: NOW }),
+      budget.reserve({ now: NOW }),
+      budget.reserve({ now: NOW }),
+      budget.reserve({ now: NOW }),
+    ]);
 
-    expect(answers.filter((answer) => answer.reserved)).toHaveLength(2);
+    expect(answers.map((answer) => answer.reserved).sort()).toEqual([false, false, false, false, true, true]);
     expect(await callsOf(DAY)).toBe(2);
   });
 

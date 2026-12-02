@@ -41,7 +41,7 @@ export class ServerUnderTest {
    * Starts a fresh PostgreSQL, migrates it with the app's migrations and starts the server the way main.ts does,
    * with a mocked listing source, a mocked LLM, and a polling loop that only runs when a test calls `tick` (unless
    * `autoStart` is true: then it runs with the app, as in production) and a summarizer loop that only runs when a
-   * test calls `summarize`; their clock is the real one plus what `advanceTime` added (it only moves forward).
+   * test calls `summarize` (unless `autoStart` is true); their clock is the real one plus what `advanceTime` added (it only moves forward).
    */
   static async start(req: { autoStart?: boolean } = {}): Promise<ServerUnderTest> {
     const database = await MigratedDatabase.start();
@@ -57,6 +57,7 @@ export class ServerUnderTest {
         POLL_STUCK_MARGIN_SECONDS: String(POLL_STUCK_MARGIN_SECONDS),
         SOURCE_REQUESTS_PER_SECOND: '1000',
         LLM_CALLS_PER_MINUTE: '6000000',
+        LLM_TICK_SECONDS: '1',
       },
     }).load({ schema: ServerConfigSchema });
 
@@ -69,7 +70,11 @@ export class ServerUnderTest {
           clock: { now: () => server.pollingNow() },
           autoStart: req.autoStart ?? false,
         },
-        summary: { llmClient: server.llm, clock: { now: () => server.pollingNow() }, autoStart: false },
+        summary: {
+          llmClient: server.llm,
+          clock: { now: () => server.pollingNow() },
+          autoStart: req.autoStart ?? false,
+        },
       }),
       logger: new PinoLogger({ level: 'silent' }),
     });
