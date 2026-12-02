@@ -3,7 +3,7 @@ import type { Logger } from '@competitor-pulse/service-kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockDeep, mockReset } from 'vitest-mock-extended';
 import type { SnapshotPartitions } from '../../domain/snapshot/snapshot-partitions.js';
-import { Retention } from '../../domain/snapshot/retention.js';
+import { RetentionImpl } from './retention.impl.js';
 import { PartitionJobImpl } from './partition-job.impl.js';
 
 const NOW = new Date('2026-12-02T10:00:00.000Z');
@@ -28,7 +28,7 @@ describe('PartitionJobImpl', () => {
     now = NOW;
     job = new PartitionJobImpl(
       { partitions, clock, sleeper, logger },
-      { retention: new Retention({ days: 90 }), daysAhead: 7, maxAttempts: 3, backoffSeconds: 60 },
+      { retention: new RetentionImpl({ days: 90 }), daysAhead: 7, maxAttempts: 3, backoffSeconds: 60 },
     );
   });
 

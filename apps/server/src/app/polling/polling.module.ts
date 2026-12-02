@@ -20,7 +20,7 @@ import {
   LISTING_STATE_REPOSITORY,
   type ListingStateRepository,
 } from '../../domain/snapshot/listing-state-repository.js';
-import { Retention } from '../../domain/snapshot/retention.js';
+import { RetentionImpl } from '../../infra/snapshot/retention.impl.js';
 import { SNAPSHOT_REPOSITORY, type SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
 import { CHANGE_CLASSIFIER, type ChangeClassifier } from '../../domain/summary/change-classifier.js';
 import { CHANGE_HISTORY, type ChangeHistory } from '../../domain/summary/change-history.js';
@@ -144,7 +144,7 @@ export class PollingModule {
               {
                 requestTimeoutSeconds: config.SOURCE_REQUEST_TIMEOUT_SECONDS,
                 deadlineSeconds: config.POLL_DEADLINE_SECONDS,
-                retention: new Retention({ days: config.HISTORY_RETENTION_DAYS }),
+                retention: new RetentionImpl({ days: config.HISTORY_RETENTION_DAYS }),
               },
             ),
         },

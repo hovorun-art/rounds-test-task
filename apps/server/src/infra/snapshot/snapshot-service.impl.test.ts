@@ -9,7 +9,7 @@ import type { SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/s
 import type { ClassifyChangeClassifierRequest, ChangeClassifier } from '../../domain/summary/change-classifier.js';
 import type { ChangeHistory } from '../../domain/summary/change-history.js';
 import type { ChangeSummaryRecord, ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
-import { Retention } from '../../domain/snapshot/retention.js';
+import { RetentionImpl } from './retention.impl.js';
 import { SnapshotServiceImpl } from './snapshot-service.impl.js';
 
 const NOW = new Date('2026-12-02T12:00:00.000Z');
@@ -79,7 +79,7 @@ describe('SnapshotServiceImpl', () => {
     [competitors, snapshots, states, summaries, classifier, history].forEach((mock) => mockReset(mock));
     service = new SnapshotServiceImpl(
       { competitors, snapshots, states, summaries, classifier, history, clock },
-      { retention: new Retention({ days: RETENTION_DAYS }) },
+      { retention: new RetentionImpl({ days: RETENTION_DAYS }) },
     );
   });
 

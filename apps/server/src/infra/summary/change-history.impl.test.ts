@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { mockDeep, mockReset } from 'vitest-mock-extended';
 import type { ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import type { SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
-import { Retention } from '../../domain/snapshot/retention.js';
+import { RetentionImpl } from '../snapshot/retention.impl.js';
 import { ChangeHistoryImpl } from './change-history.impl.js';
 
 const AT = new Date('2026-12-02T09:00:00.000Z');
@@ -40,7 +40,7 @@ describe('ChangeHistoryImpl', () => {
   beforeEach(() => {
     mockReset(snapshots);
     mockReset(states);
-    history = new ChangeHistoryImpl({ snapshots, states }, { retention: new Retention({ days: RETENTION_DAYS }) });
+    history = new ChangeHistoryImpl({ snapshots, states }, { retention: new RetentionImpl({ days: RETENTION_DAYS }) });
   });
 
   it('compares a change with the poll before it and counts the listed polls before as earlier', async () => {
