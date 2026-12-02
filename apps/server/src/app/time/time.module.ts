@@ -1,6 +1,5 @@
-import { CLOCK, SLEEPER } from '@competitor-pulse/kernel';
+import { CLOCK, SLEEPER, SystemClock } from '@competitor-pulse/kernel';
 import { Global, Module } from '@nestjs/common';
-import { SystemClock } from '../../infra/time/system-clock.js';
 import { TimerSleeper } from '../../infra/time/timer-sleeper.js';
 import { SERVER_CONFIG, type ServerConfig } from '../server.config.js';
 

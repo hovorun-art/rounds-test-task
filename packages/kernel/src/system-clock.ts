@@ -1,4 +1,4 @@
-import type { Clock, NowClockResponse } from '@competitor-pulse/kernel';
+import type { Clock, NowClockResponse } from './clock.js';
 
 export interface SystemClockParams {
   /** Left out, the clock starts at the real time. */

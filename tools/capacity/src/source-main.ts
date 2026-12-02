@@ -1,7 +1,7 @@
+import { SystemClock } from '@competitor-pulse/kernel';
 import { z } from 'zod';
 import { FakeSource } from './fake-source.js';
 import { ListingGenerator } from './generator.js';
-import { VirtualClock } from './virtual-clock.js';
 
 const Config = z.object({
   PORT: z.coerce.number().int().positive().default(4003),
@@ -25,7 +25,7 @@ const source = new FakeSource(
       partialRate: config.PARTIAL_RATE,
       delistedRate: config.DELISTED_RATE,
     }),
-    clock: new VirtualClock({ start: config.CLOCK_START, speed: config.CLOCK_SPEED }),
+    clock: new SystemClock({ start: config.CLOCK_START, speed: config.CLOCK_SPEED }),
   },
   { ratePerSecond: config.RATE_LIMIT_PER_SECOND, latencyMs: config.LATENCY_MS },
 );

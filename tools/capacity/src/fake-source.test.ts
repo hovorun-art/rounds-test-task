@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ListingGenerator } from './generator.js';
 import { FakeSource } from './fake-source.js';
-import { VirtualClock } from './virtual-clock.js';
+import { SystemClock } from '@competitor-pulse/kernel';
 
 const ID = 'competitor-00001';
 const START = new Date('2026-12-01T23:58:00Z');
@@ -15,7 +15,7 @@ async function aSource(
   source = new FakeSource(
     {
       generator: new ListingGenerator({ ...noFaults, ...p.faults }),
-      clock: new VirtualClock({ start: p.start ?? START, speed: p.speed ?? 1 }),
+      clock: new SystemClock({ start: p.start ?? START, speed: p.speed ?? 1 }),
     },
     { ratePerSecond: p.rate ?? 1000, latencyMs: p.latencyMs ?? 0 },
   );

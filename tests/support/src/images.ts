@@ -12,11 +12,12 @@ export const IMAGES = {
   web: 'competitor-pulse-web',
   listingSource: 'competitor-pulse-listing-source',
   mockLlm: 'competitor-pulse-mock-llm',
+  capacitySource: 'competitor-pulse-capacity-source',
 };
 
-/** Builds every image the way Compose does, with BuildKit, so a rebuild reuses its cache and replaces the image. */
+/** Builds every image the way Compose does, the capacity source included, with BuildKit, so a rebuild reuses its cache and replaces the image. */
 export function buildImages(): void {
-  execFileSync('docker', ['compose', '--env-file', '/dev/null', 'build'], {
+  execFileSync('docker', ['compose', '--env-file', '/dev/null', '--profile', 'capacity', 'build'], {
     cwd: repositoryRoot,
     stdio: ['ignore', 'ignore', 'pipe'],
   });

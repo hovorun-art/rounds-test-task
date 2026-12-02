@@ -1,11 +1,11 @@
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { ListingGenerator } from './generator.js';
-import type { VirtualClock } from './virtual-clock.js';
+import type { Clock } from '@competitor-pulse/kernel';
 
 export interface FakeSourceDeps {
   generator: ListingGenerator;
-  clock: VirtualClock;
+  clock: Clock;
 }
 
 export interface FakeSourceParams {

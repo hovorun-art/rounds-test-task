@@ -11,6 +11,7 @@
     "source": "tsx --tsconfig ../../tsconfig.json src/source-main.ts"
   },
   "dependencies": {
+    "@competitor-pulse/kernel": "*",
     "pg": "8.23.1",
     "tsx": "4.23.15",
     "zod": "4.6.7"

@@ -6,6 +6,7 @@ RUN apk upgrade --no-cache
 WORKDIR /repo
 COPY package.json package-lock.json .npmrc tsconfig.json ./
 COPY tooling ./tooling
+COPY packages/kernel ./packages/kernel
 COPY tools/capacity ./tools/capacity
 RUN --mount=type=cache,target=/root/.npm \
     npm ci --omit=dev --workspace @competitor-pulse/capacity --include-workspace-root --no-audit --no-fund
