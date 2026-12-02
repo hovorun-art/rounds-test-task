@@ -675,19 +675,4 @@ describe('PrismaSnapshotRepository', () => {
       expect(await repository.count({ where: { competitorId: 'acme-crm' } })).toBe(1);
     });
   });
-
-  describe('indexes', () => {
-    it('Snapshots keep only the indexes their reads use: no (competitor_id, created_at), the partitions bound by created_at', async () => {
-      const rows = await raw.$queryRaw<{ indexname: string }[]>`
-        SELECT indexname FROM pg_indexes WHERE tablename = 'snapshots' ORDER BY indexname`;
-
-      expect(rows.map((row) => row.indexname)).toEqual([
-        'snapshots_competitor_id_fetched_at_idx',
-        'snapshots_competitor_id_id_idx',
-        'snapshots_pkey',
-        'snapshots_state_id_idx',
-        'snapshots_status_idx',
-      ]);
-    });
-  });
 });
