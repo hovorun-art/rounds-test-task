@@ -19,13 +19,37 @@ export interface ChangeHistoryImplDeps {
 
 type Change = ReadChangeHistoryRequest['changes'][number];
 
-/** Two reads for all the changes: the polls of their competitors, then the states those polls had. */
+/** The changed polls read per competitor; older changes are not earlier values for the classifier. */
+const CHANGE_WINDOW = 50;
+
+/**
+ * Reads for all the changes: the last changed polls of their competitors plus each one's first poll, then the
+ * states those polls had. An unchanged poll has the state of the change before it, so these polls carry every
+ * distinct state, the previous poll and the last listed one. The window is taken before the newest change of the
+ * batch; each change still takes only the polls before its own id.
+ */
 export class ChangeHistoryImpl implements ChangeHistory {
   constructor(private readonly d: ChangeHistoryImplDeps) {}
 
   async read(req: ReadChangeHistoryRequest): Promise<ReadChangeHistoryResponse> {
     const competitorIds = [...new Set(req.changes.map((change) => change.snapshot.competitorId))];
-    const polls = await this.d.snapshots.find({ where: { ...COMPARABLE_POLL, competitorId: { in: competitorIds } } });
+    const newestChangeId = req.changes.reduce((newest, { snapshot }) => (snapshot.id > newest ? snapshot.id : newest), 0n);
+    const [changed, first] = await Promise.all([
+      this.d.snapshots.find({
+        where: { ...COMPARABLE_POLL, changed: true, competitorId: { in: competitorIds }, id: { lt: newestChangeId } },
+        newestPerCompetitor: true,
+        limit: CHANGE_WINDOW,
+      }),
+      this.d.snapshots.find({
+        where: { ...COMPARABLE_POLL, competitorId: { in: competitorIds } },
+        newestPerCompetitor: true,
+        limit: 1,
+        direction: 'asc',
+      }),
+    ]);
+    const polls = [...new Map([...changed, ...first].map((poll) => [poll.id, poll])).values()].sort((a, b) =>
+      a.id < b.id ? -1 : 1,
+    );
     const pollsOf = Map.groupBy(polls, (poll) => poll.competitorId);
     const before = new Map(
       req.changes.map((change) => [

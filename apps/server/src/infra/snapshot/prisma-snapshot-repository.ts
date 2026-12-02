@@ -60,6 +60,7 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
   ): Promise<SnapshotRecord[]> {
     const { where } = req;
     const status = where.status === undefined ? Prisma.empty : Prisma.sql`AND s.status = ${where.status}::"PollStatus"`;
+    const olderThan = where.id === undefined ? Prisma.empty : Prisma.sql`AND s.id < ${where.id.lt}`;
     const changed = where.changed === undefined ? Prisma.empty : Prisma.sql`AND s.changed`;
     const outcome =
       where.outcome === undefined ? Prisma.empty : Prisma.sql`AND s.outcome <> ${where.outcome.not}::"PollOutcome"`;
@@ -71,7 +72,7 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
           s.fetched_at AS "fetchedAt", s.outcome::text AS outcome, s.failure::text AS failure,
           s.state_id AS "stateId", s.changed
         FROM snapshots s
-        WHERE s.competitor_id = competitor.id AND s.deleted_at IS NULL ${status} ${changed} ${outcome}
+        WHERE s.competitor_id = competitor.id AND s.deleted_at IS NULL ${status} ${changed} ${outcome} ${olderThan}
         ORDER BY s.id ${direction}
         LIMIT ${req.limit}
       ) AS newest`;

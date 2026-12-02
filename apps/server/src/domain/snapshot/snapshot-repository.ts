@@ -43,6 +43,8 @@ export type FindSnapshotRepositoryRequest =
   | {
       where: {
         competitorId: { in: string[] };
+        /** Only polls older than this id. */
+        id?: { lt: bigint };
         status?: SnapshotRecord['status'];
         changed?: true;
         outcome?: { not: PollOutcome };

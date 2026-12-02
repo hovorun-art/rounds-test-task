@@ -469,6 +469,20 @@ describe('PrismaSnapshotRepository', () => {
       );
     });
 
+    it('finds only the polls older than the given id', async () => {
+      const first = await finished('acme-crm', notListedAt('2026-12-01T10:00:00Z'));
+      const second = await finished('acme-crm', notListedAt('2026-12-01T10:15:00Z'));
+      const third = await finished('acme-crm', notListedAt('2026-12-01T10:30:00Z'));
+
+      const older = await repository.find({
+        where: { competitorId: { in: ['acme-crm'] }, status: 'POLLED', changed: true, id: { lt: third.id } },
+        newestPerCompetitor: true,
+        limit: 5,
+      });
+
+      expect(ids(older)).toEqual([second.id, first.id]);
+    });
+
     it('leaves out a competitor with no poll and a competitor not given', async () => {
       await finished('orbit-hr', failedAt('2026-12-01T10:00:00Z'));
 
