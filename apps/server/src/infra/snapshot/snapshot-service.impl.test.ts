@@ -191,6 +191,8 @@ describe('SnapshotServiceImpl', () => {
       const page = await service.list({ competitorId: 'acme-crm' });
 
       expect(snapshots.find).toHaveBeenCalledTimes(2);
+      expect(states.find).toHaveBeenCalledTimes(1);
+      expect(states.find).toHaveBeenCalledWith({ where: { id: { in: [8, 7] } } });
       expect(snapshots.find).toHaveBeenNthCalledWith(2, {
         where: { competitorId: 'acme-crm', status: 'POLLED', changed: true, id: { lt: 2n } },
         order: { by: 'id', direction: 'desc' },

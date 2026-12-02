@@ -147,6 +147,10 @@ describe('PollingLoopImpl', () => {
 
     await loop.tick();
 
+    expect(snapshots.find).toHaveBeenCalledWith({
+      where: { competitorId: { in: ['acme-crm', 'orbit-hr', 'north-analytics'] } },
+      newestPerCompetitor: true,
+    });
     expect(polled).toEqual([
       { id: 'north-analytics', at: 0 },
       { id: 'orbit-hr', at: 250 },
@@ -284,6 +288,8 @@ describe('PollingLoopImpl', () => {
     await loop.tick();
 
     expect(snapshots.update).toHaveBeenCalledTimes(1);
+    // finished before the newest polls are read, so the interrupted poll no longer counts as in progress
+    expect(snapshots.update.mock.invocationCallOrder[0]).toBeLessThan(snapshots.find.mock.invocationCallOrder[0]!);
     expect(snapshots.update).toHaveBeenCalledWith({
       where: { status: 'POLLING', createdAt: { lt: new Date('2026-12-01T09:58:30.000Z') } },
       data: {
