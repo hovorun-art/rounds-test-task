@@ -21,8 +21,6 @@ import type {
   PricesSnapshotServiceResponse,
   SnapshotService,
 } from '../../domain/snapshot/snapshot-service.js';
-import type { ChangeClassifier } from '../../domain/summary/change-classifier.js';
-import type { ChangeContext, ChangeHistory } from '../../domain/summary/change-history.js';
 import type { ChangeSummaryRecord, ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
 
 export interface SnapshotServiceImplDeps {
@@ -30,8 +28,6 @@ export interface SnapshotServiceImplDeps {
   snapshots: SnapshotRepository;
   states: ListingStateRepository;
   summaries: ChangeSummaryRepository;
-  classifier: ChangeClassifier;
-  history: ChangeHistory;
   clock: Clock;
 }
 
@@ -45,12 +41,6 @@ interface SummaryState {
   summary: string | null;
   summaryStatus: SummaryStatus;
   changes: ChangeKind[] | null;
-}
-
-interface SummaryStateRequest {
-  row: ChangeSummaryRecord;
-  /** Read for every change a summary written by code belongs to. */
-  context: ChangeContext | undefined;
 }
 
 const PAGE_SIZE = 100;
@@ -82,7 +72,6 @@ export class SnapshotServiceImpl implements SnapshotService {
     const previous = new Map(changed.map((poll, index) => [poll.id, changed[index + 1] ?? beforePage]));
     const rows = changed.length === 0 ? [] : await this.d.summaries.find({ where: { snapshotId: { in: changed.map((poll) => poll.id) } } });
     const rowOf = new Map(rows.map((row) => [row.snapshotId, row]));
-    const contexts = await this.readContexts(changed, rows);
     const listings = await this.findListings([...polls, ...(beforePage === null ? [] : [beforePage])]);
     return polls.map((poll): Snapshot => {
       const before = previous.get(poll.id) ?? null;
@@ -98,7 +87,7 @@ export class SnapshotServiceImpl implements SnapshotService {
           outcome: before.outcome as 'LISTED' | 'NOT_LISTED',
           listing: this.listingOf(before, listings),
         },
-        ...(row ? this.summaryState({ row, context: contexts.get(poll.id) }) : this.noSummary()),
+        ...(row ? this.summaryState(row) : this.noSummary()),
       };
     });
   }
@@ -215,12 +204,11 @@ export class SnapshotServiceImpl implements SnapshotService {
     }
     const rows = await this.d.summaries.find({ where: { snapshotId: { in: lasts.map((poll) => poll.id) } } });
     const rowOf = new Map(rows.map((row) => [row.snapshotId, row]));
-    const contexts = await this.readContexts(lasts, rows);
     return lasts.map((poll) => ({
       competitorId: poll.competitorId,
       lastChange: {
         fetchedAt: poll.fetchedAt!.toISOString(),
-        ...this.summaryState({ row: rowOf.get(poll.id)!, context: contexts.get(poll.id) }),
+        ...this.summaryState(rowOf.get(poll.id)!),
       },
     }));
   }
@@ -288,34 +276,18 @@ export class SnapshotServiceImpl implements SnapshotService {
     });
   }
 
-  /** What the classifier needs for the changed polls whose summary code wrote, in a fixed number of reads. */
-  private async readContexts(changed: SnapshotRecord[], rows: ChangeSummaryRecord[]): Promise<Map<bigint, ChangeContext>> {
-    const byCode = new Set(rows.filter((row) => this.writtenByCode(row)).map((row) => row.snapshotId));
-    const changes = changed.filter((poll) => byCode.has(poll.id)).map((snapshot) => ({ snapshot, stateId: snapshot.stateId }));
-    return changes.length === 0 ? new Map<bigint, ChangeContext>() : this.d.history.read({ changes });
-  }
-
-  private writtenByCode(row: ChangeSummaryRecord): boolean {
-    return row.status === 'DONE' && row.source === 'RULE';
-  }
-
   private noSummary(): Pick<Snapshot, 'summary' | 'summaryStatus' | 'changes'> {
     return { summary: null, summaryStatus: null, changes: null };
   }
 
-  private summaryState(req: SummaryStateRequest): SummaryState {
-    const { row, context } = req;
+  /** The text the LLM wrote, or the kinds code wrote, as stored with the change. */
+  private summaryState(row: ChangeSummaryRecord): SummaryState {
+    const done = row.status === 'DONE';
     return {
-      summary: row.status === 'DONE' && row.source === 'LLM' ? row.text : null,
+      summary: done && row.source === 'LLM' ? row.text : null,
       summaryStatus: row.status,
-      changes: this.writtenByCode(row) ? this.changeKinds(context!) : null,
+      changes: done && row.source === 'RULE' ? row.kinds : null,
     };
-  }
-
-  /** The kinds of a change code wrote: the same classifier, over the same history, gives them again. */
-  private changeKinds(context: ChangeContext): ChangeKind[] {
-    const classified = this.d.classifier.classify(context.classify);
-    return classified.source === 'RULE' ? classified.kinds : [];
   }
 
   /** The oldest start of a poll still kept. */

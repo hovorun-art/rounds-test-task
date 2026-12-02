@@ -62,7 +62,7 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
   }
 
   /**
-   * Prisma runs `distinct` in memory over every match, so this is SQL: one index walk per competitor or anchor (on
+   * Prisma runs `distinct` in memory over every match, so this is SQL: one index walk per competitor (on
    * competitor_id, created_at). Ordered by created_at, the partition key, Postgres reads the day partitions newest first
    * and stops at the first day that holds a match, instead of merging all of them. A competitor has one poll in progress
    * at a time, so its polls start in the order of their ids. Raw SQL bypasses the soft-delete extension, hence the
@@ -73,29 +73,18 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
   ): Promise<SnapshotRecord[]> {
     const { where } = req;
     const status = where.status === undefined ? Prisma.empty : Prisma.sql`AND s.status = ${where.status}::"PollStatus"`;
-    const [source, olderThan] =
-      'anchors' in where
-        ? [
-            Prisma.sql`unnest(${where.anchors.map((anchor) => anchor.competitorId)}::text[],
-              ${where.anchors.map((anchor) => anchor.idLt)}::bigint[]) AS anchor(id, id_lt)`,
-            Prisma.sql`AND s.id < anchor.id_lt`,
-          ]
-        : [Prisma.sql`unnest(${where.competitorId.in}::text[]) AS anchor(id)`, Prisma.empty];
     const startedSince =
       where.createdAt === undefined ? Prisma.empty : Prisma.sql`AND s.created_at >= ${this.utc(where.createdAt.gte)}`;
     const changed = where.changed === undefined ? Prisma.empty : Prisma.sql`AND s.changed`;
-    const outcome =
-      where.outcome === undefined ? Prisma.empty : Prisma.sql`AND s.outcome <> ${where.outcome.not}::"PollOutcome"`;
-    const direction = req.direction === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
     return this.d.prisma.$queryRaw<SnapshotRecord[]>`
-      SELECT newest.* FROM ${source}
+      SELECT newest.* FROM unnest(${where.competitorId.in}::text[]) AS competitor(id)
       CROSS JOIN LATERAL (
         SELECT s.id, s.competitor_id AS "competitorId", s.status::text AS status, s.created_at AS "createdAt",
           s.fetched_at AS "fetchedAt", s.outcome::text AS outcome, s.failure::text AS failure,
           s.state_id AS "stateId", s.changed
         FROM snapshots s
-        WHERE s.competitor_id = anchor.id AND s.deleted_at IS NULL ${startedSince} ${status} ${changed} ${outcome} ${olderThan}
-        ORDER BY s.created_at ${direction}
+        WHERE s.competitor_id = competitor.id AND s.deleted_at IS NULL ${startedSince} ${status} ${changed}
+        ORDER BY s.created_at DESC
         LIMIT ${req.limit}
       ) AS newest`;
   }

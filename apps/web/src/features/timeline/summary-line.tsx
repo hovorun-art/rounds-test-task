@@ -6,7 +6,7 @@ export type SummaryLineProps = {
   summary: string | null;
   summaryStatus: SummaryStatus;
   changes: ChangeKind[] | null;
-  /** With `previous`, gives the values of a price change or a rename; without them these lines stay short. */
+  /** With `previous`, gives the values of a price change; without them that line stays short. */
   listing?: Listing | null;
   previous?: PreviousPoll | null;
 };
@@ -30,7 +30,6 @@ function priceValues(before: Price, after: Price) {
 function kindValues(kind: ChangeKind, listing?: Listing | null, previous?: PreviousPoll | null) {
   if (!listing || !previous?.listing) return null;
   if (kind === 'PRICE_CHANGED') return priceValues(previous.listing.price, listing.price);
-  if (kind === 'RENAMED') return { from: previous.listing.title, to: listing.title };
   return null;
 }
 
@@ -49,7 +48,7 @@ export function SummaryLine({ summary, summaryStatus, changes, listing, previous
       <>
         {changes.map((kind) => {
           const values = kindValues(kind, listing, previous);
-          const needsValues = kind === 'PRICE_CHANGED' || kind === 'RENAMED';
+          const needsValues = kind === 'PRICE_CHANGED';
           return (
             <p key={kind} className="summary-line">
               {needsValues && !values

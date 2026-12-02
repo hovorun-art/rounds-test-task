@@ -540,21 +540,6 @@ describe('PrismaSnapshotRepository', () => {
       expect(ids(changed)).toEqual([third.id, second.id]);
     });
 
-    it('finds the oldest poll that is not failed', async () => {
-      await finished('acme-crm', failedAt('2026-12-01T10:00:00Z'));
-      const oldestListed = await finished('acme-crm', listedAt('2026-12-01T10:15:00Z'));
-      await finished('acme-crm', notListedAt('2026-12-01T10:30:00Z'));
-
-      const oldest = await repository.find({
-        where: { competitorId: { in: ['acme-crm'] }, outcome: { not: 'FAILED' } },
-        newestPerCompetitor: true,
-        limit: 1,
-        direction: 'asc',
-      });
-
-      expect(ids(oldest)).toEqual([oldestListed.id]);
-    });
-
     it('limits the changed polls of each competitor on its own and leaves out a deleted one', async () => {
       await finished('acme-crm', notListedAt('2026-12-01T10:00:00Z'));
       const acmeSecond = await finished('acme-crm', notListedAt('2026-12-01T10:15:00Z'));
@@ -577,31 +562,6 @@ describe('PrismaSnapshotRepository', () => {
       );
     });
 
-    it('finds the polls older than each anchor on its own, even for two anchors of one competitor', async () => {
-      const first = await finished('acme-crm', notListedAt('2026-12-01T10:00:00Z'));
-      const second = await finished('acme-crm', notListedAt('2026-12-01T10:15:00Z'));
-      const third = await finished('acme-crm', notListedAt('2026-12-01T10:30:00Z'));
-      const orbitFirst = await finished('orbit-hr', notListedAt('2026-12-01T10:05:00Z'));
-      const orbitSecond = await finished('orbit-hr', notListedAt('2026-12-01T10:20:00Z'));
-
-      const older = await repository.find({
-        where: {
-          anchors: [
-            { competitorId: 'acme-crm', idLt: second.id },
-            { competitorId: 'acme-crm', idLt: third.id },
-            { competitorId: 'orbit-hr', idLt: orbitSecond.id },
-          ],
-          status: 'POLLED',
-          changed: true,
-        },
-        newestPerCompetitor: true,
-        limit: 1,
-      });
-
-      expect(ids(older)).toHaveLength(3);
-      expect(ids(older)).toEqual(expect.arrayContaining([first.id, second.id, orbitFirst.id]));
-    });
-
     it('leaves out a competitor with no poll and a competitor not given', async () => {
       await finished('orbit-hr', failedAt('2026-12-01T10:00:00Z'));
 
@@ -621,21 +581,6 @@ describe('PrismaSnapshotRepository', () => {
   describe('newest per competitor within the kept days', () => {
     const since = at('2026-12-01T00:00:00Z');
 
-    it('Since starts at the oldest kept poll: the oldest poll that is not failed starts at the bound', async () => {
-      await finished('acme-crm', notListedAt('2026-11-30T10:00:00Z'), at('2026-11-30T09:00:00Z'));
-      const oldestKept = await finished('acme-crm', listedAt('2026-12-01T10:00:00Z'), at('2026-12-01T09:00:00Z'));
-      await finished('acme-crm', listedAt('2026-12-02T10:00:00Z'), at('2026-12-02T09:00:00Z'));
-
-      const oldest = await repository.find({
-        where: { competitorId: { in: ['acme-crm'] }, outcome: { not: 'FAILED' }, createdAt: { gte: since } },
-        newestPerCompetitor: true,
-        limit: 1,
-        direction: 'asc',
-      });
-
-      expect(ids(oldest)).toEqual([oldestKept.id]);
-    });
-
     it('Price history starts at the oldest kept poll: changed polls older than the bound are not read', async () => {
       await finished('acme-crm', notListedAt('2026-11-30T10:00:00Z'), at('2026-11-30T09:00:00Z'));
       const kept = await finished('acme-crm', notListedAt('2026-12-01T10:00:00Z'), at('2026-12-01T09:00:00Z'));
@@ -647,25 +592,6 @@ describe('PrismaSnapshotRepository', () => {
       });
 
       expect(ids(changed)).toEqual([kept.id]);
-    });
-
-    it('Previous across a long gap: reads the poll older than an anchor over many days of failures', async () => {
-      const listed = await finished('acme-crm', listedAt('2026-11-30T10:00:00Z'), at('2026-11-30T09:00:00Z'));
-      await finished('acme-crm', failedAt('2026-12-01T10:00:00Z'), at('2026-12-01T09:00:00Z'));
-      await finished('acme-crm', failedAt('2026-12-02T10:00:00Z'), at('2026-12-02T09:00:00Z'));
-      const anchor = await finished('acme-crm', listedAt('2026-12-03T10:00:00Z', { changed: true }), at('2026-12-03T09:00:00Z'));
-
-      const previous = await repository.find({
-        where: {
-          anchors: [{ competitorId: 'acme-crm', idLt: anchor.id }],
-          outcome: { not: 'FAILED' },
-          createdAt: { gte: at('2026-11-30T00:00:00Z') },
-        },
-        newestPerCompetitor: true,
-        limit: 1,
-      });
-
-      expect(ids(previous)).toEqual([listed.id]);
     });
   });
 

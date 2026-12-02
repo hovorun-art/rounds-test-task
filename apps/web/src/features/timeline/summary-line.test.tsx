@@ -75,38 +75,33 @@ describe('SummaryLine', () => {
     expect(screen.getByText('Price changed from 49 to 59')).toBeInTheDocument();
   });
 
-  it.each([
-    ['PRICE_CHANGED', 'Price changed'],
-    ['RENAMED', 'Renamed'],
-  ] as const)('A code summary line: the short %s line when there is no listing to compare', (kind, line) => {
-    renderLine({ changes: [kind], summaryStatus: 'DONE', listing: null, previous: { outcome: 'NOT_LISTED', listing: null } });
+  it('A code summary line: the short price line when there is no listing to compare', () => {
+    renderLine({ changes: ['PRICE_CHANGED'], summaryStatus: 'DONE', listing: null, previous: { outcome: 'NOT_LISTED', listing: null } });
 
-    expect(screen.getByText(line)).toBeInTheDocument();
+    expect(screen.getByText('Price changed')).toBeInTheDocument();
+  });
+
+  it('A code summary line: the short price line when the poll before found no listing', () => {
+    renderLine({
+      changes: ['PRICE_CHANGED'],
+      summaryStatus: 'DONE',
+      listing: aListing({ text: '59', amount: 59 }),
+      previous: { outcome: 'NOT_LISTED', listing: null },
+    });
+
+    expect(screen.getByText('Price changed')).toBeInTheDocument();
   });
 
   it.each([
     ['DELISTED', 'No longer listed (404)'],
     ['BACK', 'Listed again'],
     ['NOW_LISTED', 'Now listed'],
-    ['DESCRIPTION_REVERTED', 'Description went back to an earlier text'],
     ['TAGLINE_REMOVED', 'Tagline removed'],
     ['DESCRIPTION_REMOVED', 'Description removed'],
   ] as const)('A code summary line: the %s line', (kind, line) => {
     renderLine({ changes: [kind], summaryStatus: 'DONE' });
 
     expect(screen.getByText(line)).toBeInTheDocument();
-  });
-
-  it('A code summary line: a rename with its price change', () => {
-    renderLine({
-      changes: ['RENAMED', 'PRICE_CHANGED'],
-      summaryStatus: 'DONE',
-      listing: aListing({ text: '$59/mo', amount: 59, currency: 'USD', period: 'MONTH' }, 'Acme CRM 2.0'),
-      previous: { outcome: 'LISTED', listing: aListing({ text: '$49/mo', amount: 49, currency: 'USD', period: 'MONTH' }, 'Acme CRM') },
-    });
-
-    expect(screen.getByText('Renamed from Acme CRM to Acme CRM 2.0')).toBeInTheDocument();
-    expect(screen.getByText('Price changed from $49 / month to $59 / month')).toBeInTheDocument();
   });
 
   it('A pending summary line', () => {

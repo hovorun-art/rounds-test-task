@@ -53,6 +53,23 @@ LISTING_SOURCE_BASE_URL=https://source.example.com npm run deploy
 
 `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` work the same way.
 
+## Reset the database before the summary pairs
+
+The migration `summary_pairs` makes every summary hold the two listings it compares and who writes it, which rows
+stored before it do not have, so it runs only on an empty database. Before the first deploy that carries it, remove
+the database volume on the host (every table goes, competitors included):
+
+```bash
+aws ssm start-session --target "$(terraform -chdir=infra/aws output -raw instance_id)"
+```
+
+```bash
+cd /opt/competitor-pulse && sudo docker compose -p competitor-pulse down --volumes
+```
+
+Then run `npm run deploy`. The local Compose keeps no volume: `docker compose down` before `docker compose up` gives
+it an empty database too.
+
 ## Look at the host
 
 ```bash

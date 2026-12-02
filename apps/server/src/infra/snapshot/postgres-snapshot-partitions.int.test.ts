@@ -39,7 +39,13 @@ describe('PostgresSnapshotPartitions', () => {
   });
 
   /** A changed poll of the competitor started at the given time, with a done summary unless told otherwise. */
-  const aPoll = async (req: { competitorId?: string; startedAt: string; summary?: 'DONE' | 'PENDING'; stateId?: number }) => {
+  const aPoll = async (req: {
+    competitorId?: string;
+    startedAt: string;
+    summary?: 'DONE' | 'PENDING';
+    stateId?: number;
+    beforeStateId?: number;
+  }) => {
     await database.addDays([req.startedAt.slice(0, 10)]);
     const poll = (await snapshots.create({ competitorId: req.competitorId ?? 'acme-crm', startedAt: at(req.startedAt) }))!;
     await snapshots.update({
@@ -56,14 +62,17 @@ describe('PostgresSnapshotPartitions', () => {
     const summary = await summaries.create({
       snapshotId: poll.id,
       snapshotCreatedAt: poll.createdAt,
+      beforeStateId: req.beforeStateId,
+      afterStateId: req.stateId,
       source: 'LLM',
       status: req.summary ?? 'DONE',
     });
     return { poll, summary: summary! };
   };
 
-  const aState = (hash: string, createdAt: string) =>
-    raw.listingState.create({ data: { competitorId: 'acme-crm', hash, raw: {}, createdAt: at(createdAt) } });
+  /** A state created and last used at the given time unless `usedAt` says otherwise. */
+  const aState = (hash: string, createdAt: string, usedAt = createdAt) =>
+    raw.listingState.create({ data: { competitorId: 'acme-crm', hash, raw: {}, createdAt: at(createdAt), usedAt: at(usedAt) } });
 
   const pollCount = () => raw.snapshot.count();
   const summaryCount = () => raw.changeSummary.count();
@@ -93,6 +102,30 @@ describe('PostgresSnapshotPartitions', () => {
       },
       { timeout: 30_000 },
     );
+
+  /** Starts `during` while a poll's mark of the state is not committed, and commits once `during` waits on that row. */
+  const whileTheStateIsMarked = async <T>(stateId: number, during: () => Promise<T>): Promise<T> => {
+    let running: Promise<T> | undefined;
+    await raw.$transaction(
+      async (transaction) => {
+        await transaction.listingState.update({ where: { id: stateId }, data: { usedAt: at('2026-09-05T00:00:00Z') } });
+        running = during();
+        await waitUntilARowLockIsAwaited();
+      },
+      { timeout: 30_000 },
+    );
+    return running!;
+  };
+
+  const waitUntilARowLockIsAwaited = async (): Promise<void> => {
+    await expect
+      .poll(async () => {
+        const [row] = await raw.$queryRaw<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE wait_event_type = 'Lock'`;
+        return row!.waiting;
+      }, { timeout: 10_000, interval: 20 })
+      .toBe(1);
+  };
 
   describe('making days', () => {
     it('Polls are stored on any day: makes every missing day up to the days ahead', async () => {
@@ -255,7 +288,8 @@ describe('PostgresSnapshotPartitions', () => {
 
     it('A used listing state is kept', async () => {
       const used = await aState('used', OLD);
-      await aPoll({ startedAt: '2026-09-04T10:00:00Z', stateId: used.id });
+      const { summary } = await aPoll({ startedAt: '2026-09-04T10:00:00Z', stateId: used.id });
+      await raw.changeSummary.update({ where: { id: summary.id }, data: { afterStateId: null } });
 
       const result = await partitions.deleteUnusedStates({ before: RETENTION_START });
 
@@ -263,8 +297,47 @@ describe('PostgresSnapshotPartitions', () => {
       expect((await raw.listingState.findMany()).map((state) => state.id)).toEqual([used.id]);
     });
 
-    it('keeps a state created exactly at the time', async () => {
-      const boundary = await aState('boundary', '2026-09-03T00:00:00Z');
+    it('A listing state found again is kept', async () => {
+      const found = await aState('found-again', OLD, '2026-09-05T00:00:00Z');
+
+      const result = await partitions.deleteUnusedStates({ before: RETENTION_START });
+
+      expect(result).toEqual({ deleted: 0 });
+      expect((await raw.listingState.findMany()).map((state) => state.id)).toEqual([found.id]);
+    });
+
+    it('A listing a summary compares with is kept', async () => {
+      const before = await aState('before', OLD);
+      await aPoll({ startedAt: '2026-09-04T10:00:00Z', beforeStateId: before.id });
+
+      const result = await partitions.deleteUnusedStates({ before: RETENTION_START });
+
+      expect(result).toEqual({ deleted: 0 });
+      expect((await raw.listingState.findMany()).map((state) => state.id)).toEqual([before.id]);
+    });
+
+    it('keeps a state a kept summary has as its listing after, with no poll on it', async () => {
+      const after = await aState('after', OLD);
+      const { poll } = await aPoll({ startedAt: '2026-09-04T10:00:00Z', stateId: after.id });
+      await raw.snapshot.updateMany({ where: { id: poll.id }, data: { stateId: null } });
+
+      const result = await partitions.deleteUnusedStates({ before: RETENTION_START });
+
+      expect(result).toEqual({ deleted: 0 });
+      expect((await raw.listingState.findMany()).map((state) => state.id)).toEqual([after.id]);
+    });
+
+    it('keeps a state a poll marks used while the delete runs', async () => {
+      const marked = await aState('marked', OLD);
+
+      const result = await whileTheStateIsMarked(marked.id, () => partitions.deleteUnusedStates({ before: RETENTION_START }));
+
+      expect(result).toEqual({ deleted: 0 });
+      expect((await raw.listingState.findMany()).map((state) => state.id)).toEqual([marked.id]);
+    });
+
+    it('keeps a state used exactly at the time', async () => {
+      const boundary = await aState('boundary', OLD, '2026-09-03T00:00:00Z');
 
       const result = await partitions.deleteUnusedStates({ before: RETENTION_START });
 
@@ -290,6 +363,7 @@ describe('PostgresSnapshotPartitions', () => {
           hash: `h${index}`,
           raw: {},
           createdAt: at(OLD),
+          usedAt: at(OLD),
         })),
       });
 

@@ -34,8 +34,12 @@ export class PrismaChangeSummaryRepository implements ChangeSummaryRepository {
         data: {
           snapshotId: req.snapshotId,
           snapshotCreatedAt: req.snapshotCreatedAt,
+          beforeStateId: req.beforeStateId,
+          afterStateId: req.afterStateId,
+          kinds: req.kinds,
           source: req.source,
           status: req.status,
+          text: req.text,
         },
       });
       return this.toRecord(row);
@@ -78,7 +82,9 @@ export class PrismaChangeSummaryRepository implements ChangeSummaryRepository {
         LIMIT ${req.limit}
         FOR UPDATE OF c SKIP LOCKED
       )
-      RETURNING cs.id, cs.snapshot_id AS "snapshotId", cs.snapshot_created_at AS "snapshotCreatedAt", cs.source::text AS source, cs.status::text AS status,
+      RETURNING cs.id, cs.snapshot_id AS "snapshotId", cs.snapshot_created_at AS "snapshotCreatedAt",
+        cs.before_state_id AS "beforeStateId", cs.after_state_id AS "afterStateId", cs.kinds::text[] AS kinds,
+        cs.source::text AS source, cs.status::text AS status,
         cs.text, cs.attempts, cs.next_attempt_at AS "nextAttemptAt"`;
     return rows.sort((a, b) => (a.snapshotId < b.snapshotId ? -1 : 1));
   }
@@ -114,6 +120,9 @@ export class PrismaChangeSummaryRepository implements ChangeSummaryRepository {
       id: row.id,
       snapshotId: row.snapshotId,
       snapshotCreatedAt: row.snapshotCreatedAt,
+      beforeStateId: row.beforeStateId,
+      afterStateId: row.afterStateId,
+      kinds: row.kinds,
       source: row.source,
       status: row.status,
       text: row.text,

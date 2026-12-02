@@ -61,8 +61,12 @@ Shows one competitor's polls newest first, through the API and the timeline view
 - **THEN** it has `summaryStatus` `DONE`, `summary` the written text and `changes` `null`
 
 #### Scenario: A code summary
-- **WHEN** code covers a changed poll that renamed the product and changed its price
-- **THEN** it has `summaryStatus` `DONE`, `summary` `null` and `changes` `["RENAMED", "PRICE_CHANGED"]`, whose values are read from `listing` and `previous`
+- **WHEN** code covers a changed poll that changed its price and lost its tagline
+- **THEN** it has `summaryStatus` `DONE`, `summary` `null` and `changes` `["PRICE_CHANGED", "TAGLINE_REMOVED"]`, the kinds stored when the poll was stored, whose values are read from `listing` and `previous`
+
+#### Scenario: A reused summary
+- **WHEN** a changed poll reused the LLM summary of the same pair
+- **THEN** it has `summaryStatus` `DONE`, `summary` that text and `changes` `null`
 
 #### Scenario: No summary and why
 - **WHEN** a changed poll's summary ended unusable, unavailable or at the cap
@@ -170,8 +174,8 @@ The web app SHALL show a competitor's timeline at its own address, matching the 
 - **THEN** its row shows the summary text marked as written by AI
 
 #### Scenario: A code summary line
-- **WHEN** a changed poll is covered by code with the kinds `RENAMED` and `PRICE_CHANGED`
-- **THEN** its row shows one line per kind from the translation files, with the old and new title and the old and new price (amount, currency and period, or the price texts when one side was not read)
+- **WHEN** a changed poll is covered by code with the kinds `PRICE_CHANGED` and `TAGLINE_REMOVED`
+- **THEN** its row shows one line per kind from the translation files, with the old and new price (amount, currency and period, or the price texts when one side was not read)
 
 #### Scenario: A pending summary line
 - **WHEN** a changed poll's summary is pending

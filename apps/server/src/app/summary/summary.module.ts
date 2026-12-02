@@ -9,9 +9,7 @@ import {
   type OnApplicationBootstrap,
 } from '@nestjs/common';
 import { DATABASE_TRANSACTION, type DatabaseTransaction } from '../../domain/database/database-transaction.js';
-import { SNAPSHOT_REPOSITORY, type SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
-import { CHANGE_CLASSIFIER, type ChangeClassifier } from '../../domain/summary/change-classifier.js';
-import { CHANGE_HISTORY, type ChangeHistory } from '../../domain/summary/change-history.js';
+import { LISTING_STATE_REPOSITORY, type ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import { CHANGE_PROMPT_BUILDER, type ChangePromptBuilder } from '../../domain/summary/change-prompt-builder.js';
 import {
   CHANGE_SUMMARY_REPOSITORY,
@@ -127,9 +125,7 @@ export class SummaryModule {
           provide: SUMMARIZER_LOOP,
           inject: [
             CHANGE_SUMMARY_REPOSITORY,
-            SNAPSHOT_REPOSITORY,
-            CHANGE_HISTORY,
-            CHANGE_CLASSIFIER,
+            LISTING_STATE_REPOSITORY,
             CHANGE_PROMPT_BUILDER,
             LLM_CLIENT,
             LLM_DAILY_BUDGET,
@@ -143,9 +139,7 @@ export class SummaryModule {
           ],
           useFactory: (
             summaries: ChangeSummaryRepository,
-            snapshots: SnapshotRepository,
-            history: ChangeHistory,
-            classifier: ChangeClassifier,
+            states: ListingStateRepository,
             promptBuilder: ChangePromptBuilder,
             llm: LlmClient,
             budget: LlmDailyBudget,
@@ -160,9 +154,7 @@ export class SummaryModule {
             new SummarizerLoopImpl(
               {
                 summaries,
-                snapshots,
-                history,
-                classifier,
+                states,
                 promptBuilder,
                 llm,
                 budget,

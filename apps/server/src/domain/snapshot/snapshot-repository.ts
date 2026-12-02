@@ -41,23 +41,16 @@ export type FindSnapshotRepositoryRequest =
       limit?: number;
     }
   | {
-      where: (
-        | { competitorId: { in: string[] } }
-        /** One read per anchor: the competitor's polls older than `idLt`; two anchors of a competitor are read apart. */
-        | { anchors: { competitorId: string; idLt: bigint }[] }
-      ) & {
+      where: { competitorId: { in: string[] } } & {
         /** Left out, every kept poll; named, only the polls started at or after it, so the read touches only those days. */
         createdAt?: { gte: Date };
         status?: SnapshotRecord['status'];
         changed?: true;
-        outcome?: { not: PollOutcome };
       };
-      /** The newest matches by id of each competitor or anchor, in one query whatever their number. */
+      /** The newest matches by id of each competitor, in one query whatever their number. */
       newestPerCompetitor: true;
-      /** Matches per competitor or anchor. */
+      /** Matches per competitor. */
       limit: number;
-      /** `asc` reads the oldest matches instead of the newest; left out, `desc`. */
-      direction?: 'asc' | 'desc';
     };
 /** The polls that are not deleted and match. */
 export type FindSnapshotRepositoryResponse = SnapshotRecord[];

@@ -174,10 +174,74 @@ describe('PrismaListingStateRepository', () => {
     });
   });
 
+  describe('update', () => {
+    const USED_AT = new Date('2026-12-02T12:00:00.000Z');
+
+    it('marks a state used by its id and answers it', async () => {
+      const state = await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+
+      const marked = await repository.update({ where: { id: state!.id }, data: { usedAt: USED_AT } });
+
+      expect(marked).toEqual(state);
+      expect((await raw.listingState.findUniqueOrThrow({ where: { id: state!.id } })).usedAt).toEqual(USED_AT);
+    });
+
+    it('marks a state used by its competitor and hash and answers it', async () => {
+      const state = await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+
+      const marked = await repository.update({
+        where: { competitorId: 'acme-crm', hash: 'h1' },
+        data: { usedAt: USED_AT },
+      });
+
+      expect(marked).toEqual(state);
+      expect((await raw.listingState.findUniqueOrThrow({ where: { id: state!.id } })).usedAt).toEqual(USED_AT);
+    });
+
+    it("leaves another competitor's state with the same hash as it was", async () => {
+      await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+      const other = await repository.create({ competitorId: 'orbit-hr', hash: 'h1', listing: LISTING, raw: {} });
+      const { usedAt } = await raw.listingState.findUniqueOrThrow({ where: { id: other!.id } });
+
+      await repository.update({ where: { competitorId: 'acme-crm', hash: 'h1' }, data: { usedAt: USED_AT } });
+
+      expect((await raw.listingState.findUniqueOrThrow({ where: { id: other!.id } })).usedAt).toEqual(usedAt);
+    });
+
+    it('answers null for a soft-deleted state and leaves it as it was', async () => {
+      const state = await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+      await raw.listingState.update({ where: { id: state!.id }, data: { deletedAt: new Date() } });
+      const { usedAt } = await raw.listingState.findUniqueOrThrow({ where: { id: state!.id } });
+
+      const marked = await repository.update({ where: { id: state!.id }, data: { usedAt: USED_AT } });
+
+      expect(marked).toBeNull();
+      expect((await raw.listingState.findUniqueOrThrow({ where: { id: state!.id } })).usedAt).toEqual(usedAt);
+    });
+
+    it('answers null when no state has that hash', async () => {
+      const marked = await repository.update({
+        where: { competitorId: 'acme-crm', hash: 'h1' },
+        data: { usedAt: USED_AT },
+      });
+
+      expect(marked).toBeNull();
+    });
+
+    it('answers null for a state deleted meanwhile', async () => {
+      const state = await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+      await raw.$executeRaw`DELETE FROM listing_states WHERE id = ${state!.id}`;
+
+      const marked = await repository.update({ where: { id: state!.id }, data: { usedAt: USED_AT } });
+
+      expect(marked).toBeNull();
+    });
+  });
+
   describe('a state used by a poll', () => {
     const deleteState = (id: number) => raw.$executeRaw`DELETE FROM listing_states WHERE id = ${id}`;
 
-    it('Unused listing states are deleted: the same listing later gets a new state', async () => {
+    it('creates a new state for a listing whose state was deleted', async () => {
       const state = await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
       await deleteState(state!.id);
 
