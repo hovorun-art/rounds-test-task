@@ -98,6 +98,12 @@ describe('compose config', () => {
     const withProfile = await resolveCompose({}, ['capacity']);
 
     expect(Object.keys(withoutProfile.services)).not.toContain('capacity-source');
+    expect(Object.keys(withProfile.services)).toContain('capacity-source');
+  });
+
+  it('The capacity source is built from its Dockerfile and published on port 4003', async () => {
+    const withProfile = await resolveCompose({}, ['capacity']);
+
     expect(withProfile.services['capacity-source']).toMatchObject({
       build: { dockerfile: 'docker/capacity-source.Dockerfile' },
       ports: [{ target: 4003, published: '4003' }],
@@ -111,5 +117,12 @@ describe('compose config', () => {
 
     expect(server.environment).toMatchObject(clock);
     expect(source.environment).toMatchObject(clock);
+  });
+
+  it('Without the clock variables no clock setting reaches the server or the source', async () => {
+    const { server, 'capacity-source': source } = (await resolveCompose({}, ['capacity'])).services;
+
+    expect(Object.keys(server.environment).filter((name) => name.startsWith('CLOCK_'))).toEqual([]);
+    expect(Object.keys(source.environment).filter((name) => name.startsWith('CLOCK_'))).toEqual([]);
   });
 });

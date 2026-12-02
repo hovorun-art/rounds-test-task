@@ -18,4 +18,25 @@ describe('PlanReader', () => {
   it('Reads the execution time', () => {
     expect(new PlanReader().executionMs(PLAN)).toBe(0.081);
   });
+
+  it('Counts a partition once when several lines read it', () => {
+    const plan = [
+      '  ->  Index Scan using snapshots_2026_12_01_pkey on snapshots_2026_12_01 s_1  (actual time=0.02..0.03 rows=30 loops=1)',
+      '  ->  Seq Scan on snapshots_2026_12_01 s_1  (actual time=0.01..0.02 rows=20 loops=1)',
+    ];
+
+    expect(new PlanReader().partitionsScanned(plan)).toBe(1);
+  });
+
+  it('Counts no partitions in an empty plan', () => {
+    expect(new PlanReader().partitionsScanned([])).toBe(0);
+  });
+
+  it('Has no execution time in a plan without the line', () => {
+    expect(new PlanReader().executionMs(['Planning Time: 1.250 ms'])).toBeNaN();
+  });
+
+  it('Reads an execution time in whole milliseconds', () => {
+    expect(new PlanReader().executionMs(['Execution Time: 12 ms'])).toBe(12);
+  });
 });
