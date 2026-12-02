@@ -30,16 +30,16 @@ Owns: apps/server/src/infra/summary/{change-classifier,prisma-change-summary-rep
 
 Owns: apps/server/src/infra/summary/{openai-compatible-llm-client,change-prompt-builder,prisma-llm-daily-budget,summary-retry-policy,summary-answer-check}*.ts · Depends on: 1 · Done when: npm run check
 
-- [ ] 3.1 Test "Configured endpoint" and the mapping of `200`, `429` with and without `Retry-After`, `5xx`, `401`, a timeout and a broken body to the client's outcomes (apps/server/src/infra/summary/openai-compatible-llm-client.int.test.ts, against a local HTTP stub)
-- [ ] 3.2 `OpenAiCompatibleLlmClient` on `fetch` with `AbortSignal.timeout` and a Zod check of the answer (apps/server/src/infra/summary/openai-compatible-llm-client.ts)
-- [ ] 3.3 Test "Changed fields first", "A long field sends its changed part" (apps/server/src/infra/summary/change-prompt-builder.impl.test.ts)
-- [ ] 3.4 `ChangePromptBuilderImpl`: system text, changed fields first, common start and end cut from long fields, texts quoted as data (apps/server/src/infra/summary/change-prompt-builder.impl.ts)
-- [ ] 3.5 Test "Empty answer", "Too long answer", "Cut off answer" (apps/server/src/infra/summary/summary-answer-check.impl.test.ts)
-- [ ] 3.6 `SummaryAnswerCheckImpl` (apps/server/src/infra/summary/summary-answer-check.impl.ts)
-- [ ] 3.7 Test "The cap holds with two summarizers", the give-back on the reserved day and never below 0 (apps/server/src/infra/summary/prisma-llm-daily-budget.int.test.ts)
-- [ ] 3.8 `PrismaLlmDailyBudget`: `reserve` as one conditional upsert, `release` conditional on `calls > 0` (apps/server/src/infra/summary/prisma-llm-daily-budget.ts)
-- [ ] 3.9 Test the next status, attempts and `nextAttemptAt` for each outcome: backoff with jitter, `Retry-After`, the next UTC midnight, CAP_REACHED past the age, UNAVAILABLE over the attempts (apps/server/src/infra/summary/summary-retry-policy.impl.test.ts)
-- [ ] 3.10 `SummaryRetryPolicyImpl` (apps/server/src/infra/summary/summary-retry-policy.impl.ts)
+- [x] 3.1 Test "Configured endpoint" and the mapping of `200`, `429` with and without `Retry-After`, `5xx`, `401`, a timeout and a broken body to the client's outcomes (apps/server/src/infra/summary/openai-compatible-llm-client.int.test.ts, against a local HTTP stub)
+- [x] 3.2 `OpenAiCompatibleLlmClient` on `fetch` with `AbortSignal.timeout` and a Zod check of the answer (apps/server/src/infra/summary/openai-compatible-llm-client.ts)
+- [x] 3.3 Test "Changed fields first", "A long field sends its changed part" (apps/server/src/infra/summary/change-prompt-builder.impl.test.ts)
+- [x] 3.4 `ChangePromptBuilderImpl`: system text, changed fields first, common start and end cut from long fields, texts quoted as data (apps/server/src/infra/summary/change-prompt-builder.impl.ts)
+- [x] 3.5 Test "Empty answer", "Too long answer", "Cut off answer" (apps/server/src/infra/summary/summary-answer-check.impl.test.ts)
+- [x] 3.6 `SummaryAnswerCheckImpl` (apps/server/src/infra/summary/summary-answer-check.impl.ts)
+- [x] 3.7 Test "The cap holds with two summarizers", the give-back on the reserved day and never below 0 (apps/server/src/infra/summary/prisma-llm-daily-budget.int.test.ts)
+- [x] 3.8 `PrismaLlmDailyBudget`: `reserve` as one conditional upsert, `release` conditional on `calls > 0` (apps/server/src/infra/summary/prisma-llm-daily-budget.ts)
+- [x] 3.9 Test the next status, attempts and `nextAttemptAt` for each outcome: backoff with jitter, `Retry-After`, the next UTC midnight, CAP_REACHED past the age, UNAVAILABLE over the attempts (apps/server/src/infra/summary/summary-retry-policy.impl.test.ts)
+- [x] 3.10 `SummaryRetryPolicyImpl` (apps/server/src/infra/summary/summary-retry-policy.impl.ts)
 
 ## 4. Summarizer loop, API and wiring
 
