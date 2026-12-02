@@ -10,7 +10,8 @@
     "apps/*",
     "packages/*",
     "tests/*",
-    "tools/*"
+    "tools/*",
+    "infra/*"
   ],
   "scripts": {
     "check": "TURBO_CACHE_DIR=\"$(git rev-parse --path-format=absolute --git-common-dir)/turbo-cache\" scripts/one-at-a-time.sh --any-base turbo run typecheck lint test:unit",
@@ -19,7 +20,9 @@
     "dev": "docker compose up --build --wait postgres listing-source mock-llm && turbo run dev",
     "capacity:check": "npm run capacity:check --workspace @competitor-pulse/capacity --",
     "db:migrate": "npm run migrate --workspace @competitor-pulse/server",
-    "audit": "scripts/one-at-a-time.sh scripts/audit.sh"
+    "audit": "scripts/one-at-a-time.sh scripts/audit.sh",
+    "deploy": "scripts/deploy.sh",
+    "deploy:destroy": "scripts/deploy-destroy.sh"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

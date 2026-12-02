@@ -1,0 +1,8 @@
+{
+  "name": "@competitor-pulse/infra-aws",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "test:integration": "terraform fmt -check -recursive && terraform init -backend=false -input=false && terraform test"
+  }
+}

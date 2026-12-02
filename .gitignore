@@ -18,3 +18,9 @@ apps/server/src/infra/database/generated/
 
 __pycache__/
 apps/server/src/generated/
+
+# Terraform: local state (one person deploys, see docs/deploy.md), providers and plans.
+infra/aws/.terraform/
+infra/aws/*.tfstate
+infra/aws/*.tfstate.*
+infra/aws/*.tfplan
