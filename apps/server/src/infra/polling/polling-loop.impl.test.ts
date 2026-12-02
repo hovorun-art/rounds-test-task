@@ -65,6 +65,7 @@ describe('PollingLoopImpl', () => {
     expect(snapshots.find).toHaveBeenCalledWith({
       where: { competitorId: { in: ['acme-crm'] } },
       newestPerCompetitor: true,
+      limit: 1,
     });
   });
 
@@ -113,6 +114,7 @@ describe('PollingLoopImpl', () => {
     expect(snapshots.find).toHaveBeenCalledWith({
       where: { competitorId: { in: ['acme-crm', 'orbit-hr', 'north-analytics'] } },
       newestPerCompetitor: true,
+      limit: 1,
     });
     expect(poll.poll).toHaveBeenNthCalledWith(1, expect.objectContaining({ competitorId: 'north-analytics' }));
     expect(poll.poll).toHaveBeenNthCalledWith(2, expect.objectContaining({ competitorId: 'orbit-hr' }));

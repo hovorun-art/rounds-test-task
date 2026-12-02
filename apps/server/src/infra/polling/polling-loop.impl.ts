@@ -99,6 +99,7 @@ export class PollingLoopImpl implements PollingLoop {
     const newest = await this.d.snapshots.find({
       where: { competitorId: { in: competitors.map((competitor) => competitor.id) } },
       newestPerCompetitor: true,
+      limit: 1,
     });
     const newestOf = new Map(newest.map((poll) => [poll.competitorId, poll]));
     const latestStart = (competitorId: string) => newestOf.get(competitorId)?.createdAt.getTime() ?? 0;

@@ -714,6 +714,7 @@ describe('SnapshotServiceImpl', () => {
       expect(snapshots.find).toHaveBeenCalledWith({
         where: { competitorId: { in: ['acme-crm', 'orbit-hr'] }, status: 'POLLED' },
         newestPerCompetitor: true,
+        limit: 1,
       });
       expect(lastPolls).toEqual([
         {
@@ -778,6 +779,7 @@ describe('SnapshotServiceImpl', () => {
       expect(snapshots.find).toHaveBeenNthCalledWith(2, {
         where: { competitorId: { in: ['acme-crm'] }, status: 'POLLED', outcome: { not: 'FAILED' } },
         newestPerCompetitor: true,
+        limit: 1,
         direction: 'asc',
       });
       expect(classifier.classify).toHaveBeenCalledWith(

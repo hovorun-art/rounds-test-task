@@ -359,6 +359,7 @@ describe('PrismaSnapshotRepository', () => {
       repository.find({
         where: { competitorId: { in: competitorIds }, ...(status && { status }) },
         newestPerCompetitor: true,
+        limit: 1,
       });
 
     it('finds the newest poll of each given competitor, with every field', async () => {
@@ -439,6 +440,7 @@ describe('PrismaSnapshotRepository', () => {
       const oldest = await repository.find({
         where: { competitorId: { in: ['acme-crm'] }, outcome: { not: 'FAILED' } },
         newestPerCompetitor: true,
+        limit: 1,
         direction: 'asc',
       });
 

@@ -169,6 +169,7 @@ export class SnapshotServiceImpl implements SnapshotService {
     const polls = await this.d.snapshots.find({
       where: { competitorId: { in: req.competitorIds }, status: 'POLLED' },
       newestPerCompetitor: true,
+      limit: 1,
     });
     return polls.map((poll) => ({
       competitorId: poll.competitorId,
@@ -207,6 +208,7 @@ export class SnapshotServiceImpl implements SnapshotService {
         : await this.d.snapshots.find({
             where: { competitorId: { in: byCode.map((poll) => poll.competitorId) }, ...COMPARABLE_POLL },
             newestPerCompetitor: true,
+            limit: 1,
             direction: 'asc',
           });
     for (const first of firsts) {
