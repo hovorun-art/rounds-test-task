@@ -174,6 +174,28 @@ describe('ListingNormalizerImpl', () => {
       expect(words.hash).toBe(short.hash);
     });
 
+    it.each(['$12/seat/mo', '$12.00 / seat / month', 'USD 12 per seat per month'])(
+      'reads the per-seat price %s as 12 USD a month',
+      (price) => {
+        const { listing } = normalizer.normalize({ raw: aRaw({ price }) });
+
+        expect(listing.price).toEqual({ text: price, amount: 12, currency: 'USD', period: 'MONTH' });
+      },
+    );
+
+    it.each(['$120/seat/yr', 'USD 120 per seat per year'])('reads the per-seat price %s as 120 USD a year', (price) => {
+      const { listing } = normalizer.normalize({ raw: aRaw({ price }) });
+
+      expect(listing.price).toEqual({ text: price, amount: 120, currency: 'USD', period: 'YEAR' });
+    });
+
+    it('gives equal hashes for the formats of one per-seat price', () => {
+      const short = normalizer.normalize({ raw: aRaw({ price: '€8.00/seat/mo' }) });
+      const words = normalizer.normalize({ raw: aRaw({ price: 'EUR 8 per seat per month' }) });
+
+      expect(words.hash).toBe(short.hash);
+    });
+
     it('reads a yearly euro price', () => {
       const { listing } = normalizer.normalize({
         raw: aRaw({ price: '€390/yr' }),
@@ -196,7 +218,7 @@ describe('ListingNormalizerImpl', () => {
   });
 
   describe('Free prices are equal', () => {
-    it.each(['Free', 'Free forever', '$0/mo', '$0.00 / year'])('reads %s as amount 0 only', (price) => {
+    it.each(['Free', 'Free forever', '$0/mo', '$0.00 / year', '$0/seat/mo'])('reads %s as amount 0 only', (price) => {
       const { listing } = normalizer.normalize({ raw: aRaw({ price }) });
 
       expect(listing.price).toEqual({
@@ -231,13 +253,19 @@ describe('ListingNormalizerImpl', () => {
       expect(us.hash).not.toBe(sales.hash);
     });
 
+    it.each(['$12/seat', '$12 per seat', '$12/seat/week'])('keeps the per-seat price %s with no month or year as text', (price) => {
+      const { listing } = normalizer.normalize({ raw: aRaw({ price }) });
+
+      expect(listing.price).toEqual({ text: price, amount: null, currency: null, period: null });
+    });
+
     it('does not parse a period other than month and year', () => {
       const { listing } = normalizer.normalize({
-        raw: aRaw({ price: '$39/seat/mo' }),
+        raw: aRaw({ price: '$39/week' }),
       });
 
       expect(listing.price).toEqual({
-        text: '$39/seat/mo',
+        text: '$39/week',
         amount: null,
         currency: null,
         period: null,

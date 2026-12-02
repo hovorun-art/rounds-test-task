@@ -9,8 +9,9 @@ import type {
 import type { PriceParserFallback } from '../../domain/listing/price-parser-fallback.js';
 
 const FREE_PRICE = /^free(?: forever)?$/i;
+/** A per-seat price ("/seat/mo", "per seat per month") is read as the price of its period. */
 const PRICE =
-  /^(?:([$€£])|([A-Za-z]{3}) ?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))? ?(?:\/ ?(mo|month|yr|year)|per (month|year))$/i;
+  /^(?:([$€£])|([A-Za-z]{3}) ?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))? ?(?:(?:\/ ?seat ?)?\/ ?(mo|month|yr|year)|(?:per seat )?per (month|year))$/i;
 const CURRENCY_OF_SYMBOL: Record<string, string> = {
   $: 'USD',
   '€': 'EUR',
