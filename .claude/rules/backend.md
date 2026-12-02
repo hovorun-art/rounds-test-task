@@ -86,6 +86,18 @@ contracts, and only `*.module.ts` files import `infra/` to wire it. ESLint
   `PositionService` (archive) hold their rows in it so the archive rules hold against the route
   actions; another use is a decision for the user.
 
+## Async calls and complexity
+
+Check every change for how many async calls (database queries, HTTP requests) it makes and how they grow.
+- No call per item in a loop (`for ... await find`, `Promise.all(ids.map(find))`): read the items in one call
+  (`in`, a filter over a range, one conditional `update` for many rows). The number of calls of one request or one
+  tick stays fixed, whatever the number of rows.
+- Calls that do not depend on each other and are always made go in parallel (`Promise.all`), not one after another.
+- Keep the time low, O(n) or O(n log n) over what was read: a `Map` or `Set` for lookups, not a nested `find`
+  or `filter` inside a loop.
+- Within reason: optimize what grows with the data or runs often (each request, each tick). No caches, extra
+  layers or clever code for a fixed handful of calls or a list that stays small; clearer wins there.
+
 ## Rules in the server, migrations from Prisma
 
 The business rules live in the server, not in the database.
