@@ -71,5 +71,5 @@ The cloud Compose configuration SHALL run every service from the images in the p
 - **THEN** it exits non-zero before changing anything and says to log in to AWS
 
 #### Scenario: Destroy removes the deployment
-- **WHEN** `npm run deploy:destroy` runs
-- **THEN** Terraform reports no resources left in its state
+- **WHEN** `npm run deploy:destroy` runs with a valid AWS login
+- **THEN** it runs Terraform's destroy on the deployment's state, which asks for confirmation before deleting
