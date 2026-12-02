@@ -70,11 +70,16 @@ describe('ListingNormalizerImpl', () => {
       });
     });
 
-    it('does not ask the fallback for a price the strict parser reads', () => {
+    it.each([
+      ['a price the strict parser reads', { price: '$39/mo' }],
+      ['a free price', { price: 'Free' }],
+      ['a zero price', { price: '$0/mo' }],
+      ['a missing price', { price: null }],
+    ])('does not ask the fallback for %s', (_case, fields) => {
       const fallback = mockDeep<PriceParserFallback>();
 
       new ListingNormalizerImpl({ priceParserFallback: fallback }).normalize({
-        raw: aRaw({ price: '$39/mo' }),
+        raw: aRaw(fields),
       });
 
       expect(fallback.parse).not.toHaveBeenCalled();

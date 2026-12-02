@@ -427,13 +427,25 @@ describe('CompetitorPollImpl', () => {
       });
     });
 
-    it('is written in the transaction of the finish', async () => {
+    it('is written inside the transaction of the finish', async () => {
       pollChangesFromState1();
       classifier.classify.mockReturnValueOnce({ source: 'LLM' });
+      const order: string[] = [];
+      transaction.run.mockReset();
+      transaction.run.mockImplementationOnce(async ({ work }) => {
+        order.push('transaction starts');
+        const result = await work();
+        order.push('transaction ends');
+        return result;
+      });
+      summaries.create.mockImplementationOnce(async () => {
+        order.push('row is created');
+        return null;
+      });
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
-      expect(transaction.run).toHaveBeenCalledTimes(1);
+      expect(order).toEqual(['transaction starts', 'row is created', 'transaction ends']);
     });
 
     it('is classified from the poll before and the states the competitor had earlier', async () => {
@@ -469,6 +481,52 @@ describe('CompetitorPollImpl', () => {
           lastListed: last.listing,
         }),
       );
+      expect(snapshots.find).toHaveBeenNthCalledWith(2, {
+        where: {
+          competitorId: 'acme-crm',
+          status: 'POLLED',
+          outcome: 'LISTED',
+          id: { lt: 7n },
+        },
+        order: { by: 'id', direction: 'desc' },
+        limit: 1,
+      });
+    });
+
+    it('is classified as a delisting from the listing the poll before had', async () => {
+      const listed = aState(1, 'Acme');
+      source.fetch.mockResolvedValueOnce({ kind: 'NOT_LISTED' });
+      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
+      states.find.mockResolvedValueOnce([listed]);
+      classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['DELISTED'] });
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(classifier.classify).toHaveBeenCalledWith({
+        listing: null,
+        previous: { outcome: 'LISTED', listing: listed.listing },
+        lastListed: null,
+        earlier: [listed.listing],
+      });
+      expect(summaries.create).toHaveBeenCalledWith({
+        snapshotId: 7n,
+        source: 'RULE',
+        status: 'DONE',
+      });
+    });
+
+    it('counts a state that already existed as earlier, so a flip back is a revert', async () => {
+      const [flipped, existing] = [aState(1, 'Acme'), aState(2, 'Acme CRM')];
+      sourceListsTitle('Acme CRM', existing);
+      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
+      states.find.mockResolvedValueOnce([flipped, existing]);
+      classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['TAGLINE_REVERTED'] });
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(classifier.classify).toHaveBeenCalledWith(
+        expect.objectContaining({ earlier: [flipped.listing, existing.listing] }),
+      );
     });
 
     it('is pending with no source when the classification fails, and the poll is still finished', async () => {
@@ -485,6 +543,24 @@ describe('CompetitorPollImpl', () => {
         source: null,
         status: 'PENDING',
       });
+      expect(logger.error).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not written for a failed poll', async () => {
+      source.fetch.mockResolvedValueOnce({ kind: 'FAILED', failure: 'TIMEOUT' });
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(summaries.create).not.toHaveBeenCalled();
+    });
+
+    it('is not written for a second not-listed poll', async () => {
+      source.fetch.mockResolvedValueOnce({ kind: 'NOT_LISTED' });
+      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'NOT_LISTED' })]);
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(summaries.create).not.toHaveBeenCalled();
     });
 
     it('is not written for a poll that did not change', async () => {

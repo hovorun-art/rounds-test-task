@@ -47,17 +47,15 @@ describe('PrismaChangeSummaryRepository', () => {
       },
     });
 
-  /** A changed poll with its summary row. */
-  const aRow = async (
-    competitorId: string,
-    row: {
-      source?: 'RULE' | 'LLM' | null;
-      nextAttemptAt?: Date;
-      startedAt?: string;
-    } = {},
-  ) => {
-    const poll = await aChangedPoll(competitorId, row.startedAt);
-    return raw.changeSummary.create({
+  interface RowFields {
+    source?: 'RULE' | 'LLM' | null;
+    nextAttemptAt?: Date;
+    startedAt?: string;
+  }
+
+  /** The pending summary row of a poll that exists already, due before NOW unless told otherwise. */
+  const aRowOf = (poll: { id: bigint }, row: RowFields = {}) =>
+    raw.changeSummary.create({
       data: {
         snapshotId: poll.id,
         source: row.source ?? null,
@@ -65,7 +63,20 @@ describe('PrismaChangeSummaryRepository', () => {
         nextAttemptAt: row.nextAttemptAt ?? at('2026-12-02T11:30:00Z'),
       },
     });
-  };
+
+  /** A changed poll with its summary row. */
+  const aRow = async (competitorId: string, row: RowFields = {}) =>
+    aRowOf(await aChangedPoll(competitorId, row.startedAt), row);
+
+  const takeOne = () => repository.take({ now: NOW, limit: 1, leaseUntil: LEASE_UNTIL });
+  const takeMany = () => repository.take({ now: NOW, limit: 5, leaseUntil: LEASE_UNTIL });
+
+  const parkAll = (olderThan = '2026-12-01T12:00:00Z') =>
+    repository.park({
+      now: NOW,
+      olderThan: at(olderThan),
+      waitUntil: at('2026-12-03T00:00:00Z'),
+    });
 
   describe('create', () => {
     it('adds a row for a poll', async () => {
@@ -103,6 +114,55 @@ describe('PrismaChangeSummaryRepository', () => {
       });
 
       expect(row).toBeNull();
+    });
+
+    it('rethrows when the poll does not exist', async () => {
+      const create = repository.create({ snapshotId: 999_999n, source: 'LLM', status: 'PENDING' });
+
+      await expect(create).rejects.toThrow();
+    });
+  });
+
+  describe('find', () => {
+    it('answers the rows of the given polls by id ascending', async () => {
+      const first = await aRow('acme-crm');
+      await aRow('orbit-hr');
+      const third = await aRow('acme-crm');
+
+      const rows = await repository.find({
+        where: { snapshotId: { in: [third.snapshotId, first.snapshotId] } },
+      });
+
+      expect(rows.map((row) => row.id)).toEqual([first.id, third.id]);
+    });
+
+    it('answers only the rows with the given status', async () => {
+      await aRow('acme-crm');
+      const done = await aRow('orbit-hr');
+      await raw.changeSummary.update({ where: { id: done.id }, data: { status: 'DONE' } });
+
+      const rows = await repository.find({ where: { status: 'DONE' } });
+
+      expect(rows.map((row) => row.id)).toEqual([done.id]);
+    });
+
+    it('answers at most the limit', async () => {
+      const first = await aRow('acme-crm');
+      await aRow('orbit-hr');
+
+      const rows = await repository.find({ where: {}, limit: 1 });
+
+      expect(rows.map((row) => row.id)).toEqual([first.id]);
+    });
+
+    it('leaves out a deleted row', async () => {
+      const deleted = await aRow('acme-crm');
+      const kept = await aRow('orbit-hr');
+      await raw.changeSummary.update({ where: { id: deleted.id }, data: { deletedAt: NOW } });
+
+      const rows = await repository.find({ where: {} });
+
+      expect(rows.map((row) => row.id)).toEqual([kept.id]);
     });
   });
 
@@ -189,6 +249,63 @@ describe('PrismaChangeSummaryRepository', () => {
 
       expect(taken).toEqual([]);
     });
+
+    it('takes the row of the oldest poll first, whatever the order the rows were written in', async () => {
+      const olderPoll = await aChangedPoll('acme-crm');
+      await aRow('orbit-hr');
+      const olderRow = await aRowOf(olderPoll);
+
+      const taken = await takeOne();
+
+      expect(taken.map((row) => row.id)).toEqual([olderRow.id]);
+    });
+
+    it('takes a row that is due exactly now', async () => {
+      const row = await aRow('acme-crm', { nextAttemptAt: NOW });
+
+      const taken = await takeMany();
+
+      expect(taken.map((taken) => taken.id)).toEqual([row.id]);
+    });
+
+    it('does not take a row of a deleted poll', async () => {
+      const row = await aRow('acme-crm');
+      await raw.snapshot.update({ where: { id: row.snapshotId }, data: { deletedAt: NOW } });
+
+      const taken = await takeMany();
+
+      expect(taken).toEqual([]);
+    });
+
+    it('does not take a deleted row', async () => {
+      const row = await aRow('acme-crm');
+      await raw.changeSummary.update({ where: { id: row.id }, data: { deletedAt: NOW } });
+
+      const taken = await takeMany();
+
+      expect(taken).toEqual([]);
+    });
+
+    it('takes the rows of a competitor that was removed and added again', async () => {
+      const row = await aRow('acme-crm');
+      await raw.competitor.update({ where: { id: 'acme-crm' }, data: { deletedAt: NOW } });
+      await raw.competitor.update({ where: { id: 'acme-crm' }, data: { deletedAt: null } });
+
+      const taken = await takeMany();
+
+      expect(taken.map((taken) => taken.id)).toEqual([row.id]);
+    });
+
+    it('gives two takes at the same time different rows', async () => {
+      const first = await aRow('acme-crm');
+      const second = await aRow('orbit-hr');
+
+      const [one, other] = await Promise.all([takeOne(), takeOne()]);
+
+      expect([...one, ...other].map((row) => row.id)).toEqual(expect.arrayContaining([first.id, second.id]));
+      expect(one).toHaveLength(1);
+      expect(other).toHaveLength(1);
+    });
   });
 
   describe('park', () => {
@@ -219,25 +336,58 @@ describe('PrismaChangeSummaryRepository', () => {
       ]);
     });
 
-    it('leaves rows with no source, rows that are leased and rows of removed competitors', async () => {
-      await aRow('acme-crm', {
-        source: null,
-        startedAt: '2026-12-01T10:00:00Z',
-      });
-      await aRow('acme-crm', { source: 'LLM', nextAttemptAt: LEASE_UNTIL });
-      await aRow('orbit-hr', { source: 'LLM' });
-      await raw.competitor.update({
-        where: { id: 'orbit-hr' },
-        data: { deletedAt: NOW },
-      });
+    it('leaves a row with no source', async () => {
+      await aRow('acme-crm', { source: null, startedAt: '2026-12-01T10:00:00Z' });
 
-      const parked = await repository.park({
-        now: NOW,
-        olderThan: at('2026-12-01T12:00:00Z'),
-        waitUntil: at('2026-12-03T00:00:00Z'),
-      });
+      const parked = await parkAll();
 
       expect(parked).toEqual({ capReached: 0, waiting: 0 });
+    });
+
+    it('leaves a row that is leased', async () => {
+      await aRow('acme-crm', { source: 'LLM', nextAttemptAt: LEASE_UNTIL });
+
+      const parked = await parkAll();
+
+      expect(parked).toEqual({ capReached: 0, waiting: 0 });
+    });
+
+    it('leaves the row of a removed competitor', async () => {
+      await aRow('orbit-hr', { source: 'LLM' });
+      await raw.competitor.update({ where: { id: 'orbit-hr' }, data: { deletedAt: NOW } });
+
+      const parked = await parkAll();
+
+      expect(parked).toEqual({ capReached: 0, waiting: 0 });
+    });
+
+    it('leaves the row of a deleted poll', async () => {
+      const row = await aRow('acme-crm', { source: 'LLM', startedAt: '2026-12-01T10:00:00Z' });
+      await raw.snapshot.update({ where: { id: row.snapshotId }, data: { deletedAt: NOW } });
+
+      const parked = await parkAll();
+
+      expect(parked).toEqual({ capReached: 0, waiting: 0 });
+    });
+
+    it('leaves a row that is no longer pending', async () => {
+      const row = await aRow('acme-crm', { source: 'LLM', startedAt: '2026-12-01T10:00:00Z' });
+      await raw.changeSummary.update({ where: { id: row.id }, data: { status: 'DONE' } });
+
+      const parked = await parkAll();
+
+      expect(parked).toEqual({ capReached: 0, waiting: 0 });
+      expect(await raw.changeSummary.findUnique({ where: { id: row.id } })).toEqual(
+        expect.objectContaining({ status: 'DONE', nextAttemptAt: row.nextAttemptAt }),
+      );
+    });
+
+    it('does not end a row of a poll that started exactly at the limit', async () => {
+      await aRow('acme-crm', { source: 'LLM', startedAt: '2026-12-01T12:00:00Z' });
+
+      const parked = await parkAll('2026-12-01T12:00:00Z');
+
+      expect(parked).toEqual({ capReached: 0, waiting: 1 });
     });
   });
 
@@ -273,10 +423,11 @@ describe('PrismaChangeSummaryRepository', () => {
 
       const count = await repository.update({
         where: { id: row.id, status: 'PENDING', nextAttemptAt: LEASE_UNTIL },
-        data: { status: 'DONE' },
+        data: { status: 'DONE', text: 'Late answer' },
       });
 
       expect(count).toBe(0);
+      expect(await raw.changeSummary.findUnique({ where: { id: row.id } })).toEqual(row);
     });
   });
 });
