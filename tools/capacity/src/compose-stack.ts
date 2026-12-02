@@ -18,14 +18,14 @@ export const COMPOSE_URLS: CapacityUrls = {
 export class ComposeStack implements CapacityStack {
   /** Builds the images, starts the database and migrates it, so it can be seeded before the server starts. */
   async prepare(): Promise<void> {
-    await this.compose(['build', 'server', 'capacity-source'], {});
+    await this.compose(['build', 'server', 'capacity-source', 'mock-llm'], {});
     await this.compose(['up', '--detach', '--wait', 'postgres'], {});
     await this.compose(['run', '--rm', '--no-deps', 'server', 'npm', 'run', 'migrate'], {});
   }
 
-  /** Starts the server on the capacity source with the clock, and waits until both are healthy or running. */
+  /** Starts the server on the capacity source and the mock LLM with the clock, and waits until all are healthy or running. */
   async start(req: { clockStart: Date }): Promise<void> {
-    await this.compose(['up', '--detach', '--wait', 'postgres', 'capacity-source', 'server'], {
+    await this.compose(['up', '--detach', '--wait', 'postgres', 'capacity-source', 'mock-llm', 'server'], {
       CLOCK_START: req.clockStart.toISOString(),
       CLOCK_SPEED: '1',
       LISTING_SOURCE_BASE_URL: SOURCE_BASE_URL,
@@ -34,7 +34,7 @@ export class ComposeStack implements CapacityStack {
 
   /** Stops the server and the source: seeded competitors must not be polled after the run. */
   async stop(): Promise<void> {
-    await this.compose(['stop', 'server', 'capacity-source'], {});
+    await this.compose(['stop', 'server', 'capacity-source', 'mock-llm'], {});
   }
 
   private async compose(args: string[], env: Record<string, string>): Promise<void> {

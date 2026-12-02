@@ -133,7 +133,7 @@ export class Measurements {
 
   private async newSummaries(): Promise<Record<string, number>> {
     const { rows } = await this.d.client.query<{ status: string; count: number }>(
-      'SELECT status::text, count(*)::int AS count FROM change_summaries WHERE created_at >= $1::timestamp GROUP BY status',
+      'SELECT status::text, count(*)::int AS count FROM change_summaries WHERE snapshot_created_at >= $1::timestamp GROUP BY status',
       [this.p.startedAt.toISOString()],
     );
     return Object.fromEntries(rows.map((row) => [row.status, row.count]));
