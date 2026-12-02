@@ -1,7 +1,8 @@
 import type { CurrentListing, Listing } from '@competitor-pulse/contracts';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDayTime, formatMonthDay, isWithinDay } from '../../time';
+import { ClampedText } from './clamped-text';
 import { useCurrentListing } from './use-timeline';
 
 /** What the competitor lists right now, or, when the last poll is not OK, its last successful snapshot. */
@@ -55,7 +56,6 @@ function Notice({ current: { lastPoll, notListed } }: { current: CurrentListing 
 
 function ListingFields({ listing, since }: { listing: Listing; since: CurrentListing['since'] }) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
   const absent = t('timeline.absent');
   const { price } = listing;
   const priceParts = [price.amount, price.currency, price.period && t(`timeline.now.period.${price.period}`)].filter(
@@ -75,13 +75,11 @@ function ListingFields({ listing, since }: { listing: Listing; since: CurrentLis
         {priceParts.length > 0 && <span className="muted small">{priceParts.join(' · ')}</span>}
       </Field>
       <Field name={t('timeline.fields.description')} stacked>
-        <p className={expanded ? undefined : 'now-clamped'}>{listing.description ?? absent}</p>
-        <div className="now-description-row">
-          <button type="button" className="now-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            {t(expanded ? 'timeline.hideFull' : 'timeline.showFull')}
-          </button>
-          {since.description && <Since iso={since.description} />}
-        </div>
+        <ClampedText
+          text={listing.description ?? absent}
+          hideLabel={t('timeline.hideFull')}
+          aside={since.description && <Since iso={since.description} />}
+        />
       </Field>
     </dl>
   );

@@ -313,7 +313,7 @@ describe('CompetitorTimelinePage', () => {
     expect(card).toHaveTextContent('No change since previous poll');
     expect(card).toHaveTextContent('Acme CRM — Simple CRM for small teams');
     expect(within(card).getByText('$49/mo')).toBeInTheDocument();
-    expect(within(card).getByText('Track deals.')).toHaveClass('tl-clamped');
+    expect(within(card).getByText('Track deals.')).toHaveClass('clamped');
     expect(card).toHaveTextContent('Summary not needed');
     expect((await pollRows())[0]).toHaveTextContent('Mar 5, 10:16');
   });
@@ -443,11 +443,11 @@ describe('CompetitorTimelinePage', () => {
       serveTimeline({ polls: [aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ tagline: 'Simple CRM for every team' }))] });
       renderTimeline();
       const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
-      expect(within(change).getByText('Track deals.')).toHaveClass('tl-clamped');
+      expect(within(change).getByText('Track deals.')).toHaveClass('clamped');
 
       await userEvent.click(within(change).getByRole('button', { name: 'Show full description' }));
 
-      expect(within(change).getByText('Track deals.')).not.toHaveClass('tl-clamped');
+      expect(within(change).getByText('Track deals.')).not.toHaveClass('clamped');
       expect(within(change).getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
     });
 
@@ -459,7 +459,7 @@ describe('CompetitorTimelinePage', () => {
 
       await userEvent.click(within(change).getByRole('button', { name: 'Show less' }));
 
-      expect(within(change).getByText('Track deals.')).toHaveClass('tl-clamped');
+      expect(within(change).getByText('Track deals.')).toHaveClass('clamped');
       expect(within(change).getByRole('button', { name: 'Show full description' })).toHaveAttribute('aria-expanded', 'false');
     });
 

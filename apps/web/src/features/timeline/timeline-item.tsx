@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDate, formatDateTime, formatTime } from '../../time';
 import { type CardField, cardFields, type FieldChange, type TimelineEntry } from './timeline-entries';
+import { ClampedText } from './clamped-text';
 import { SummaryLine } from './summary-line';
 import { abridge } from './word-diff';
 
@@ -79,7 +80,7 @@ function UnchangedCard({ snapshot }: { snapshot: Snapshot }) {
         {listing.tagline && ` — ${listing.tagline}`}
       </p>
       <p>{listing.price.text ?? absent}</p>
-      <p className="tl-clamped small">{listing.description ?? absent}</p>
+      <p className="clamped small">{listing.description ?? absent}</p>
       <span className="muted small">{t('timeline.summaryNotNeeded')}</span>
     </article>
   );
@@ -133,17 +134,15 @@ function FieldName({ field }: { field: CardField }) {
 /** A field the poll did not change; a description is cut to two lines until it is opened. */
 function PlainValue({ field }: { field: Extract<CardField, { value: string | null }> }) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
   const text = field.value ?? t('timeline.absent');
-  if (field.field !== 'description') return <p className={field.field === 'title' ? 'tl-plain tl-plain-title' : 'tl-plain'}>{text}</p>;
-  return (
-    <div>
-      <p className={expanded ? 'tl-plain' : 'tl-plain tl-clamped'}>{text}</p>
-      <button type="button" className="link-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        {t(expanded ? 'timeline.showLess' : 'timeline.showFull')}
-      </button>
-    </div>
-  );
+  if (field.field === 'description') {
+    return (
+      <div>
+        <ClampedText text={text} className="tl-plain" hideLabel={t('timeline.showLess')} />
+      </div>
+    );
+  }
+  return <p className={field.field === 'title' ? 'tl-plain tl-plain-title' : 'tl-plain'}>{text}</p>;
 }
 
 function FieldValue({ change }: { change: FieldChange }) {
