@@ -487,11 +487,11 @@ describe('PrismaSnapshotRepository', () => {
       );
     });
 
-    it('finds the newest poll by id, even when an older one started and finished later', async () => {
-      await finished('acme-crm', failedAt('2026-12-01T10:15:00Z'), at('2026-12-01T10:14:00Z'));
-      const newer = await finished('acme-crm', failedAt('2026-12-01T10:05:00Z'), at('2026-12-01T10:04:00Z'));
+    it('finds the newest poll by its start, the day partitions key, even when an earlier start has a higher id', async () => {
+      const later = await finished('acme-crm', failedAt('2026-12-01T10:15:00Z'), at('2026-12-01T10:14:00Z'));
+      await finished('acme-crm', failedAt('2026-12-01T10:05:00Z'), at('2026-12-01T10:04:00Z'));
 
-      expect(ids(await newest(['acme-crm']))).toEqual([newer.id]);
+      expect(ids(await newest(['acme-crm']))).toEqual([later.id]);
     });
 
     it('finds the newest poll of the given status, passing over a newer one of another', async () => {
