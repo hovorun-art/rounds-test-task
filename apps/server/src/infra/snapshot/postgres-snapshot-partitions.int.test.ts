@@ -89,6 +89,15 @@ describe('PostgresSnapshotPartitions', () => {
 
       expect(result).toEqual({ made: ['2030-06-03'] });
     });
+
+    it('makes each day once when two runs make days at once', async () => {
+      const results = await Promise.all([
+        partitions.makeDays({ today: at('2030-09-01T10:00:00Z'), daysAhead: 1 }),
+        partitions.makeDays({ today: at('2030-09-01T10:00:00Z'), daysAhead: 1 }),
+      ]);
+
+      expect(results.flatMap(({ made }) => made).sort()).toEqual(['2030-09-01', '2030-09-02']);
+    });
   });
 
   describe('expiring days', () => {
@@ -111,6 +120,28 @@ describe('PostgresSnapshotPartitions', () => {
 
       expect(result).toEqual({ expired: [] });
       expect(await pollCount()).toBe(1);
+    });
+
+    it('expires a day that ended exactly at the time', async () => {
+      await aPoll({ startedAt: '2026-09-01T10:00:00Z' });
+      await aPoll({ startedAt: '2026-09-02T10:00:00Z' });
+
+      const result = await partitions.expireDays({ before: at('2026-09-02T00:00:00Z') });
+
+      expect(result).toEqual({ expired: ['2026-09-01'] });
+      expect(await pollCount()).toBe(1);
+    });
+
+    it('drops a day once when two runs expire it at once', async () => {
+      await aPoll({ startedAt: '2026-09-02T10:00:00Z' });
+
+      const results = await Promise.all([
+        partitions.expireDays({ before: END_OF_DAY_2 }),
+        partitions.expireDays({ before: END_OF_DAY_2 }),
+      ]);
+
+      expect(results.flatMap(({ expired }) => expired)).toEqual(['2026-09-02']);
+      expect(await partitionDays()).toEqual([]);
     });
 
     it('Summary deleted with its poll', async () => {
@@ -142,6 +173,7 @@ describe('PostgresSnapshotPartitions', () => {
 
     it('Summary deleted while worked on: the summarizer writing to it changes nothing', async () => {
       const { summary } = await aPoll({ startedAt: '2026-09-02T10:00:00Z', summary: 'PENDING' });
+      await raw.changeSummary.update({ where: { id: summary.id }, data: { nextAttemptAt: at('2026-09-02T10:00:00Z') } });
       const leaseUntil = at('2026-09-02T10:05:00Z');
       const [taken] = await summaries.take({ now: at('2026-09-02T10:01:00Z'), limit: 1, leaseUntil });
       expect(taken!.id).toBe(summary.id);
@@ -161,7 +193,7 @@ describe('PostgresSnapshotPartitions', () => {
     const OLD = '2026-08-01T00:00:00Z';
     const RETENTION_START = at('2026-09-03T00:00:00Z');
 
-    it('Unused listing states are deleted', async () => {
+    it('Unused listing states are deleted, and A used listing state is kept', async () => {
       await aState('unused', OLD);
       const used = await aState('used', OLD);
       const recent = await aState('recent', '2026-09-05T00:00:00Z');

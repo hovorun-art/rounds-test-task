@@ -322,7 +322,7 @@ describe('SummarizerLoopImpl', () => {
   });
 
   describe('the polls behind the rows', () => {
-    it('are read only within the days of the rows', async () => {
+    it('Earlier values come from kept polls: the polls of the rows are read only within their days', async () => {
       const early = new Date('2026-11-30T12:00:00.000Z');
       const late = new Date('2026-12-02T08:00:00.001Z');
       const rows = [aRow({ snapshotCreatedAt: late }), aRow({ id: 2, snapshotId: 11n, snapshotCreatedAt: early })];
@@ -545,7 +545,7 @@ describe('SummarizerLoopImpl', () => {
       expect(budget.reserve).not.toHaveBeenCalled();
     });
 
-    it('An outcome for a row whose lease ran out is dropped', async () => {
+    it('Summary deleted while worked on: an outcome for a row whose lease ran out is dropped', async () => {
       takeRow(aRow());
       answer({ kind: 'ANSWER', text: 'x', cutOff: false });
       answerCheck.check.mockReturnValueOnce({ kind: 'USABLE', text: 'x' });

@@ -25,21 +25,25 @@ describe('PartitionJobImpl', () => {
       now = new Date(now.getTime() + ms);
       await new Promise((resolve) => setImmediate(resolve));
     });
-    partitions.makeDays.mockResolvedValue({ made: [] });
-    partitions.expireDays.mockResolvedValue({ expired: [] });
-    partitions.deleteUnusedStates.mockResolvedValue({ deleted: 0 });
     job = new PartitionJobImpl(
       { partitions, clock, sleeper, logger },
       { retentionDays: 90, daysAhead: 7, maxAttempts: 3, backoffSeconds: 60 },
     );
   });
 
-  const pausesOf = () => sleeper.sleep.mock.calls.map(([{ ms }]) => ms);
+  /** One run of the partitions that does nothing. */
+  const runsCleanly = () => {
+    partitions.makeDays.mockResolvedValueOnce({ made: [] });
+    partitions.expireDays.mockResolvedValueOnce({ expired: [] });
+    partitions.deleteUnusedStates.mockResolvedValueOnce({ deleted: 0 });
+  };
+  const makeDaysTimes = () => partitions.makeDays.mock.calls.map(([{ today }]) => today.toISOString());
 
   describe('a run', () => {
     it('Days missed while stopped are caught up', async () => {
       partitions.makeDays.mockResolvedValueOnce({ made: ['2026-12-02', '2026-12-03'] });
       partitions.expireDays.mockResolvedValueOnce({ expired: ['2026-09-01', '2026-09-02'] });
+      partitions.deleteUnusedStates.mockResolvedValueOnce({ deleted: 0 });
 
       await job.run();
 
@@ -75,8 +79,9 @@ describe('PartitionJobImpl', () => {
 
   describe('a failed run', () => {
     it('A failed run is retried', async () => {
-      partitions.expireDays.mockRejectedValueOnce(new Error('lock timeout'));
-      partitions.expireDays.mockResolvedValueOnce({ expired: ['2026-09-02'] });
+      partitions.makeDays.mockResolvedValueOnce({ made: [] }).mockResolvedValueOnce({ made: [] });
+      partitions.expireDays.mockRejectedValueOnce(new Error('lock timeout')).mockResolvedValueOnce({ expired: ['2026-09-02'] });
+      partitions.deleteUnusedStates.mockResolvedValueOnce({ deleted: 0 });
 
       await job.run();
 
@@ -84,24 +89,25 @@ describe('PartitionJobImpl', () => {
         message: 'Partition run failed',
         details: { attempt: 1, error: 'Error: lock timeout' },
       });
-      expect(pausesOf().reduce((sum, ms) => sum + ms, 0)).toBe(60_000);
-      expect(partitions.expireDays).toHaveBeenCalledTimes(2);
+      expect(makeDaysTimes()).toEqual(['2026-12-02T10:00:00.000Z', '2026-12-02T10:01:00.000Z']);
       expect(partitions.deleteUnusedStates).toHaveBeenCalledTimes(1);
     });
 
     it('waits longer after each failure', async () => {
-      partitions.makeDays.mockRejectedValueOnce(new Error('one'));
-      partitions.makeDays.mockRejectedValueOnce(new Error('two'));
+      partitions.makeDays.mockRejectedValueOnce(new Error('one')).mockRejectedValueOnce(new Error('two'));
+      runsCleanly();
 
       await job.run();
 
+      expect(makeDaysTimes()).toEqual(['2026-12-02T10:00:00.000Z', '2026-12-02T10:01:00.000Z', '2026-12-02T10:03:00.000Z']);
       expect(logger.error).toHaveBeenCalledTimes(2);
-      expect(pausesOf().reduce((sum, ms) => sum + ms, 0)).toBe(60_000 + 120_000);
-      expect(partitions.deleteUnusedStates).toHaveBeenCalledTimes(1);
     });
 
     it('gives up after the configured attempts without throwing', async () => {
-      partitions.makeDays.mockRejectedValue(new Error('down'));
+      partitions.makeDays
+        .mockRejectedValueOnce(new Error('down'))
+        .mockRejectedValueOnce(new Error('down'))
+        .mockRejectedValueOnce(new Error('down'));
 
       await expect(job.run()).resolves.toBeUndefined();
 
@@ -109,11 +115,47 @@ describe('PartitionJobImpl', () => {
       expect(logger.error).toHaveBeenCalledTimes(3);
       expect(partitions.expireDays).not.toHaveBeenCalled();
     });
+
+    it('runs again at the next UTC midnight after giving up', async () => {
+      now = new Date('2026-12-02T23:50:00.000Z');
+      partitions.makeDays
+        .mockRejectedValueOnce(new Error('down'))
+        .mockRejectedValueOnce(new Error('down'))
+        .mockRejectedValueOnce(new Error('down'));
+      runsCleanly();
+
+      job.start();
+      await vi.waitFor(() => expect(partitions.deleteUnusedStates).toHaveBeenCalled());
+      await job.stop();
+
+      expect(makeDaysTimes()).toEqual([
+        '2026-12-02T23:50:00.000Z',
+        '2026-12-02T23:51:00.000Z',
+        '2026-12-02T23:53:00.000Z',
+        '2026-12-03T00:00:00.000Z',
+      ]);
+    });
+
+    it('stops during the pause after a failure without trying again', async () => {
+      partitions.makeDays.mockRejectedValueOnce(new Error('down'));
+      let wake = () => {};
+      sleeper.sleep.mockImplementationOnce(() => new Promise((resolve) => (wake = resolve)));
+
+      job.start();
+      await vi.waitFor(() => expect(sleeper.sleep).toHaveBeenCalled());
+      const stopping = job.stop();
+      wake();
+      await stopping;
+
+      expect(partitions.makeDays).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('running on its own', () => {
     it('runs at start and again at the next UTC midnight', async () => {
       now = new Date('2026-12-02T23:59:57.000Z');
+      runsCleanly();
+      runsCleanly();
 
       job.start();
       await vi.waitFor(() => expect(partitions.makeDays).toHaveBeenCalledTimes(2));
@@ -127,6 +169,8 @@ describe('PartitionJobImpl', () => {
     });
 
     it('stops while waiting for midnight', async () => {
+      runsCleanly();
+
       job.start();
       await vi.waitFor(() => expect(sleeper.sleep).toHaveBeenCalled());
 
