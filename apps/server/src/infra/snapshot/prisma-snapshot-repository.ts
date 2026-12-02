@@ -31,7 +31,7 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
 
   async find(req: FindSnapshotRepositoryRequest): Promise<FindSnapshotRepositoryResponse> {
     if ('newestPerCompetitor' in req) {
-      return this.findNewestPerCompetitor(req.where);
+      return this.findNewestPerCompetitor(req);
     }
     const { by, direction } = req.order ?? { by: 'id', direction: 'asc' };
     const rows = await this.d.prisma.snapshot.findMany({
@@ -52,24 +52,36 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
   }
 
   /**
-   * Prisma runs `distinct` in memory over every match, so this is SQL: one index walk per competitor (on
+   * Prisma runs `distinct` in memory over every match, so this is SQL: one index walk per competitor or anchor (on
    * competitor_id, id). Raw SQL bypasses the soft-delete extension, hence the hand-written deleted_at filter.
    */
-  private findNewestPerCompetitor(where: {
-    competitorId: { in: string[] };
-    status?: SnapshotRecord['status'];
-  }): Promise<SnapshotRecord[]> {
+  private findNewestPerCompetitor(
+    req: Extract<FindSnapshotRepositoryRequest, { newestPerCompetitor: true }>,
+  ): Promise<SnapshotRecord[]> {
+    const { where } = req;
     const status = where.status === undefined ? Prisma.empty : Prisma.sql`AND s.status = ${where.status}::"PollStatus"`;
+    const [source, olderThan] =
+      'anchors' in where
+        ? [
+            Prisma.sql`unnest(${where.anchors.map((anchor) => anchor.competitorId)}::text[],
+              ${where.anchors.map((anchor) => anchor.idLt)}::bigint[]) AS anchor(id, id_lt)`,
+            Prisma.sql`AND s.id < anchor.id_lt`,
+          ]
+        : [Prisma.sql`unnest(${where.competitorId.in}::text[]) AS anchor(id)`, Prisma.empty];
+    const changed = where.changed === undefined ? Prisma.empty : Prisma.sql`AND s.changed`;
+    const outcome =
+      where.outcome === undefined ? Prisma.empty : Prisma.sql`AND s.outcome <> ${where.outcome.not}::"PollOutcome"`;
+    const direction = req.direction === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
     return this.d.prisma.$queryRaw<SnapshotRecord[]>`
-      SELECT newest.* FROM unnest(${where.competitorId.in}::text[]) AS competitor(id)
+      SELECT newest.* FROM ${source}
       CROSS JOIN LATERAL (
         SELECT s.id, s.competitor_id AS "competitorId", s.status::text AS status, s.created_at AS "createdAt",
           s.fetched_at AS "fetchedAt", s.outcome::text AS outcome, s.failure::text AS failure,
           s.state_id AS "stateId", s.changed
         FROM snapshots s
-        WHERE s.competitor_id = competitor.id AND s.deleted_at IS NULL ${status}
-        ORDER BY s.id DESC
-        LIMIT 1
+        WHERE s.competitor_id = anchor.id AND s.deleted_at IS NULL ${status} ${changed} ${outcome} ${olderThan}
+        ORDER BY s.id ${direction}
+        LIMIT ${req.limit}
       ) AS newest`;
   }
 

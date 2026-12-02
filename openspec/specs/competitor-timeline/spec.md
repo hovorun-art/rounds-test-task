@@ -6,7 +6,7 @@ Shows one competitor's polls newest first, through the API and the timeline view
 ## Requirements
 
 ### Requirement: List the polls of a competitor
-`GET /api/competitors/:id/snapshots` SHALL answer `200` with the finished polls of a tracked competitor, newest first, one page at a time with older pages through `before` (a finish time), each as `{ "id", "fetchedAt", "outcome", "changed", "listing", "failure", "previous" }`, and `404` with code `NOT_FOUND` for an id not tracked now.
+`GET /api/competitors/:id/snapshots` SHALL answer `200` with the finished polls of a tracked competitor, newest first, one page at a time with older pages through `before` (a finish time), each as `{ "id", "fetchedAt", "outcome", "changed", "listing", "failure", "previous", "summary", "summaryStatus", "changes" }`, and `404` with code `NOT_FOUND` for an id not tracked now.
 
 #### Scenario: Polls newest first
 - **WHEN** `acme-crm` has three finished polls
@@ -52,6 +52,26 @@ Shows one competitor's polls newest first, through the API and the timeline view
 - **WHEN** `before` is not an ISO 8601 time or `changed` is neither `true` nor `false`
 - **THEN** the answer is `400` with code `VALIDATION_FAILED`
 
+#### Scenario: A changed poll carries its summary state
+- **WHEN** a poll of `acme-crm` changed and waits for the LLM
+- **THEN** it has `summaryStatus` `PENDING`, `summary` `null` and `changes` `null`
+
+#### Scenario: An LLM summary
+- **WHEN** the LLM wrote the summary of a changed poll
+- **THEN** it has `summaryStatus` `DONE`, `summary` the written text and `changes` `null`
+
+#### Scenario: A code summary
+- **WHEN** code covers a changed poll that renamed the product and changed its price
+- **THEN** it has `summaryStatus` `DONE`, `summary` `null` and `changes` `["RENAMED", "PRICE_CHANGED"]`, whose values are read from `listing` and `previous`
+
+#### Scenario: No summary and why
+- **WHEN** a changed poll's summary ended unusable, unavailable or at the cap
+- **THEN** it has `summaryStatus` `UNUSABLE`, `UNAVAILABLE` or `CAP_REACHED` and `summary` `null`
+
+#### Scenario: An unchanged poll has no summary state
+- **WHEN** a poll of `acme-crm` did not change
+- **THEN** it has `summary`, `summaryStatus` and `changes` `null`
+
 ### Requirement: Price history of a competitor
 `GET /api/competitors/:id/prices` SHALL answer `200` with the price of a tracked competitor at its first listed or not-listed poll and at every later poll where its price or listed state changed, oldest first, each as `{ "fetchedAt", "price" }` with `price` `null` when not listed, and `404` with code `NOT_FOUND` for an id not tracked now.
 
@@ -91,7 +111,7 @@ Shows one competitor's polls newest first, through the API and the timeline view
 - **THEN** the answer is `404` with code `NOT_FOUND`
 
 ### Requirement: Competitor timeline view
-The web app SHALL show a competitor's timeline at its own address, matching the layout and look of the "2 · Competitor timeline" and "2 · Timeline states" boards in `design/` (desktop only), without the summary line, the 24-hour parts and the promo banner row.
+The web app SHALL show a competitor's timeline at its own address, matching the layout and look of the "2 · Competitor timeline" and "2 · Timeline states" boards in `design/` (desktop only), with the summary line of each changed poll, and without the 24-hour parts and the promo banner row.
 
 #### Scenario: Header with the current price and its chart
 - **WHEN** the user opens the timeline of `acme-crm`
@@ -140,3 +160,19 @@ The web app SHALL show a competitor's timeline at its own address, matching the 
 #### Scenario: Current listing when the last poll failed
 - **WHEN** the last poll of `acme-crm` failed with reason `RATE_LIMITED`
 - **THEN** the card says the last poll failed with a text that explains that reason, and shows the last listing with its time
+
+#### Scenario: An LLM summary line
+- **WHEN** a changed poll has an LLM summary
+- **THEN** its row shows the summary text marked as written by AI
+
+#### Scenario: A code summary line
+- **WHEN** a changed poll is covered by code with the kinds `RENAMED` and `PRICE_CHANGED`
+- **THEN** its row shows one line per kind from the translation files, with the old and new title and the old and new price (amount, currency and period, or the price texts when one side was not read)
+
+#### Scenario: A pending summary line
+- **WHEN** a changed poll's summary is pending
+- **THEN** its row says "Summary pending" next to the field diff
+
+#### Scenario: Why there is no summary
+- **WHEN** a changed poll's summary ended unavailable, unusable or at the cap
+- **THEN** its row says "LLM unavailable", "LLM answer unusable" or "daily LLM limit reached" next to the full field diff

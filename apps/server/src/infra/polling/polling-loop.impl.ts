@@ -4,11 +4,14 @@ import type { CompetitorRepository } from '../../domain/competitor/competitor-re
 import type { CompetitorPoll } from '../../domain/polling/competitor-poll.js';
 import type { PollingLoop } from '../../domain/polling/polling-loop.js';
 import type { SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
+import type { WaitingRateLimiter } from '../rate/rate-limiter.js';
 
 export interface PollingLoopImplDeps {
   competitors: CompetitorRepository;
   snapshots: SnapshotRepository;
   poll: CompetitorPoll;
+  /** Spaces the requests to the source and holds them back after a 429; the loop's own. */
+  limiter: WaitingRateLimiter;
   clock: Clock;
   sleeper: Sleeper;
   logger: Logger;
@@ -16,7 +19,6 @@ export interface PollingLoopImplDeps {
 
 export interface PollingLoopImplParams {
   intervalSeconds: number;
-  requestsPerSecond: number;
   deadlineSeconds: number;
   stuckMarginSeconds: number;
 }
@@ -27,10 +29,6 @@ const TICK_MS = 1000;
 export class PollingLoopImpl implements PollingLoop {
   private running: Promise<void> | null = null;
   private stopped = false;
-  /** The earliest time of the next request, whatever its competitor. */
-  private nextRequestAt = 0;
-  /** No request is sent before this time (a 429 sets it). */
-  private pausedUntil = 0;
 
   constructor(
     private readonly d: PollingLoopImplDeps,
@@ -52,7 +50,7 @@ export class PollingLoopImpl implements PollingLoop {
     await this.finishStuckPolls();
     const polls: Promise<void>[] = [];
     for (const competitorId of await this.findDueCompetitors()) {
-      await this.waitForRequestSlot();
+      await this.d.limiter.acquire();
       if (this.stopped) {
         break;
       }
@@ -101,6 +99,7 @@ export class PollingLoopImpl implements PollingLoop {
     const newest = await this.d.snapshots.find({
       where: { competitorId: { in: competitors.map((competitor) => competitor.id) } },
       newestPerCompetitor: true,
+      limit: 1,
     });
     const newestOf = new Map(newest.map((poll) => [poll.competitorId, poll]));
     const latestStart = (competitorId: string) => newestOf.get(competitorId)?.createdAt.getTime() ?? 0;
@@ -110,21 +109,8 @@ export class PollingLoopImpl implements PollingLoop {
       .sort((a, b) => latestStart(a) - latestStart(b));
   }
 
-  /** Waits for the pause of a 429 and the spacing of the rate, then takes the next request time. */
-  private async waitForRequestSlot(): Promise<void> {
-    for (;;) {
-      const now = this.d.clock.now().getTime();
-      const slot = Math.max(this.nextRequestAt, this.pausedUntil);
-      if (slot <= now) {
-        this.nextRequestAt = now + 1000 / this.p.requestsPerSecond;
-        return;
-      }
-      await this.d.sleeper.sleep({ ms: slot - now });
-    }
-  }
-
   private async pause(retryAfterSeconds: number): Promise<void> {
-    this.pausedUntil = Math.max(this.pausedUntil, this.d.clock.now().getTime() + retryAfterSeconds * 1000);
-    await this.waitForRequestSlot();
+    this.d.limiter.pause({ seconds: retryAfterSeconds });
+    await this.d.limiter.acquire();
   }
 }

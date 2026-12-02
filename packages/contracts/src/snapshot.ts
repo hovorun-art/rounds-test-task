@@ -11,6 +11,21 @@ export const FailureReasonSchema = z.enum([
   'INTERRUPTED',
 ]);
 
+export const SummaryStatusSchema = z.enum(['PENDING', 'DONE', 'UNUSABLE', 'UNAVAILABLE', 'CAP_REACHED']);
+
+/** What code can tell about a changed field: the web app writes one line per kind. */
+export const ChangeKindSchema = z.enum([
+  'PRICE_CHANGED',
+  'RENAMED',
+  'DELISTED',
+  'BACK',
+  'NOW_LISTED',
+  'TAGLINE_REVERTED',
+  'DESCRIPTION_REVERTED',
+  'TAGLINE_REMOVED',
+  'DESCRIPTION_REMOVED',
+]);
+
 export const PriceSchema = z.object({
   text: z.string().nullable(),
   amount: z.number().nullable(),
@@ -39,6 +54,12 @@ export const SnapshotSchema = z.object({
   listing: ListingSchema.nullable(),
   failure: FailureReasonSchema.nullable(),
   previous: PreviousPollSchema.nullable(),
+  /** The LLM's text; null unless an LLM summary is done, and on an unchanged poll. */
+  summary: z.string().nullable(),
+  /** Null on an unchanged poll. */
+  summaryStatus: SummaryStatusSchema.nullable(),
+  /** The kinds of a summary code wrote; null otherwise. */
+  changes: z.array(ChangeKindSchema).nullable(),
 });
 
 export const SnapshotListSchema = z.array(SnapshotSchema);
@@ -79,6 +100,8 @@ export const CurrentListingSchema = z.object({
   notListed: z.object({ since: z.iso.datetime(), polls: z.number().int().positive() }).nullable(),
 });
 
+export type SummaryStatus = z.infer<typeof SummaryStatusSchema>;
+export type ChangeKind = z.infer<typeof ChangeKindSchema>;
 export type PollOutcome = z.infer<typeof PollOutcomeSchema>;
 export type FailureReason = z.infer<typeof FailureReasonSchema>;
 export type Price = z.infer<typeof PriceSchema>;

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LastPollSchema } from './snapshot.js';
+import { ChangeKindSchema, LastPollSchema, SummaryStatusSchema } from './snapshot.js';
 
 export const CompetitorIdSchema = z
   .string()
@@ -17,14 +17,24 @@ export const CompetitorIdSchema = z
 
 export const AddCompetitorRequestSchema = z.object({ id: CompetitorIdSchema });
 
+/** The newest changed poll of a competitor, with the state of its summary. */
+export const LastChangeSchema = z.object({
+  fetchedAt: z.iso.datetime(),
+  summary: z.string().nullable(),
+  summaryStatus: SummaryStatusSchema,
+  changes: z.array(ChangeKindSchema).nullable(),
+});
+
 export const CompetitorSchema = z.object({
   id: z.string(),
   createdAt: z.iso.datetime(),
   lastPoll: LastPollSchema.nullable(),
+  lastChange: LastChangeSchema.nullable(),
 });
 
 export const CompetitorListSchema = z.array(CompetitorSchema);
 
 export type AddCompetitorRequest = z.infer<typeof AddCompetitorRequestSchema>;
+export type LastChange = z.infer<typeof LastChangeSchema>;
 export type Competitor = z.infer<typeof CompetitorSchema>;
 export type CompetitorList = z.infer<typeof CompetitorListSchema>;

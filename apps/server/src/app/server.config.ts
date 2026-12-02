@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 const positiveNumber = (fallback: number) => z.coerce.number().positive().default(fallback);
 
+const positiveInteger = (fallback: number) => z.coerce.number().int().positive().default(fallback);
+
 export const ServerConfigSchema = z
   .object({
     DATABASE_URL: z.url(),
@@ -15,11 +17,28 @@ export const ServerConfigSchema = z
     SOURCE_REQUEST_TIMEOUT_SECONDS: positiveNumber(10),
     POLL_DEADLINE_SECONDS: positiveNumber(120),
     POLL_STUCK_MARGIN_SECONDS: positiveNumber(30),
+    LLM_DAILY_CAP: positiveInteger(2000),
+    LLM_MAX_ATTEMPTS: positiveInteger(3),
+    LLM_TIMEOUT_SECONDS: positiveNumber(15),
+    /** Left out, twice the call timeout. */
+    LLM_LEASE_SECONDS: z.coerce.number().positive().optional(),
+    LLM_BACKOFF_SECONDS: positiveNumber(60),
+    LLM_BACKOFF_MAX_SECONDS: positiveNumber(900),
+    LLM_CONCURRENCY: positiveInteger(4),
+    LLM_CALLS_PER_MINUTE: positiveNumber(10),
+    LLM_RATE_LIMIT_STREAK: positiveInteger(3),
+    LLM_RATE_LIMIT_PAUSE_SECONDS: positiveNumber(3600),
+    LLM_CAP_MAX_AGE_HOURS: positiveNumber(24),
+    LLM_ASKED_LENGTH: positiveInteger(200),
+    LLM_ANSWER_MAX_LENGTH: positiveInteger(300),
+    LLM_FIELD_MAX_LENGTH: positiveInteger(300),
+    LLM_TICK_SECONDS: positiveNumber(5),
   })
   .refine((config) => config.POLL_DEADLINE_SECONDS >= config.SOURCE_REQUEST_TIMEOUT_SECONDS, {
     path: ['POLL_DEADLINE_SECONDS'],
     message: 'The poll deadline cannot be shorter than the request timeout',
-  });
+  })
+  .transform((config) => ({ ...config, LLM_LEASE_SECONDS: config.LLM_LEASE_SECONDS ?? 2 * config.LLM_TIMEOUT_SECONDS }));
 
 export type ServerConfig = z.infer<typeof ServerConfigSchema>;
 

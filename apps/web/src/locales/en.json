@@ -20,7 +20,11 @@
     "removeLabel": "Remove",
     "removeHint": "Stop tracking. History is kept.",
     "listLabel": "Tracked competitors",
-    "columns": { "competitor": "Competitor", "since": "Tracked since", "lastPoll": "Last poll" },
+    "columns": { "competitor": "Competitor", "since": "Tracked since", "lastPoll": "Last poll", "lastChange": "Last change" },
+    "changedFilter": "Changed in 24h",
+    "changedAt": "Changed {{ago}}",
+    "noChange": "No change yet",
+    "noneChanged": "No competitor changed in the last 24 hours",
     "empty": "No competitors are tracked yet.",
     "emptyHint": "Add a competitor id in the field above. Its listing is polled on schedule and every poll is kept.",
     "loadError": "The competitors could not be loaded.",
@@ -83,5 +87,26 @@
     "loadError": "Couldn’t load the timeline",
     "notFound": "No competitor “{{id}}”",
     "notFoundHint": "It isn’t tracked. If it was removed, add the same id again on the list page to bring its history back."
+  },
+  "summary": {
+    "aiMark": "AI",
+    "pending": "Summary pending",
+    "kindShort": { "PRICE_CHANGED": "Price changed", "RENAMED": "Renamed" },
+    "kind": {
+      "PRICE_CHANGED": "Price changed from {{from}} to {{to}}",
+      "RENAMED": "Renamed from {{from}} to {{to}}",
+      "DELISTED": "No longer listed (404)",
+      "BACK": "Listed again",
+      "NOW_LISTED": "Now listed",
+      "TAGLINE_REVERTED": "Tagline went back to an earlier text",
+      "DESCRIPTION_REVERTED": "Description went back to an earlier text",
+      "TAGLINE_REMOVED": "Tagline removed",
+      "DESCRIPTION_REMOVED": "Description removed"
+    },
+    "reason": {
+      "UNAVAILABLE": "LLM unavailable",
+      "UNUSABLE": "LLM answer unusable",
+      "CAP_REACHED": "Daily LLM limit reached"
+    }
   }
 }

@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { AppShell } from '../../app-shell';
 import { formatDate } from '../../time';
 import { errorCodeOf } from './competitors-api';
+import { isChangedInDay, LastChangeCell } from './last-change-cell';
 import { LastPollCell } from './last-poll-cell';
 import { useAddCompetitor, useCompetitors, useRemoveCompetitor } from './use-competitors';
 
@@ -13,6 +14,7 @@ export function CompetitorListPage() {
   const add = useAddCompetitor();
   const remove = useRemoveCompetitor();
   const [id, setId] = useState('');
+  const [onlyChanged, setOnlyChanged] = useState(false);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -20,6 +22,8 @@ export function CompetitorListPage() {
   }
 
   const addError = add.error ? errorCodeOf(add.error) : null;
+  const tracked = competitors.data ?? [];
+  const shown = onlyChanged ? tracked.filter((competitor) => isChangedInDay(competitor.lastChange)) : tracked;
 
   return (
     <AppShell>
@@ -80,19 +84,33 @@ export function CompetitorListPage() {
               {t('competitors.removeError')}
             </p>
           )}
+          <div className="list-filter segmented">
+            <button
+              type="button"
+              aria-pressed={onlyChanged}
+              onClick={() => setOnlyChanged(!onlyChanged)}
+            >
+              {t('competitors.changedFilter')}
+            </button>
+          </div>
           <div className="row list-head" aria-hidden="true">
             <span>{t('competitors.columns.competitor')}</span>
             <span>{t('competitors.columns.since')}</span>
+            <span>{t('competitors.columns.lastChange')}</span>
             <span>{t('competitors.columns.lastPoll')}</span>
             <span />
           </div>
+          {onlyChanged && shown.length === 0 && <p className="muted">{t('competitors.noneChanged')}</p>}
           <ul className="list" aria-label={t('competitors.listLabel')}>
-            {competitors.data.map((competitor) => (
+            {shown.map((competitor) => (
               <li key={competitor.id} className="row list-item">
                 <Link className="competitor-link" to={`/competitors/${encodeURIComponent(competitor.id)}`}>
                   {competitor.id}
                 </Link>
                 <span className="small">{formatDate(competitor.createdAt)}</span>
+                <div className="poll-cell small">
+                  <LastChangeCell lastChange={competitor.lastChange} />
+                </div>
                 <div className="poll-cell small">
                   <LastPollCell lastPoll={competitor.lastPoll} />
                 </div>

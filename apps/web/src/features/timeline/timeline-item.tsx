@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDate, formatDateTime, formatTime } from '../../time';
 import { changedFields, type FieldChange, type TimelineEntry } from './timeline-entries';
+import { SummaryLine } from './summary-line';
 import { abridge } from './word-diff';
 
 export function TimelineItem({ entry }: { entry: TimelineEntry }) {
@@ -71,6 +72,15 @@ function ChangeCard({ snapshot }: { snapshot: Snapshot }) {
   const { t } = useTranslation();
   return (
     <article className="card tl-change" aria-label={t('timeline.changeAt', { time: formatDateTime(snapshot.fetchedAt) })}>
+      {snapshot.summaryStatus && (
+        <SummaryLine
+          summary={snapshot.summary}
+          summaryStatus={snapshot.summaryStatus}
+          changes={snapshot.changes}
+          listing={snapshot.listing}
+          previous={snapshot.previous}
+        />
+      )}
       {changedFields(snapshot).map((change) => (
         <div key={change.field} className="tl-field">
           <span className="tl-field-name">{t(`timeline.fields.${change.field}`)}</span>

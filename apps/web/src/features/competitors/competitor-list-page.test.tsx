@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Competitor, LastPoll } from '@competitor-pulse/contracts';
+import type { Competitor, LastChange, LastPoll } from '@competitor-pulse/contracts';
 import { http, HttpResponse } from 'msw';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router';
@@ -14,7 +14,7 @@ const NOW = '2026-12-01T12:00:00.000Z';
 const CREATED_AT = '2026-12-01T10:00:00.000Z';
 
 function aCompetitor(id: string, lastPoll: LastPoll | null = null): Competitor {
-  return { id, createdAt: CREATED_AT, lastPoll };
+  return { id, createdAt: CREATED_AT, lastPoll, lastChange: null };
 }
 
 function aPoll(minutesAgo: number, outcome: LastPoll['outcome'], failure: LastPoll['failure'] = null): LastPoll {
@@ -342,6 +342,92 @@ describe('CompetitorListPage', () => {
 
       expect(await screen.findByRole('alert')).toHaveTextContent('The competitor could not be removed.');
       expect(await listedIds()).toEqual(['acme-crm', 'orbit-hr']);
+    });
+  });
+
+  describe('last change', () => {
+    function aChangedCompetitor(id: string, hoursAgo: number, lastChange: Partial<LastChange> = {}): Competitor {
+      const fetchedAt = new Date(new Date(NOW).getTime() - hoursAgo * 3_600_000).toISOString();
+      return {
+        ...aCompetitor(id),
+        lastChange: { fetchedAt, summary: `${id} rewrote its pitch`, summaryStatus: 'DONE', changes: null, ...lastChange },
+      };
+    }
+
+    it('Marks a change in the last 24 hours', async () => {
+      serveCompetitorList([aChangedCompetitor('acme-crm', 3), aChangedCompetitor('orbit-hr', 48)]);
+
+      renderPage();
+
+      const changedRow = within(await rowOf('acme-crm'));
+      expect(changedRow.getByText('Changed 3 hours ago')).toBeInTheDocument();
+      expect(changedRow.getByText('acme-crm rewrote its pitch')).toBeInTheDocument();
+      const oldRow = within(await rowOf('orbit-hr'));
+      expect(oldRow.queryByText(/^Changed/)).not.toBeInTheDocument();
+      expect(oldRow.queryByText('orbit-hr rewrote its pitch')).not.toBeInTheDocument();
+    });
+
+    it('A code summary row: shows the change lines when the LLM wrote no summary', async () => {
+      serveCompetitorList([aChangedCompetitor('acme-crm', 3, { summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED'] })]);
+
+      renderPage();
+
+      const row = within(await rowOf('acme-crm'));
+      expect(row.getByText('Changed 3 hours ago')).toBeInTheDocument();
+      expect(row.getByText('Price changed')).toBeInTheDocument();
+    });
+
+    it('Changed in 24h filter', async () => {
+      serveCompetitorList([aChangedCompetitor('acme-crm', 3), aChangedCompetitor('orbit-hr', 48), aCompetitor('zen')]);
+      renderPage();
+      await listedIds();
+
+      const filter = screen.getByRole('button', { name: 'Changed in 24h' });
+
+      await userEvent.click(filter);
+
+      expect(filter).toHaveAttribute('aria-pressed', 'true');
+      expect(await listedIds()).toEqual(['acme-crm']);
+    });
+
+    it('Changed in 24h filter: pressing it again shows every competitor', async () => {
+      serveCompetitorList([aChangedCompetitor('acme-crm', 3), aChangedCompetitor('orbit-hr', 48), aCompetitor('zen')]);
+      renderPage();
+      await listedIds();
+      const filter = screen.getByRole('button', { name: 'Changed in 24h' });
+      await userEvent.click(filter);
+
+      await userEvent.click(filter);
+
+      expect(filter).toHaveAttribute('aria-pressed', 'false');
+      expect(await listedIds()).toEqual(['acme-crm', 'orbit-hr', 'zen']);
+    });
+
+    it('Changed in 24h filter: says so when no competitor changed in the last 24 hours', async () => {
+      serveCompetitorList([aChangedCompetitor('orbit-hr', 48), aCompetitor('zen')]);
+      renderPage();
+      await listedIds();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Changed in 24h' }));
+
+      expect(await screen.findByText('No competitor changed in the last 24 hours')).toBeInTheDocument();
+      expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    });
+
+    it('Shows "No change yet" for a competitor that never changed', async () => {
+      serveCompetitorList([aCompetitor('zen')]);
+
+      renderPage();
+
+      expect(within(await rowOf('zen')).getByText('No change yet')).toBeInTheDocument();
+    });
+
+    it('Shows "Summary pending" for a recent change without its summary yet', async () => {
+      serveCompetitorList([aChangedCompetitor('acme-crm', 3, { summary: null, summaryStatus: 'PENDING' })]);
+
+      renderPage();
+
+      expect(within(await rowOf('acme-crm')).getByText('Summary pending')).toBeInTheDocument();
     });
   });
 });

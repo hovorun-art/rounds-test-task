@@ -15,6 +15,8 @@ import { AppModule } from '../../src/app/app.module.js';
 import { ServerConfigSchema } from '../../src/app/server.config.js';
 import { POLLING_LOOP, type PollingLoop } from '../../src/domain/polling/polling-loop.js';
 import type { FetchListingSourceResponse, ListingSource } from '../../src/domain/listing/listing-source.js';
+import { SUMMARIZER_LOOP, type SummarizerLoop } from '../../src/domain/summary/summarizer-loop.js';
+import type { LlmClient } from '../../src/domain/summary/llm-client.js';
 import { SNAPSHOT_REPOSITORY, type SnapshotRepository } from '../../src/domain/snapshot/snapshot-repository.js';
 import { MigratedDatabase } from '../migrated-database.js';
 
@@ -27,6 +29,8 @@ export const POLL_STUCK_MARGIN_SECONDS = 30;
 export class ServerUnderTest {
   /** The listing source, mocked at its port: tests stub its answers and read the requests it got. */
   readonly listingSource: DeepMockProxy<ListingSource> = mockDeep<ListingSource>();
+  /** The LLM, mocked at its port: tests stub its answers and read the calls it got. */
+  readonly llm: DeepMockProxy<LlmClient> = mockDeep<LlmClient>();
   private clockOffsetMs = 0;
   private app!: INestApplication;
   private baseUrl!: string;
@@ -35,9 +39,9 @@ export class ServerUnderTest {
 
   /**
    * Starts a fresh PostgreSQL, migrates it with the app's migrations and starts the server the way main.ts does,
-   * with a mocked listing source, an LLM that nobody listens on, and a polling loop that only runs when a test calls
-   * `tick` (unless `autoStart` is true: then it runs with the app, as in production); its clock is the real one plus
-   * what `advanceTime` added (it only moves forward).
+   * with a mocked listing source, a mocked LLM, and a polling loop that only runs when a test calls `tick` (unless
+   * `autoStart` is true: then it runs with the app, as in production) and a summarizer loop that only runs when a
+   * test calls `summarize` (unless `autoStart` is true); their clock is the real one plus what `advanceTime` added (it only moves forward).
    */
   static async start(req: { autoStart?: boolean } = {}): Promise<ServerUnderTest> {
     const database = await MigratedDatabase.start();
@@ -52,6 +56,8 @@ export class ServerUnderTest {
         POLL_DEADLINE_SECONDS: String(POLL_DEADLINE_SECONDS),
         POLL_STUCK_MARGIN_SECONDS: String(POLL_STUCK_MARGIN_SECONDS),
         SOURCE_REQUESTS_PER_SECOND: '1000',
+        LLM_CALLS_PER_MINUTE: '6000000',
+        LLM_TICK_SECONDS: '1',
       },
     }).load({ schema: ServerConfigSchema });
 
@@ -61,6 +67,11 @@ export class ServerUnderTest {
         config,
         polling: {
           listingSource: server.listingSource,
+          clock: { now: () => server.pollingNow() },
+          autoStart: req.autoStart ?? false,
+        },
+        summary: {
+          llmClient: server.llm,
           clock: { now: () => server.pollingNow() },
           autoStart: req.autoStart ?? false,
         },
@@ -82,9 +93,10 @@ export class ServerUnderTest {
     return this.database.empty();
   }
 
-  /** Forgets the listing source's stubs and calls; the polling clock is never moved back (the loop keeps its request spacing). */
+  /** Forgets the listing source's and the LLM's stubs and calls; the clock is never moved back (the loops keep their request spacing). */
   resetPolling(): void {
     mockReset(this.listingSource);
+    mockReset(this.llm);
   }
 
   /** Moves the polling clock forward; the polls already made keep their times. */
@@ -95,6 +107,12 @@ export class ServerUnderTest {
   /** One pass of the polling loop; resolves when the polls it started are done. */
   tick(): Promise<void> {
     return this.provider<PollingLoop>(POLLING_LOOP).tick();
+  }
+
+  /** One pass of the summarizer loop, a second later than the last; resolves when the summaries it took are done. */
+  summarize(): Promise<void> {
+    this.advanceTime({ seconds: 1 });
+    return this.provider<SummarizerLoop>(SUMMARIZER_LOOP).tick();
   }
 
   /** Makes the next poll of the competitor end with the answer, runs it, and moves the clock past the interval. */

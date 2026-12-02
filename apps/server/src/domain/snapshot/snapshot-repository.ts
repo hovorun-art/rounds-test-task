@@ -15,8 +15,8 @@ export interface SnapshotRecord {
 }
 
 export interface SnapshotWhere {
-  id?: bigint | { lt?: bigint; gte?: bigint };
-  competitorId?: string;
+  id?: bigint | { lt?: bigint; gte?: bigint; in?: bigint[] };
+  competitorId?: string | { in: string[] };
   status?: SnapshotRecord['status'];
   outcome?: PollOutcome | { not: PollOutcome };
   changed?: boolean;
@@ -41,9 +41,21 @@ export type FindSnapshotRepositoryRequest =
       limit?: number;
     }
   | {
-      where: { competitorId: { in: string[] }; status?: SnapshotRecord['status'] };
-      /** The newest match by id of each competitor, in one query whatever the number of competitors. */
+      where: (
+        | { competitorId: { in: string[] } }
+        /** One read per anchor: the competitor's polls older than `idLt`; two anchors of a competitor are read apart. */
+        | { anchors: { competitorId: string; idLt: bigint }[] }
+      ) & {
+        status?: SnapshotRecord['status'];
+        changed?: true;
+        outcome?: { not: PollOutcome };
+      };
+      /** The newest matches by id of each competitor or anchor, in one query whatever their number. */
       newestPerCompetitor: true;
+      /** Matches per competitor or anchor. */
+      limit: number;
+      /** `asc` reads the oldest matches instead of the newest; left out, `desc`. */
+      direction?: 'asc' | 'desc';
     };
 /** The polls that are not deleted and match. */
 export type FindSnapshotRepositoryResponse = SnapshotRecord[];

@@ -4,10 +4,12 @@ import { CompetitorModule } from './competitor/competitor.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { PollingModule, type RegisterPollingModuleRequest } from './polling/polling.module.js';
 import { SERVER_CONFIG, type ServerConfig } from './server.config.js';
+import { SummaryModule, type RegisterSummaryModuleRequest } from './summary/summary.module.js';
 
 export interface RegisterAppModuleRequest {
   config: ServerConfig;
   polling?: RegisterPollingModuleRequest;
+  summary?: RegisterSummaryModuleRequest;
 }
 
 @Module({})
@@ -16,7 +18,13 @@ export class AppModule {
     return {
       module: AppModule,
       global: true,
-      imports: [HealthModule, DatabaseModule, CompetitorModule, PollingModule.register(req.polling ?? {})],
+      imports: [
+        HealthModule,
+        DatabaseModule,
+        CompetitorModule,
+        PollingModule.register(req.polling ?? {}),
+        SummaryModule.register(req.summary ?? {}),
+      ],
       providers: [{ provide: SERVER_CONFIG, useValue: req.config }],
       exports: [SERVER_CONFIG],
     };

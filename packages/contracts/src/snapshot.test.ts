@@ -16,6 +16,9 @@ const aSnapshot = {
   listing: aListing,
   failure: null,
   previous: null,
+  summary: null,
+  summaryStatus: null,
+  changes: null,
 };
 
 describe('SnapshotListQuerySchema', () => {
@@ -80,7 +83,36 @@ describe('SnapshotSchema', () => {
     expect(SnapshotSchema.parse(changed)).toEqual(changed);
   });
 
+  it('An LLM summary', () => {
+    const summarized = { ...aSnapshot, changed: true, summary: 'The tagline now stresses speed.', summaryStatus: 'DONE' };
+
+    expect(SnapshotSchema.parse(summarized)).toEqual(summarized);
+  });
+
+  it('A code summary', () => {
+    const summarized = { ...aSnapshot, changed: true, summaryStatus: 'DONE', changes: ['RENAMED', 'PRICE_CHANGED'] };
+
+    expect(SnapshotSchema.parse(summarized)).toEqual(summarized);
+  });
+
+  it('A changed poll carries its summary state', () => {
+    const waiting = { ...aSnapshot, changed: true, summaryStatus: 'PENDING' };
+
+    expect(SnapshotSchema.parse(waiting)).toEqual(waiting);
+  });
+
+  it.each([['UNUSABLE'], ['UNAVAILABLE'], ['CAP_REACHED']])('No summary and why: %s', (summaryStatus) => {
+    const waiting = { ...aSnapshot, changed: true, summaryStatus };
+
+    expect(SnapshotSchema.parse(waiting)).toEqual(waiting);
+  });
+
   it.each([
+    ['an unknown summary status', { summaryStatus: 'BROKEN' }, ['summaryStatus']],
+    ['an unknown change kind', { changes: ['PRICE_DOUBLED'] }, ['changes', 0]],
+    ['a poll without a summary', { summary: undefined }, ['summary']],
+    ['a poll without a summary status', { summaryStatus: undefined }, ['summaryStatus']],
+    ['a poll without its change kinds', { changes: undefined }, ['changes']],
     ['a previous poll that failed', { previous: { outcome: 'FAILED', listing: null } }, ['previous', 'outcome']],
     [
       'a weekly price',
