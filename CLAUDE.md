@@ -134,5 +134,7 @@ next steps as options and run the one the user picks yourself (skills through th
 Every question carries its full context, because the user may not have followed the work: what is
 being done and why, what was found, what the choice changes. Use the project's own terms, never
 translated, even when the chat is in another language: name the concrete classes, files, ports,
-endpoints and approaches in English exactly as they are in the code (e.g. "`SnapshotRepository`
-reads by the partition key" rather than a translated paraphrase).
+endpoints and approaches in English exactly as they are in the code, inside a sentence in the chat's
+language. In a Ukrainian chat, for example:
+"`SnapshotRepository` читається по partition key" <!-- allow-non-english -->
+rather than "репозиторій знімків читається по ключу розділу". <!-- allow-non-english -->
