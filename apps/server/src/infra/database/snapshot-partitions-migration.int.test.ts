@@ -86,9 +86,7 @@ describe('the snapshot_partitions migration', () => {
 
   it('keys a poll by its id and its start', async () => {
     expect(
-      await sql(
-        "SELECT string_agg(a.attname, ',' ORDER BY k.ord) FROM pg_index i, unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord) JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum WHERE i.indrelid = 'snapshots'::regclass AND i.indisprimary",
-      ),
-    ).toBe('id,created_at');
+      await sql("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'snapshots'::regclass AND contype = 'p'"),
+    ).toBe('PRIMARY KEY (id, created_at)');
   });
 });
