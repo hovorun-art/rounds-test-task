@@ -295,7 +295,7 @@ describe('PostgresSnapshotPartitions', () => {
     it('keeps a state a kept summary has as its listing after, with no poll on it', async () => {
       const after = await aState('after', OLD);
       const { poll } = await aPoll({ startedAt: '2026-09-04T10:00:00Z', stateId: after.id });
-      await snapshots.update({ where: { id: poll.id }, data: { stateId: null } });
+      await raw.snapshot.updateMany({ where: { id: poll.id }, data: { stateId: null } });
 
       const result = await partitions.deleteUnusedStates({ before: RETENTION_START });
 
