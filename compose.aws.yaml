@@ -1,0 +1,27 @@
+# The cloud host's override (see docs/deploy.md): the images come from the registry the deploy pushed them
+# to, only the web app is published, and the database keeps its data across redeploys.
+services:
+  postgres:
+    ports: !reset []
+    volumes:
+      - postgres-data:/var/lib/postgresql
+
+  server:
+    image: ${REGISTRY}/server:${TAG}
+    ports: !reset []
+
+  web:
+    image: ${REGISTRY}/web:${TAG}
+    ports: !override
+      - "80:8080"
+
+  listing-source:
+    image: ${REGISTRY}/listing-source:${TAG}
+    ports: !reset []
+
+  mock-llm:
+    image: ${REGISTRY}/mock-llm:${TAG}
+    ports: !reset []
+
+volumes:
+  postgres-data:
