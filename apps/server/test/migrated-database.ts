@@ -1,15 +1,12 @@
-import { POSTGRES_IMAGE } from '@competitor-pulse/test-support';
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { PrismaCliMigrator } from '../src/infra/database/prisma-cli-migrator.js';
+import { startMigratedPostgres } from '@competitor-pulse/test-support';
+import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 
 /** A fresh PostgreSQL migrated with the app's own migrations, for the integration and e2e tests. */
 export class MigratedDatabase {
   private constructor(private readonly container: StartedPostgreSqlContainer) {}
 
   static async start(): Promise<MigratedDatabase> {
-    const container = await new PostgreSqlContainer(POSTGRES_IMAGE).start();
-    await new PrismaCliMigrator({ databaseUrl: container.getConnectionUri() }).migrate();
-    return new MigratedDatabase(container);
+    return new MigratedDatabase(await startMigratedPostgres());
   }
 
   get url(): string {
