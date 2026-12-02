@@ -75,30 +75,39 @@ export class PollingLoopImpl implements PollingLoop {
   private async finishStuckPolls(): Promise<void> {
     const now = this.d.clock.now();
     const startedBefore = new Date(now.getTime() - (this.p.deadlineSeconds + this.p.stuckMarginSeconds) * 1000);
-    for (const stuck of await this.d.snapshots.findPolling({ startedBefore })) {
-      await this.d.snapshots.finish({
-        id: stuck.id,
+    await this.d.snapshots.update({
+      where: { status: 'POLLING', createdAt: { lt: startedBefore } },
+      data: {
+        status: 'POLLED',
         fetchedAt: now,
         outcome: 'FAILED',
         failure: 'INTERRUPTED',
         stateId: null,
         changed: false,
-      });
-    }
+      },
+    });
   }
 
-  /** Tracked, no poll in progress and none started within the interval; never polled first, then the longest waiting. */
+  /**
+   * Tracked, no poll in progress and none started within the interval; never polled first, then the longest waiting.
+   * A competitor has at most one poll in progress and it is its newest, so its newest poll answers all of it.
+   */
   private async findDueCompetitors(): Promise<string[]> {
+    const competitors = await this.d.competitors.find({ where: {} });
+    if (competitors.length === 0) {
+      return [];
+    }
     const dueBefore = this.d.clock.now().getTime() - this.p.intervalSeconds * 1000;
-    const competitors = await this.d.competitors.list();
-    const startedAt = new Map(
-      (await this.d.snapshots.findLatestStarts()).map((start) => [start.competitorId, start.startedAt.getTime()]),
-    );
-    const inProgress = new Set((await this.d.snapshots.findPolling({})).map((poll) => poll.competitorId));
+    const newest = await this.d.snapshots.find({
+      where: { competitorId: { in: competitors.map((competitor) => competitor.id) } },
+      newestPerCompetitor: true,
+    });
+    const newestOf = new Map(newest.map((poll) => [poll.competitorId, poll]));
+    const latestStart = (competitorId: string) => newestOf.get(competitorId)?.createdAt.getTime() ?? 0;
     return competitors
       .map((competitor) => competitor.id)
-      .filter((id) => !inProgress.has(id) && (startedAt.get(id) ?? 0) <= dueBefore)
-      .sort((a, b) => (startedAt.get(a) ?? 0) - (startedAt.get(b) ?? 0));
+      .filter((id) => newestOf.get(id)?.status !== 'POLLING' && latestStart(id) <= dueBefore)
+      .sort((a, b) => latestStart(a) - latestStart(b));
   }
 
   /** Waits for the pause of a 429 and the spacing of the rate, then takes the next request time. */

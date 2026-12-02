@@ -49,7 +49,10 @@ describe('CompetitorServiceImpl', () => {
     const added = await service.add({ id: 'acme-crm' });
 
     expect(added).toEqual({ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null });
-    expect(competitors.update).toHaveBeenCalledWith({ id: 'acme-crm', deleted: true, data: { deletedAt: null } });
+    expect(competitors.update).toHaveBeenCalledWith({
+      where: { id: 'acme-crm', deleted: true },
+      data: { deletedAt: null },
+    });
   });
 
   it('refuses an id tracked now', async () => {
@@ -62,7 +65,7 @@ describe('CompetitorServiceImpl', () => {
   });
 
   it('lists competitors with ISO times in the order of the repository and their last poll', async () => {
-    competitors.list.mockResolvedValueOnce([
+    competitors.find.mockResolvedValueOnce([
       { id: 'acme-crm', createdAt: FIRST_ADDED },
       { id: 'orbit-hr', createdAt: new Date('2026-12-01T11:00:00.000Z') },
     ]);
@@ -71,6 +74,7 @@ describe('CompetitorServiceImpl', () => {
 
     const listed = await service.list();
 
+    expect(competitors.find).toHaveBeenCalledWith({ where: {} });
     expect(snapshots.lastPolls).toHaveBeenCalledWith({ competitorIds: ['acme-crm', 'orbit-hr'] });
     expect(listed).toEqual([
       { id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll },
@@ -79,15 +83,15 @@ describe('CompetitorServiceImpl', () => {
   });
 
   it('removes a tracked id', async () => {
-    competitors.remove.mockResolvedValueOnce(true);
+    competitors.delete.mockResolvedValueOnce(true);
 
     await service.remove({ id: 'acme-crm' });
 
-    expect(competitors.remove).toHaveBeenCalledWith({ id: 'acme-crm' });
+    expect(competitors.delete).toHaveBeenCalledWith({ where: { id: 'acme-crm' } });
   });
 
   it('refuses to remove an id not tracked', async () => {
-    competitors.remove.mockResolvedValueOnce(false);
+    competitors.delete.mockResolvedValueOnce(false);
 
     await expect(service.remove({ id: 'acme-crm' })).rejects.toThrow(new CompetitorNotTrackedError({ id: 'acme-crm' }));
   });

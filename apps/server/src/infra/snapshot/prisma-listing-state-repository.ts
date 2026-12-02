@@ -1,9 +1,7 @@
 import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
 import type {
-  AddListingStateRepositoryRequest,
-  AddListingStateRepositoryResponse,
-  FindByIdsListingStateRepositoryRequest,
-  FindByIdsListingStateRepositoryResponse,
+  CreateListingStateRepositoryRequest,
+  CreateListingStateRepositoryResponse,
   FindListingStateRepositoryRequest,
   FindListingStateRepositoryResponse,
   ListingStateRecord,
@@ -20,14 +18,7 @@ type ListingStateRow = Prisma.ListingStateGetPayload<object>;
 export class PrismaListingStateRepository implements ListingStateRepository {
   constructor(private readonly d: PrismaListingStateRepositoryDeps) {}
 
-  async find(req: FindListingStateRepositoryRequest): Promise<FindListingStateRepositoryResponse> {
-    const row = await this.d.prisma.listingState.findUnique({
-      where: { competitorId_hash: { competitorId: req.competitorId, hash: req.hash } },
-    });
-    return row && this.toRecord(row);
-  }
-
-  async add(req: AddListingStateRepositoryRequest): Promise<AddListingStateRepositoryResponse> {
+  async create(req: CreateListingStateRepositoryRequest): Promise<CreateListingStateRepositoryResponse> {
     const { title, tagline, description, price } = req.listing;
     try {
       const row = await this.d.prisma.listingState.create({
@@ -47,14 +38,14 @@ export class PrismaListingStateRepository implements ListingStateRepository {
       return this.toRecord(row);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        return (await this.find({ competitorId: req.competitorId, hash: req.hash }))!;
+        return null;
       }
       throw error;
     }
   }
 
-  async findByIds(req: FindByIdsListingStateRepositoryRequest): Promise<FindByIdsListingStateRepositoryResponse> {
-    const rows = await this.d.prisma.listingState.findMany({ where: { id: { in: req.ids } } });
+  async find(req: FindListingStateRepositoryRequest): Promise<FindListingStateRepositoryResponse> {
+    const rows = await this.d.prisma.listingState.findMany({ where: req.where });
     return rows.map((row) => this.toRecord(row));
   }
 
