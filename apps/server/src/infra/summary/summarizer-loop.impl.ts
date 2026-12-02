@@ -211,12 +211,18 @@ export class SummarizerLoopImpl implements SummarizerLoop {
     return { outcome: { kind: 'USABLE' }, source: 'LLM', text: checked.text };
   }
 
-  /** The polls behind the rows and their listings: a fixed number of reads whatever the number of rows. */
+  /** The polls behind the rows and their listings, read within the days of the rows: a fixed number of reads. */
   private async load(rows: ChangeSummaryRecord[]): Promise<Map<bigint, Change>> {
     if (rows.length === 0) {
       return new Map();
     }
-    const polls = await this.d.snapshots.find({ where: { id: { in: rows.map((row) => row.snapshotId) } } });
+    const startedAt = rows.map((row) => row.snapshotCreatedAt.getTime());
+    const polls = await this.d.snapshots.find({
+      where: {
+        id: { in: rows.map((row) => row.snapshotId) },
+        createdAt: { gte: new Date(Math.min(...startedAt)), lt: new Date(Math.max(...startedAt) + 1) },
+      },
+    });
     const contexts = await this.d.history.read({
       changes: polls.map((snapshot) => ({ snapshot, stateId: snapshot.stateId })),
     });

@@ -1,0 +1,204 @@
+import { PrismaPg } from '@prisma/adapter-pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { MigratedDatabase } from '../../../test/migrated-database.js';
+import { PrismaClient } from '../../generated/prisma/client.js';
+import { softDelete } from '../database/soft-delete-extension.js';
+import { PrismaChangeSummaryRepository } from '../summary/prisma-change-summary-repository.js';
+import { PostgresSnapshotPartitions } from './postgres-snapshot-partitions.js';
+import { PrismaSnapshotRepository } from './prisma-snapshot-repository.js';
+
+const at = (iso: string) => new Date(iso);
+/** Day 2 and everything before it has ended by this time, day 3 has not. */
+const END_OF_DAY_2 = at('2026-09-03T00:00:00Z');
+
+describe('PostgresSnapshotPartitions', () => {
+  let database: MigratedDatabase;
+  let raw: PrismaClient;
+  let partitions: PostgresSnapshotPartitions;
+  let snapshots: PrismaSnapshotRepository;
+  let summaries: PrismaChangeSummaryRepository;
+
+  beforeAll(async () => {
+    database = await MigratedDatabase.start();
+    raw = new PrismaClient({ adapter: new PrismaPg({ connectionString: database.url }) });
+    const prisma = raw.$extends(softDelete) as unknown as PrismaClient;
+    partitions = new PostgresSnapshotPartitions({ prisma });
+    snapshots = new PrismaSnapshotRepository({ prisma });
+    summaries = new PrismaChangeSummaryRepository({ prisma });
+  });
+
+  afterAll(async () => {
+    await raw.$disconnect();
+    await database.stop();
+  });
+
+  beforeEach(async () => {
+    await database.empty();
+    await raw.competitor.createMany({ data: [{ id: 'acme-crm' }, { id: 'ferry-pay' }] });
+  });
+
+  /** A changed poll of the competitor started at the given time, with a done summary unless told otherwise. */
+  const aPoll = async (req: { competitorId?: string; startedAt: string; summary?: 'DONE' | 'PENDING'; stateId?: number }) => {
+    await database.addDays([req.startedAt.slice(0, 10)]);
+    const poll = (await snapshots.create({ competitorId: req.competitorId ?? 'acme-crm', startedAt: at(req.startedAt) }))!;
+    await snapshots.update({
+      where: { id: poll.id },
+      data: {
+        status: 'POLLED',
+        fetchedAt: at(req.startedAt),
+        outcome: 'LISTED',
+        failure: null,
+        stateId: req.stateId ?? null,
+        changed: true,
+      },
+    });
+    const summary = await summaries.create({
+      snapshotId: poll.id,
+      snapshotCreatedAt: poll.createdAt,
+      source: 'LLM',
+      status: req.summary ?? 'DONE',
+    });
+    return { poll, summary: summary! };
+  };
+
+  const aState = (hash: string, createdAt: string) =>
+    raw.listingState.create({ data: { competitorId: 'acme-crm', hash, raw: {}, createdAt: at(createdAt) } });
+
+  const pollCount = () => raw.snapshot.count();
+  const summaryCount = () => raw.changeSummary.count();
+  const partitionDays = async () =>
+    (
+      await raw.$queryRaw<{ name: string }[]>`
+        SELECT c.relname AS name FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+        WHERE i.inhparent = 'snapshots'::regclass AND c.relname LIKE 'snapshots_2026_09_%' ORDER BY c.relname`
+    ).map(({ name }) => name);
+
+  describe('making days', () => {
+    it('Polls are stored on any day: makes every missing day up to the days ahead', async () => {
+      const result = await partitions.makeDays({ today: at('2030-03-01T10:00:00Z'), daysAhead: 2 });
+
+      expect(result).toEqual({ made: ['2030-03-01', '2030-03-02', '2030-03-03'] });
+      const poll = await snapshots.create({ competitorId: 'acme-crm', startedAt: at('2030-03-03T23:59:59Z') });
+      expect(poll).not.toBeNull();
+    });
+
+    it('makes only the days that are missing', async () => {
+      await partitions.makeDays({ today: at('2030-06-01T10:00:00Z'), daysAhead: 1 });
+
+      const result = await partitions.makeDays({ today: at('2030-06-01T23:00:00Z'), daysAhead: 2 });
+
+      expect(result).toEqual({ made: ['2030-06-03'] });
+    });
+  });
+
+  describe('expiring days', () => {
+    it('An expired day is deleted at midnight', async () => {
+      await aPoll({ startedAt: '2026-09-01T10:00:00Z' });
+      await aPoll({ startedAt: '2026-09-02T10:00:00Z' });
+      await aPoll({ startedAt: '2026-09-03T10:00:00Z' });
+
+      const result = await partitions.expireDays({ before: END_OF_DAY_2 });
+
+      expect(result).toEqual({ expired: ['2026-09-01', '2026-09-02'] });
+      expect(await pollCount()).toBe(1);
+      expect(await partitionDays()).toEqual(['snapshots_2026_09_03']);
+    });
+
+    it('Polls within the retention are kept', async () => {
+      await aPoll({ startedAt: '2026-09-02T23:59:59Z' });
+
+      const result = await partitions.expireDays({ before: at('2026-09-02T23:59:59Z') });
+
+      expect(result).toEqual({ expired: [] });
+      expect(await pollCount()).toBe(1);
+    });
+
+    it('Summary deleted with its poll', async () => {
+      await aPoll({ startedAt: '2026-09-02T10:00:00Z' });
+      const kept = await aPoll({ startedAt: '2026-09-03T10:00:00Z' });
+
+      await partitions.expireDays({ before: END_OF_DAY_2 });
+
+      expect(await raw.changeSummary.findMany()).toEqual([expect.objectContaining({ id: kept.summary.id })]);
+    });
+
+    it('A waiting summary expires with its poll', async () => {
+      await aPoll({ competitorId: 'ferry-pay', startedAt: '2026-09-02T10:00:00Z', summary: 'PENDING' });
+      await raw.competitor.update({ where: { id: 'ferry-pay' }, data: { deletedAt: at('2026-09-02T11:00:00Z') } });
+
+      await partitions.expireDays({ before: END_OF_DAY_2 });
+
+      expect(await pollCount()).toBe(0);
+      expect(await summaryCount()).toBe(0);
+    });
+
+    it('expires nothing when no day is old enough', async () => {
+      await aPoll({ startedAt: '2026-09-03T10:00:00Z' });
+
+      const result = await partitions.expireDays({ before: at('2026-01-01T00:00:00Z') });
+
+      expect(result).toEqual({ expired: [] });
+    });
+
+    it('Summary deleted while worked on: the summarizer writing to it changes nothing', async () => {
+      const { summary } = await aPoll({ startedAt: '2026-09-02T10:00:00Z', summary: 'PENDING' });
+      const leaseUntil = at('2026-09-02T10:05:00Z');
+      const [taken] = await summaries.take({ now: at('2026-09-02T10:01:00Z'), limit: 1, leaseUntil });
+      expect(taken!.id).toBe(summary.id);
+
+      await partitions.expireDays({ before: END_OF_DAY_2 });
+      const changed = await summaries.update({
+        where: { id: summary.id, status: 'PENDING', nextAttemptAt: leaseUntil },
+        data: { status: 'DONE', text: 'Late text' },
+      });
+
+      expect(changed).toBe(0);
+      expect(await summaryCount()).toBe(0);
+    });
+  });
+
+  describe('deleting unused listing states', () => {
+    const OLD = '2026-08-01T00:00:00Z';
+    const RETENTION_START = at('2026-09-03T00:00:00Z');
+
+    it('Unused listing states are deleted', async () => {
+      await aState('unused', OLD);
+      const used = await aState('used', OLD);
+      const recent = await aState('recent', '2026-09-05T00:00:00Z');
+      await aPoll({ startedAt: '2026-09-04T10:00:00Z', stateId: used.id });
+
+      const result = await partitions.deleteUnusedStates({ before: RETENTION_START });
+
+      expect(result).toEqual({ deleted: 1 });
+      const left = await raw.listingState.findMany({ orderBy: { id: 'asc' } });
+      expect(left.map((state) => state.id)).toEqual([used.id, recent.id]);
+    });
+
+    it('deletes a state only an expired day used, after that day is dropped', async () => {
+      const state = await aState('seen-once', OLD);
+      await aPoll({ startedAt: '2026-09-02T10:00:00Z', stateId: state.id });
+
+      await partitions.expireDays({ before: END_OF_DAY_2 });
+      const result = await partitions.deleteUnusedStates({ before: RETENTION_START });
+
+      expect(result).toEqual({ deleted: 1 });
+      expect(await raw.listingState.count()).toBe(0);
+    });
+
+    it('deletes every unused state, however many batches they take', async () => {
+      await raw.listingState.createMany({
+        data: Array.from({ length: 2050 }, (_, index) => ({
+          competitorId: 'acme-crm',
+          hash: `h${index}`,
+          raw: {},
+          createdAt: at(OLD),
+        })),
+      });
+
+      const result = await partitions.deleteUnusedStates({ before: RETENTION_START });
+
+      expect(result).toEqual({ deleted: 2050 });
+      expect(await raw.listingState.count()).toBe(0);
+    });
+  });
+});

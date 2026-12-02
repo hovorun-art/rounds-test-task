@@ -321,6 +321,24 @@ describe('SummarizerLoopImpl', () => {
     });
   });
 
+  describe('the polls behind the rows', () => {
+    it('are read only within the days of the rows', async () => {
+      const early = new Date('2026-11-30T12:00:00.000Z');
+      const late = new Date('2026-12-02T08:00:00.001Z');
+      const rows = [aRow({ snapshotCreatedAt: late }), aRow({ id: 2, snapshotId: 11n, snapshotCreatedAt: early })];
+      takeRows(...rows);
+      readsFor(...rows);
+      anyDecision();
+      anyDecision();
+
+      await loop.tick();
+
+      expect(snapshots.find).toHaveBeenCalledWith({
+        where: { id: { in: [10n, 11n] }, createdAt: { gte: early, lt: new Date('2026-12-02T08:00:00.002Z') } },
+      });
+    });
+  });
+
   describe('too many requests', () => {
     it('429 waits as told', async () => {
       const retryAt = new Date('2026-12-02T10:00:30.000Z');

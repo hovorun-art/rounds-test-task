@@ -19,15 +19,15 @@ Owns: apps/server/prisma/**, apps/server/src/{domain,infra}/snapshot/{snapshot-r
 
 Owns: apps/server/src/domain/snapshot/snapshot-partitions*, apps/server/src/infra/snapshot/{postgres-snapshot-partitions,partition-job}*, apps/server/src/app/snapshot/** · Depends on: 1 · Done when: npm run check:full
 
-- [ ] 2.1 SnapshotPartitions port (make days ahead, expire a day, delete unused states) and PartitionJob interface in domain/snapshot
-- [ ] 2.2 Test "An expired day is deleted at midnight", "Polls within the retention are kept", "Summary deleted with its poll", "A waiting summary expires with its poll" (postgres-snapshot-partitions.int.test.ts)
-- [ ] 2.3 PostgresSnapshotPartitions: make missing days ahead; per expired day one transaction deleting its summaries, then DETACH and DROP; all under an advisory lock with a lock timeout
-- [ ] 2.4 Test "Unused listing states are deleted" (postgres-snapshot-partitions.int.test.ts): states older than the retention with no kept poll, deleted in batches after the drops
-- [ ] 2.5 Test "Days missed while stopped are caught up", "A failed run is retried" (partition-job.impl.test.ts)
-- [ ] 2.6 PartitionJobImpl: runs at start and at each UTC midnight by the Clock, retries a failed run after a growing pause up to the configured attempts, logs each failure
-- [ ] 2.7 Test "Summary deleted while worked on" (summarizer against a deleted row, postgres-snapshot-partitions.int.test.ts)
-- [ ] 2.8 Wire PartitionJob in app/snapshot/snapshot.module.ts with start and stop on the module lifecycle
-- [ ] 2.9 Test "Polls newest first", "A listed poll carries its listing", "A failed poll carries its reason", "A not-listed poll", "A poll in progress is not listed", "A changed poll carries what was before", "Older pages", "Only changed polls", "Timeline of an id not tracked", "History comes back with the id", "Invalid query is refused", "A changed poll carries its summary state", "An LLM summary", "A code summary", "No summary and why", "An unchanged poll has no summary state", "Removed competitor waits", "Re-added competitor resumes": the existing tests of these unchanged scenarios pass on the partitioned table (apps/server/test/e2e, the summarizer tests), renamed only where a scenario name changed
+- [x] 2.1 SnapshotPartitions port (make days ahead, expire a day, delete unused states) and PartitionJob interface in domain/snapshot
+- [x] 2.2 Test "An expired day is deleted at midnight", "Polls within the retention are kept", "Summary deleted with its poll", "A waiting summary expires with its poll" (postgres-snapshot-partitions.int.test.ts)
+- [x] 2.3 PostgresSnapshotPartitions: make missing days ahead; per expired day one transaction deleting its summaries, then DETACH and DROP; all under an advisory lock with a lock timeout
+- [x] 2.4 Test "Unused listing states are deleted" (postgres-snapshot-partitions.int.test.ts): states older than the retention with no kept poll, deleted in batches after the drops
+- [x] 2.5 Test "Days missed while stopped are caught up", "A failed run is retried" (partition-job.impl.test.ts)
+- [x] 2.6 PartitionJobImpl: runs at start and at each UTC midnight by the Clock, retries a failed run after a growing pause up to the configured attempts, logs each failure
+- [x] 2.7 Test "Summary deleted while worked on" (summarizer against a deleted row, postgres-snapshot-partitions.int.test.ts)
+- [x] 2.8 Wire PartitionJob in app/snapshot/snapshot.module.ts with start and stop on the module lifecycle
+- [x] 2.9 Test "Polls newest first", "A listed poll carries its listing", "A failed poll carries its reason", "A not-listed poll", "A poll in progress is not listed", "A changed poll carries what was before", "Older pages", "Only changed polls", "Timeline of an id not tracked", "History comes back with the id", "Invalid query is refused", "A changed poll carries its summary state", "An LLM summary", "A code summary", "No summary and why", "An unchanged poll has no summary state", "Removed competitor waits", "Re-added competitor resumes": the existing tests of these unchanged scenarios pass on the partitioned table (apps/server/test/e2e, the summarizer tests), renamed only where a scenario name changed
 
 ## 3. Polling dispatcher
 
