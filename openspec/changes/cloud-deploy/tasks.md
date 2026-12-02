@@ -29,15 +29,15 @@ Owns: apps/web/nginx.conf, tests/system-e2e/web-image.int.test.ts · Depends on:
 
 Owns: infra/aws/**, .gitignore · Depends on: none · Done when: cd infra/aws && terraform fmt -check && terraform init -backend=false && terraform test
 
-- [ ] 3.1 Test "Host accepts only CloudFront on port 80" (infra/aws/tests/infra.tftest.hcl, `mock_provider "aws"`, `command = plan`)
-- [ ] 3.2 Test "Viewer HTTP is redirected to HTTPS" (infra/aws/tests/infra.tftest.hcl)
-- [ ] 3.3 Test "API is never cached" (infra/aws/tests/infra.tftest.hcl)
-- [ ] 3.4 Test "Host is reached without SSH" (infra/aws/tests/infra.tftest.hcl)
-- [ ] 3.5 Test "Password is an encrypted parameter" (infra/aws/tests/infra.tftest.hcl)
-- [ ] 3.6 infra/aws/{versions,variables,outputs}.tf: aws and random providers pinned, region `eu-central-1`, instance type `t4g.small`; outputs: CloudFront address, instance id, registry, password parameter name
-- [ ] 3.7 infra/aws/host.tf: Amazon Linux 2023 arm64 AMI, security group, Elastic IP, instance role (SSM core, ECR read, read of the one parameter), user data installing Docker and the Compose plugin
-- [ ] 3.8 infra/aws/{registry,secrets,cdn}.tf: one ECR repository per image, generated password as `SecureString`, CloudFront distribution with the `/api/*` behaviour
-- [ ] 3.9 .gitignore: Terraform state, `.terraform/` and plan files under infra/aws/
+- [x] 3.1 Test "Host accepts only CloudFront on port 80" (infra/aws/tests/infra.tftest.hcl, `mock_provider "aws"`, `command = plan`)
+- [x] 3.2 Test "Viewer HTTP is redirected to HTTPS" (infra/aws/tests/infra.tftest.hcl)
+- [x] 3.3 Test "API is never cached" (infra/aws/tests/infra.tftest.hcl)
+- [x] 3.4 Test "Host is reached without SSH" (infra/aws/tests/infra.tftest.hcl)
+- [x] 3.5 Test "Password is an encrypted parameter" (infra/aws/tests/infra.tftest.hcl)
+- [x] 3.6 infra/aws/{versions,variables,outputs}.tf: aws and random providers pinned, region `eu-central-1`, instance type `t4g.small`; outputs: CloudFront address, instance id, registry, password parameter name
+- [x] 3.7 infra/aws/host.tf: Amazon Linux 2023 arm64 AMI, security group, Elastic IP, instance role (SSM core, ECR read, read of the one parameter), user data installing Docker and the Compose plugin
+- [x] 3.8 infra/aws/{registry,secrets,cdn}.tf: one ECR repository per image, generated password as `SecureString`, CloudFront distribution with the `/api/*` behaviour
+- [x] 3.9 .gitignore: Terraform state, `.terraform/` and plan files under infra/aws/
 
 ## 4. Deploy commands and docs
 
@@ -48,6 +48,6 @@ Owns: scripts/deploy.sh, scripts/deploy-destroy.sh, package.json, package-lock.j
 - [ ] 4.3 scripts/deploy.sh: login check, `terraform apply`, ECR login, `docker buildx build --platform linux/arm64 --push` of the four images, SSM command on the host (compose files, `.env` with registry, tag, password and the shell's overrides, `compose pull` and `up -d --no-build`), wait for `/api/health` on the CloudFront address and print it
 - [ ] 4.4 scripts/deploy-destroy.sh and the root scripts `deploy` and `deploy:destroy` in package.json
 - [ ] 4.5 docs/deploy.md: prerequisites (AWS login, Docker, Terraform), deploy, address, overrides, cost, `capacity:check` over an SSM port forward, destroy
-- [ ] 4.6 Check "Deploy ends with a healthy HTTPS address": `npm run deploy` with the user's AWS login
+- [ ] 4.6 Check "Deploy ends with a healthy HTTPS address": `npm run deploy` with the user's AWS login; then check "Deployed host has no key pair" with `aws ec2 describe-instances`
 - [ ] 4.7 Check "Redeploy keeps the tracked competitors": add a competitor at the CloudFront address, `npm run deploy` again, the competitor is listed
 - [ ] 4.8 Check "Destroy removes the deployment": only after the user agrees, `npm run deploy:destroy`, then `terraform state list` is empty

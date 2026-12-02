@@ -23,7 +23,11 @@ The infrastructure SHALL put one host behind a CloudFront distribution that serv
 
 #### Scenario: Host is reached without SSH
 - **WHEN** the infrastructure is planned
-- **THEN** the host has no key pair and its role allows SSM Session Manager and pulling from the project's image repositories
+- **THEN** the host's role allows SSM Session Manager and pulling from the project's image repositories
+
+#### Scenario: Deployed host has no key pair
+- **WHEN** the host has been deployed
+- **THEN** AWS reports no key pair on the instance
 
 ### Requirement: Database password is generated and kept out of the repository
 The infrastructure SHALL generate the PostgreSQL password and store it as an encrypted parameter that the host reads at deploy time.
