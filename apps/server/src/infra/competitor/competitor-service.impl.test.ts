@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { mockDeep, mockReset } from 'vitest-mock-extended';
 import { CompetitorAlreadyTrackedError, CompetitorNotTrackedError } from '../../domain/competitor/competitor-errors.js';
 import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
+import type { PollingSchedule } from '../../domain/polling/polling-schedule.js';
 import type { SnapshotService } from '../../domain/snapshot/snapshot-service.js';
 import { CompetitorServiceImpl } from './competitor-service.impl.js';
 
@@ -10,12 +11,14 @@ const FIRST_ADDED = new Date('2026-12-01T10:00:00.000Z');
 describe('CompetitorServiceImpl', () => {
   const competitors = mockDeep<CompetitorRepository>();
   const snapshots = mockDeep<SnapshotService>();
+  const schedule = mockDeep<PollingSchedule>();
   let service: CompetitorServiceImpl;
 
   beforeEach(() => {
     mockReset(competitors);
     mockReset(snapshots);
-    service = new CompetitorServiceImpl({ competitors, snapshots });
+    mockReset(schedule);
+    service = new CompetitorServiceImpl({ competitors, snapshots, schedule });
   });
 
   it('adds a new id', async () => {
@@ -76,6 +79,25 @@ describe('CompetitorServiceImpl', () => {
     expect(added.lastChange).toEqual(lastChange);
   });
 
+  it('Added competitor is polled: tells the polling schedule at once', async () => {
+    competitors.create.mockResolvedValueOnce({ id: 'acme-crm', createdAt: FIRST_ADDED });
+    snapshots.lastPolls.mockResolvedValueOnce([]);
+    snapshots.lastChanges.mockResolvedValueOnce([]);
+
+    await service.add({ id: 'acme-crm' });
+
+    expect(schedule.add).toHaveBeenCalledWith({ competitorId: 'acme-crm' });
+  });
+
+  it('does not tell the polling schedule of an id tracked now', async () => {
+    competitors.create.mockResolvedValueOnce(null);
+    competitors.update.mockResolvedValueOnce(null);
+
+    await expect(service.add({ id: 'acme-crm' })).rejects.toThrow();
+
+    expect(schedule.add).not.toHaveBeenCalled();
+  });
+
   it('refuses an id tracked now', async () => {
     competitors.create.mockResolvedValueOnce(null);
     competitors.update.mockResolvedValueOnce(null);
@@ -130,11 +152,13 @@ describe('CompetitorServiceImpl', () => {
     await service.remove({ id: 'acme-crm' });
 
     expect(competitors.delete).toHaveBeenCalledWith({ where: { id: 'acme-crm' } });
+    expect(schedule.remove).toHaveBeenCalledWith({ competitorId: 'acme-crm' });
   });
 
   it('refuses to remove an id not tracked', async () => {
     competitors.delete.mockResolvedValueOnce(false);
 
     await expect(service.remove({ id: 'acme-crm' })).rejects.toThrow(new CompetitorNotTrackedError({ id: 'acme-crm' }));
+    expect(schedule.remove).not.toHaveBeenCalled();
   });
 });

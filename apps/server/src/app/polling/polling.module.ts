@@ -15,6 +15,7 @@ import { LISTING_SOURCE, type ListingSource } from '../../domain/listing/listing
 import { PRICE_PARSER_FALLBACK, type PriceParserFallback } from '../../domain/listing/price-parser-fallback.js';
 import { COMPETITOR_POLL, type CompetitorPoll } from '../../domain/polling/competitor-poll.js';
 import { POLLING_LOOP, type PollingLoop } from '../../domain/polling/polling-loop.js';
+import { POLLING_SCHEDULE } from '../../domain/polling/polling-schedule.js';
 import {
   LISTING_STATE_REPOSITORY,
   type ListingStateRepository,
@@ -74,11 +75,22 @@ export class PollingModule {
   static register(req: RegisterPollingModuleRequest): DynamicModule {
     return {
       module: PollingModule,
+      /** The competitor service, in another module, tells the schedule of an add or remove. */
+      global: true,
       imports: [CompetitorRepositoryModule, SnapshotModule, ChangeSummaryRepositoryModule],
       providers: [
         { provide: POLLING_AUTO_START, useValue: req.autoStart ?? true },
-        { provide: CLOCK, useValue: req.clock ?? new SystemClock() },
-        { provide: SLEEPER, useValue: new TimerSleeper() },
+        {
+          provide: CLOCK,
+          inject: [SERVER_CONFIG],
+          useFactory: (config: ServerConfig) =>
+            req.clock ?? new SystemClock({ start: config.CLOCK_START, speed: config.CLOCK_SPEED }),
+        },
+        {
+          provide: SLEEPER,
+          inject: [SERVER_CONFIG],
+          useFactory: (config: ServerConfig) => new TimerSleeper({ speed: config.CLOCK_SPEED }),
+        },
         {
           provide: PRICE_PARSER_FALLBACK,
           useFactory: () => new NotImplementedPriceParserFallback(),
@@ -157,13 +169,14 @@ export class PollingModule {
             sleeper: Sleeper,
             logger: Logger,
             config: ServerConfig,
-          ) =>
-            new PollingLoopImpl(
+          ) => {
+            const requestsPerSecond = config.SOURCE_REQUESTS_PER_SECOND / config.POLL_INSTANCE_COUNT;
+            return new PollingLoopImpl(
               {
                 competitors,
                 snapshots,
                 poll,
-                limiter: new SpacedRateLimiter({ clock, sleeper }, { requestsPerSecond: config.SOURCE_REQUESTS_PER_SECOND }),
+                limiter: new SpacedRateLimiter({ clock, sleeper }, { requestsPerSecond }),
                 clock,
                 sleeper,
                 logger,
@@ -172,12 +185,20 @@ export class PollingModule {
                 intervalSeconds: config.POLL_INTERVAL_SECONDS,
                 deadlineSeconds: config.POLL_DEADLINE_SECONDS,
                 stuckMarginSeconds: config.POLL_STUCK_MARGIN_SECONDS,
+                instanceIndex: config.POLL_INSTANCE_INDEX,
+                instanceCount: config.POLL_INSTANCE_COUNT,
+                maxInFlight: config.POLL_MAX_IN_FLIGHT,
+                refreshSeconds: config.POLL_REFRESH_SECONDS,
+                reportSeconds: config.POLL_REPORT_SECONDS,
+                requestsPerSecond,
               },
-            ),
+            );
+          },
         },
+        { provide: POLLING_SCHEDULE, useExisting: POLLING_LOOP },
         PollingLifecycle,
       ],
-      exports: [POLLING_LOOP],
+      exports: [POLLING_LOOP, POLLING_SCHEDULE],
     };
   }
 }

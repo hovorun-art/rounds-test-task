@@ -35,6 +35,16 @@ describe('SpacedRateLimiter', () => {
     expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 250 });
   });
 
+  it('spaces the requests by the rate divided between instances', async () => {
+    const limiterOfOneOfFive = new SpacedRateLimiter({ clock, sleeper }, { requestsPerSecond: 5 / 2 });
+    await limiterOfOneOfFive.acquire();
+    sleepOnce();
+
+    await limiterOfOneOfFive.acquire();
+
+    expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 400 });
+  });
+
   it('acquire waits for the pause', async () => {
     limiter.pause({ seconds: 30 });
     sleepOnce();
@@ -63,5 +73,4 @@ describe('SpacedRateLimiter', () => {
 
     expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 250 });
   });
-
 });

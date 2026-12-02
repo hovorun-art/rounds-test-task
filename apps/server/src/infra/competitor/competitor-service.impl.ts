@@ -9,11 +9,14 @@ import type {
   RemoveCompetitorServiceRequest,
   RemoveCompetitorServiceResponse,
 } from '../../domain/competitor/competitor-service.js';
+import type { PollingSchedule } from '../../domain/polling/polling-schedule.js';
 import type { SnapshotService } from '../../domain/snapshot/snapshot-service.js';
 
 export interface CompetitorServiceImplDeps {
   competitors: CompetitorRepository;
   snapshots: SnapshotService;
+  /** Told at once of an add or remove, so this server polls the change without waiting for its refresh. */
+  schedule: PollingSchedule;
 }
 
 export class CompetitorServiceImpl implements CompetitorService {
@@ -27,6 +30,7 @@ export class CompetitorServiceImpl implements CompetitorService {
     if (!competitor) {
       throw new CompetitorAlreadyTrackedError({ id: req.id });
     }
+    this.d.schedule.add({ competitorId: competitor.id });
     const [[lastPoll], [lastChange]] = await Promise.all([
       this.d.snapshots.lastPolls({ competitorIds: [competitor.id] }),
       this.d.snapshots.lastChanges({ competitorIds: [competitor.id] }),
@@ -60,6 +64,7 @@ export class CompetitorServiceImpl implements CompetitorService {
     if (!(await this.d.competitors.delete({ where: { id: req.id } }))) {
       throw new CompetitorNotTrackedError({ id: req.id });
     }
+    this.d.schedule.remove({ competitorId: req.id });
   }
 
   private toContract(req: {

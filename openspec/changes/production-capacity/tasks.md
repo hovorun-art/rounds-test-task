@@ -33,15 +33,15 @@ Owns: apps/server/src/domain/snapshot/snapshot-partitions*, apps/server/src/infr
 
 Owns: apps/server/src/{domain,infra,app}/polling/** except competitor-poll.impl*, apps/server/src/infra/rate/**, apps/server/src/{domain,infra}/competitor/competitor-service*, apps/server/src/infra/time/** · Depends on: 1 · Done when: npm run check:full
 
-- [ ] 3.1 Test "A tracked competitor is polled", "A competitor polled within the interval is not polled again", "A competitor is polled again after the interval", "Never polled and longest waiting go first", "A removed competitor is not polled", "A competitor with a poll in progress is not polled again" (polling-loop.impl.test.ts)
-- [ ] 3.2 PollingLoopImpl as a dispatcher: in-memory schedule loaded at start and refreshed every configured period, the most overdue first at each free request of the limiter, no wait for polls in flight
-- [ ] 3.3 Test "A slow answer does not hold up others", "Polls in flight are capped", "Too many to fit the rate" (polling-loop.impl.test.ts)
-- [ ] 3.4 Test "A poll left by a crash is finished", "A late answer does not finish a swept poll" (polling-loop.impl.test.ts): the stuck sweep runs with the refresh
-- [ ] 3.5 Test "Added competitor is polled" (polling-loop.impl.test.ts and competitor-service.impl.test.ts): an add or remove on the same server updates its schedule at once through a domain port
-- [ ] 3.6 Test "Each instance polls its share", "One instance polls all" (polling-loop.impl.test.ts)
-- [ ] 3.7 Test "Requests are spaced by the rate", "A 429 pauses all polling", "A 429 retry is the same poll", "Still rate limited at the deadline" (polling-loop.impl.test.ts, spaced-rate-limiter.test.ts): the rate is the configured rate divided by the instance count
-- [ ] 3.8 Test "Budget report" (polling-loop.impl.test.ts) and the periodic log entry
-- [ ] 3.9 Clock with configured start and speed (infra/time) and a Sleeper that follows its speed, wired in app/polling/polling.module.ts and app.module providers it already owns
+- [x] 3.1 Test "A tracked competitor is polled", "A competitor polled within the interval is not polled again", "A competitor is polled again after the interval", "Never polled and longest waiting go first", "A removed competitor is not polled", "A competitor with a poll in progress is not polled again" (polling-loop.impl.test.ts)
+- [x] 3.2 PollingLoopImpl as a dispatcher: in-memory schedule loaded at start and refreshed every configured period, the most overdue first at each free request of the limiter, no wait for polls in flight
+- [x] 3.3 Test "A slow answer does not hold up others", "Polls in flight are capped", "Too many to fit the rate" (polling-loop.impl.test.ts)
+- [x] 3.4 Test "A poll left by a crash is finished", "A late answer does not finish a swept poll" (polling-loop.impl.test.ts): the stuck sweep runs with the refresh
+- [x] 3.5 Test "Added competitor is polled" (polling-loop.impl.test.ts and competitor-service.impl.test.ts): an add or remove on the same server updates its schedule at once through a domain port
+- [x] 3.6 Test "Each instance polls its share", "One instance polls all" (polling-loop.impl.test.ts)
+- [x] 3.7 Test "Requests are spaced by the rate", "A 429 pauses all polling", "A 429 retry is the same poll", "Still rate limited at the deadline" (polling-loop.impl.test.ts, spaced-rate-limiter.test.ts): the rate is the configured rate divided by the instance count
+- [x] 3.8 Test "Budget report" (polling-loop.impl.test.ts) and the periodic log entry
+- [x] 3.9 Clock with configured start and speed (infra/time) and a Sleeper that follows its speed, wired in app/polling/polling.module.ts and app.module providers it already owns
 
 ## 4. Capacity check workspace
 
