@@ -344,4 +344,35 @@ describe('CompetitorListPage', () => {
       expect(await listedIds()).toEqual(['acme-crm', 'orbit-hr']);
     });
   });
+
+  describe('last change', () => {
+    function aChangedCompetitor(id: string, hoursAgo: number): Competitor {
+      const fetchedAt = new Date(new Date(NOW).getTime() - hoursAgo * 3_600_000).toISOString();
+      return {
+        ...aCompetitor(id),
+        lastChange: { fetchedAt, summary: `${id} rewrote its pitch`, summaryStatus: 'DONE', changes: null },
+      };
+    }
+
+    it('Marks a change in the last 24 hours', async () => {
+      serveCompetitorList([aChangedCompetitor('acme-crm', 3), aChangedCompetitor('orbit-hr', 48)]);
+
+      renderPage();
+
+      const changedRow = within(await rowOf('acme-crm'));
+      expect(changedRow.getByText('Changed 3 hours ago')).toBeInTheDocument();
+      expect(changedRow.getByText('acme-crm rewrote its pitch')).toBeInTheDocument();
+      expect(within(await rowOf('orbit-hr')).queryByText(/^Changed/)).not.toBeInTheDocument();
+    });
+
+    it('Changed in 24h filter', async () => {
+      serveCompetitorList([aChangedCompetitor('acme-crm', 3), aChangedCompetitor('orbit-hr', 48), aCompetitor('zen')]);
+      renderPage();
+      await listedIds();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Changed in 24h' }));
+
+      expect(await listedIds()).toEqual(['acme-crm']);
+    });
+  });
 });

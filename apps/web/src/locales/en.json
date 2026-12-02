@@ -91,6 +91,7 @@
   "summary": {
     "aiMark": "AI",
     "pending": "Summary pending",
+    "kindShort": { "PRICE_CHANGED": "Price changed", "RENAMED": "Renamed" },
     "kind": {
       "PRICE_CHANGED": "Price changed from {{from}} to {{to}}",
       "RENAMED": "Renamed from {{from}} to {{to}}",

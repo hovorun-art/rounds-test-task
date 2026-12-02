@@ -59,7 +59,7 @@ Owns: apps/server/src/infra/summary/summarizer-loop*.ts, apps/server/src/infra/r
 
 Owns: apps/web/src/features/timeline/**, apps/web/src/features/competitors/** · Depends on: 1 · Done when: npm run check
 
-- [ ] 5.1 Test "An LLM summary line", "A code summary line", "A pending summary line", "Why there is no summary" (apps/web/src/features/timeline/summary-line.test.tsx)
-- [ ] 5.2 `SummaryLine` component from `summary`, `summaryStatus`, `changes`, `listing` and `previous`, texts from en.json, shown in the changed row of apps/web/src/features/timeline/timeline-item.tsx (apps/web/src/features/timeline/summary-line.tsx)
-- [ ] 5.3 Test "Marks a change in the last 24 hours", "Changed in 24h filter" (apps/web/src/features/competitors/competitor-list-page.test.tsx)
-- [ ] 5.4 The changed mark with the time and summary line of `lastChange`, and the "Changed in 24h" filter, on the boards' layout (apps/web/src/features/competitors/competitor-list-page.tsx, a `last-change-cell.tsx` reusing `SummaryLine`)
+- [x] 5.1 Test "An LLM summary line", "A code summary line", "A pending summary line", "Why there is no summary" (apps/web/src/features/timeline/summary-line.test.tsx)
+- [x] 5.2 `SummaryLine` component from `summary`, `summaryStatus`, `changes`, `listing` and `previous`, texts from en.json, shown in the changed row of apps/web/src/features/timeline/timeline-item.tsx (apps/web/src/features/timeline/summary-line.tsx)
+- [x] 5.3 Test "Marks a change in the last 24 hours", "Changed in 24h filter" (apps/web/src/features/competitors/competitor-list-page.test.tsx)
+- [x] 5.4 The changed mark with the time and summary line of `lastChange`, and the "Changed in 24h" filter, on the boards' layout (apps/web/src/features/competitors/competitor-list-page.tsx, a `last-change-cell.tsx` reusing `SummaryLine`)
