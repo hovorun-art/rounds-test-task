@@ -11,7 +11,6 @@ import type { ListingNormalizer } from '../../domain/listing/listing-normalizer.
 import type { ListingSource } from '../../domain/listing/listing-source.js';
 import type { ListingStateRepository, ListingStateRecord } from '../../domain/snapshot/listing-state-repository.js';
 import type { SnapshotFinish, SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
-import { RetentionImpl } from '../snapshot/retention.impl.js';
 import { CompetitorPollImpl } from './competitor-poll.impl.js';
 
 const STARTED = new Date('2026-12-01T10:00:00.000Z');
@@ -90,7 +89,7 @@ describe('CompetitorPollImpl', () => {
         clock,
         logger,
       },
-      { requestTimeoutSeconds: 10, deadlineSeconds: 60, retention: new RetentionImpl({ days: 90 }) },
+      { requestTimeoutSeconds: 10, deadlineSeconds: 60, retentionDays: 90 },
     );
     transaction.run.mockImplementationOnce(({ work }) => work());
     snapshots.create.mockResolvedValueOnce(aPoll());

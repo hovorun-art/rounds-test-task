@@ -1,8 +1,7 @@
-import type { Clock } from '@competitor-pulse/kernel';
+import { DAY_MS, type Clock } from '@competitor-pulse/kernel';
 import type { ChangeKind, Listing, PricePoint, Snapshot, SummaryStatus } from '@competitor-pulse/contracts';
 import { CompetitorNotTrackedError } from '../../domain/competitor/competitor-errors.js';
 import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
-import type { Retention } from '../../domain/snapshot/retention.js';
 import type { ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import {
   COMPARABLE_POLL,
@@ -37,8 +36,8 @@ export interface SnapshotServiceImplDeps {
 }
 
 export interface SnapshotServiceImplParams {
-  /** Every read looks no further back than the retention. */
-  retention: Retention;
+  /** The days of polls kept: every read looks no further back. */
+  retentionDays: number;
 }
 
 /** What a changed poll shows of its summary. */
@@ -320,7 +319,7 @@ export class SnapshotServiceImpl implements SnapshotService {
 
   /** The oldest start of a poll still kept. */
   private keptSince(): Date {
-    return this.p.retention.startBefore({ time: this.d.clock.now() });
+    return new Date(this.d.clock.now().getTime() - this.p.retentionDays * DAY_MS);
   }
 
   private async requireTracked(competitorId: string): Promise<void> {

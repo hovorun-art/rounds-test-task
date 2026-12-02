@@ -12,7 +12,6 @@ import { LISTING_STATE_REPOSITORY, type ListingStateRepository } from '../../dom
 import { SNAPSHOT_REPOSITORY, type SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
 import { PARTITION_JOB, type PartitionJob } from '../../domain/snapshot/partition-job.js';
 import { SNAPSHOT_PARTITIONS, type SnapshotPartitions } from '../../domain/snapshot/snapshot-partitions.js';
-import { RetentionImpl } from '../../infra/snapshot/retention.impl.js';
 import { SNAPSHOT_SERVICE } from '../../domain/snapshot/snapshot-service.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import { PartitionJobImpl } from '../../infra/snapshot/partition-job.impl.js';
@@ -73,7 +72,7 @@ export class PartitionLifecycle implements OnApplicationBootstrap, BeforeApplica
         new PartitionJobImpl(
           { partitions, clock, sleeper, logger },
           {
-            retention: new RetentionImpl({ days: config.HISTORY_RETENTION_DAYS }),
+            retentionDays: config.HISTORY_RETENTION_DAYS,
             daysAhead: config.PARTITION_DAYS_AHEAD,
             maxAttempts: config.PARTITION_MAX_ATTEMPTS,
             backoffSeconds: config.PARTITION_BACKOFF_SECONDS,
@@ -85,7 +84,7 @@ export class PartitionLifecycle implements OnApplicationBootstrap, BeforeApplica
       provide: CHANGE_HISTORY,
       inject: [SNAPSHOT_REPOSITORY, LISTING_STATE_REPOSITORY, SERVER_CONFIG],
       useFactory: (snapshots: SnapshotRepository, states: ListingStateRepository, config: ServerConfig) =>
-        new ChangeHistoryImpl({ snapshots, states }, { retention: new RetentionImpl({ days: config.HISTORY_RETENTION_DAYS }) }),
+        new ChangeHistoryImpl({ snapshots, states }, { retentionDays: config.HISTORY_RETENTION_DAYS }),
     },
     {
       provide: SNAPSHOT_SERVICE,
@@ -111,7 +110,7 @@ export class PartitionLifecycle implements OnApplicationBootstrap, BeforeApplica
       ) =>
         new SnapshotServiceImpl(
           { competitors, snapshots, states, summaries, classifier, history, clock },
-          { retention: new RetentionImpl({ days: config.HISTORY_RETENTION_DAYS }) },
+          { retentionDays: config.HISTORY_RETENTION_DAYS },
         ),
     },
   ],

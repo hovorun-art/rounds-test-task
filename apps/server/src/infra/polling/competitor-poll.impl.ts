@@ -1,6 +1,5 @@
-import type { Clock } from '@competitor-pulse/kernel';
+import { DAY_MS, type Clock } from '@competitor-pulse/kernel';
 import type { Logger } from '@competitor-pulse/service-kit';
-import type { Retention } from '../../domain/snapshot/retention.js';
 import type { DatabaseTransaction } from '../../domain/database/database-transaction.js';
 import type { ListingNormalizer } from '../../domain/listing/listing-normalizer.js';
 import type { ListingSource } from '../../domain/listing/listing-source.js';
@@ -42,7 +41,7 @@ export interface CompetitorPollImplParams {
   /** From the poll's start; no request starts later than the deadline minus the request timeout. */
   deadlineSeconds: number;
   /** The days of polls kept: the poll before is looked for no further back. */
-  retention: Retention;
+  retentionDays: number;
 }
 
 
@@ -230,7 +229,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
         ...COMPARABLE_POLL,
         competitorId: snapshot.competitorId,
         id: { lt: snapshot.id },
-        createdAt: { gte: this.p.retention.startBefore({ time: snapshot.createdAt }) },
+        createdAt: { gte: new Date(snapshot.createdAt.getTime() - this.p.retentionDays * DAY_MS) },
       },
       order: { by: 'id', direction: 'desc' },
       limit: 1,
