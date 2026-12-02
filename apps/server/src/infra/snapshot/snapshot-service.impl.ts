@@ -1,4 +1,4 @@
-import { DAY_MS, type Clock } from '@competitor-pulse/kernel';
+import { UtcDaysImpl, type Clock } from '@competitor-pulse/kernel';
 import type { ChangeKind, Listing, PricePoint, Snapshot, SummaryStatus } from '@competitor-pulse/contracts';
 import { CompetitorNotTrackedError } from '../../domain/competitor/competitor-errors.js';
 import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
@@ -56,6 +56,7 @@ interface SummaryStateRequest {
 const PAGE_SIZE = 100;
 
 export class SnapshotServiceImpl implements SnapshotService {
+  private readonly days = new UtcDaysImpl();
   constructor(
     private readonly d: SnapshotServiceImplDeps,
     private readonly p: SnapshotServiceImplParams,
@@ -319,7 +320,7 @@ export class SnapshotServiceImpl implements SnapshotService {
 
   /** The oldest start of a poll still kept. */
   private keptSince(): Date {
-    return new Date(this.d.clock.now().getTime() - this.p.retentionDays * DAY_MS);
+    return this.days.before({ time: this.d.clock.now(), days: this.p.retentionDays });
   }
 
   private async requireTracked(competitorId: string): Promise<void> {

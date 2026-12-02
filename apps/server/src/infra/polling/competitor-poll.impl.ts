@@ -1,4 +1,4 @@
-import { DAY_MS, type Clock } from '@competitor-pulse/kernel';
+import { UtcDaysImpl, type Clock } from '@competitor-pulse/kernel';
 import type { Logger } from '@competitor-pulse/service-kit';
 import type { DatabaseTransaction } from '../../domain/database/database-transaction.js';
 import type { ListingNormalizer } from '../../domain/listing/listing-normalizer.js';
@@ -57,6 +57,7 @@ interface Asked {
 
 
 export class CompetitorPollImpl implements CompetitorPoll {
+  private readonly days = new UtcDaysImpl();
   constructor(
     private readonly d: CompetitorPollImplDeps,
     private readonly p: CompetitorPollImplParams,
@@ -229,7 +230,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
         ...COMPARABLE_POLL,
         competitorId: snapshot.competitorId,
         id: { lt: snapshot.id },
-        createdAt: { gte: new Date(snapshot.createdAt.getTime() - this.p.retentionDays * DAY_MS) },
+        createdAt: { gte: this.days.before({ time: snapshot.createdAt, days: this.p.retentionDays }) },
       },
       order: { by: 'id', direction: 'desc' },
       limit: 1,

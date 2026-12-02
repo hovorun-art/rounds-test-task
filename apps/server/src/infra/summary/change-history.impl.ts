@@ -1,5 +1,5 @@
 import type { Listing } from '@competitor-pulse/contracts';
-import { DAY_MS } from '@competitor-pulse/kernel';
+import { UtcDaysImpl } from '@competitor-pulse/kernel';
 import type { ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import {
   COMPARABLE_POLL,
@@ -36,6 +36,7 @@ const CHANGE_WINDOW = 50;
  * older ones were deleted, and a value seen only in them counts as new.
  */
 export class ChangeHistoryImpl implements ChangeHistory {
+  private readonly days = new UtcDaysImpl();
   constructor(
     private readonly d: ChangeHistoryImplDeps,
     private readonly p: ChangeHistoryImplParams,
@@ -44,7 +45,7 @@ export class ChangeHistoryImpl implements ChangeHistory {
   async read(req: ReadChangeHistoryRequest): Promise<ReadChangeHistoryResponse> {
     const competitorIds = [...new Set(req.changes.map((change) => change.snapshot.competitorId))];
     const oldestStart = Math.min(...req.changes.map((change) => change.snapshot.createdAt.getTime()));
-    const createdAt = { gte: new Date(oldestStart - this.p.retentionDays * DAY_MS) };
+    const createdAt = { gte: this.days.before({ time: new Date(oldestStart), days: this.p.retentionDays }) };
     const [changed, first] = await Promise.all([
       this.d.snapshots.find({
         where: {

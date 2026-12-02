@@ -10,4 +10,10 @@ describe('UtcDaysImpl', () => {
   ])('the next midnight after %s is %s', (time, midnight) => {
     expect(new UtcDaysImpl().nextMidnight({ time: new Date(time) })).toEqual(new Date(midnight));
   });
+
+  it('the time ninety days before keeps the time of day', () => {
+    expect(new UtcDaysImpl().before({ time: new Date('2026-12-02T13:45:10.000Z'), days: 90 })).toEqual(
+      new Date('2026-09-03T13:45:10.000Z'),
+    );
+  });
 });
