@@ -4,14 +4,14 @@
 
 Owns: compose.yaml, compose.aws.yaml, tests/system-e2e/compose-config.int.test.ts, tests/system-e2e/turbo.json · Depends on: none · Done when: npm run check
 
-- [ ] 1.1 Test "Database password is overridden" (tests/system-e2e/compose-config.int.test.ts)
-- [ ] 1.2 Test "Local password stays the default" (tests/system-e2e/compose-config.int.test.ts)
-- [ ] 1.3 `POSTGRES_PASSWORD` with the default `competitor_pulse` for postgres and the server's `DATABASE_URL` in compose.yaml
-- [ ] 1.4 Test "Cloud services use the registry images" (tests/system-e2e/compose-config.int.test.ts)
-- [ ] 1.5 Test "Only the web app is published" (tests/system-e2e/compose-config.int.test.ts)
-- [ ] 1.6 Test "Database survives a redeploy" (tests/system-e2e/compose-config.int.test.ts)
-- [ ] 1.7 Test "Cloud overrides reach the server" (tests/system-e2e/compose-config.int.test.ts)
-- [ ] 1.8 compose.aws.yaml: `image: ${REGISTRY}/<service>:${TAG}` per built service, ports reset (`!reset`) except web `80:8080`, postgres on a named volume; compose.aws.yaml added to the inputs in tests/system-e2e/turbo.json
+- [x] 1.1 Test "Database password is overridden" (tests/system-e2e/compose-config.int.test.ts)
+- [x] 1.2 Test "Local password stays the default" (tests/system-e2e/compose-config.int.test.ts)
+- [x] 1.3 `POSTGRES_PASSWORD` with the default `competitor_pulse` for postgres and the server's `DATABASE_URL` in compose.yaml
+- [x] 1.4 Test "Cloud services use the registry images" (tests/system-e2e/compose-config.int.test.ts)
+- [x] 1.5 Test "Only the web app is published" (tests/system-e2e/compose-config.int.test.ts)
+- [x] 1.6 Test "Database survives a redeploy" (tests/system-e2e/compose-config.int.test.ts)
+- [x] 1.7 Test "Cloud overrides reach the server" (tests/system-e2e/compose-config.int.test.ts)
+- [x] 1.8 compose.aws.yaml: `image: ${REGISTRY}/<service>:${TAG}` per built service, ports reset (`!reset`) except web `80:8080`, postgres on a named volume; compose.aws.yaml added to the inputs in tests/system-e2e/turbo.json
 
 ## 2. Web app security and cache headers
 

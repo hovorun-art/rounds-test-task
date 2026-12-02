@@ -5,12 +5,24 @@ import { parseEnv, promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
 const composeFile = resolve(import.meta.dirname, '../../compose.yaml');
+const cloudFiles = [composeFile, resolve(import.meta.dirname, '../../compose.aws.yaml')];
+const cloudImages = { REGISTRY: '123456789012.dkr.ecr.eu-central-1.amazonaws.com/competitor-pulse', TAG: 'abc1234' };
 const devEnvFile = resolve(import.meta.dirname, '../../apps/server/dev.env');
 
-async function resolveCompose(overrides: Record<string, string> = {}, profiles: string[] = []) {
-  const noOverrides = { COMPOSE_PROJECT_NAME: '', LISTING_SOURCE_BASE_URL: '', LLM_BASE_URL: '', LLM_API_KEY: '', LLM_MODEL: '' };
+async function resolveCompose(overrides: Record<string, string> = {}, profiles: string[] = [], files = [composeFile]) {
+  const noOverrides = {
+    COMPOSE_PROJECT_NAME: '',
+    LISTING_SOURCE_BASE_URL: '',
+    LLM_BASE_URL: '',
+    LLM_API_KEY: '',
+    LLM_MODEL: '',
+    POSTGRES_PASSWORD: '',
+    REGISTRY: '',
+    TAG: '',
+  };
   const profileArgs = profiles.flatMap((profile) => ['--profile', profile]);
-  const args = ['compose', '-f', composeFile, '--env-file', '/dev/null', ...profileArgs, 'config', '--format', 'json'];
+  const fileArgs = files.flatMap((file) => ['-f', file]);
+  const args = ['compose', ...fileArgs, '--env-file', '/dev/null', ...profileArgs, 'config', '--format', 'json'];
   // The clock variables of a capacity run are unset rather than emptied: an empty one would resolve to "", not null.
   const shell = { ...process.env };
   delete shell.CLOCK_START;
@@ -127,5 +139,66 @@ describe('compose config', () => {
     // A pass-through variable with no value in the shell is left unset in the container (null in the resolved config).
     expect(server.environment).toMatchObject({ CLOCK_START: null, CLOCK_SPEED: null });
     expect(source.environment).toMatchObject({ CLOCK_START: null, CLOCK_SPEED: null });
+  });
+
+  it('Database password is overridden', async () => {
+    const { postgres, server } = (await resolveCompose({ POSTGRES_PASSWORD: 's3cret-pass' })).services;
+
+    expect(postgres.environment.POSTGRES_PASSWORD).toBe('s3cret-pass');
+    expect(server.environment.DATABASE_URL).toBe(
+      'postgresql://competitor_pulse:s3cret-pass@postgres:5432/competitor_pulse',
+    );
+  });
+
+  it('Local password stays the default', async () => {
+    const { postgres, server } = (await resolveCompose()).services;
+
+    expect(postgres.environment.POSTGRES_PASSWORD).toBe('competitor_pulse');
+    expect(server.environment.DATABASE_URL).toBe(
+      'postgresql://competitor_pulse:competitor_pulse@postgres:5432/competitor_pulse',
+    );
+  });
+
+  it('Cloud services use the registry images', async () => {
+    const { services } = await resolveCompose(cloudImages, [], cloudFiles);
+
+    expect(services).toMatchObject({
+      server: { image: `${cloudImages.REGISTRY}/server:abc1234` },
+      web: { image: `${cloudImages.REGISTRY}/web:abc1234` },
+      'listing-source': { image: `${cloudImages.REGISTRY}/listing-source:abc1234` },
+      'mock-llm': { image: `${cloudImages.REGISTRY}/mock-llm:abc1234` },
+    });
+  });
+
+  it('Only the web app is published', async () => {
+    const { services } = await resolveCompose(cloudImages, [], cloudFiles);
+
+    expect(services.web.ports).toEqual([expect.objectContaining({ target: 8080, published: '80' })]);
+    expect(services.postgres.ports).toBeUndefined();
+    expect(services.server.ports).toBeUndefined();
+    expect(services['listing-source'].ports).toBeUndefined();
+    expect(services['mock-llm'].ports).toBeUndefined();
+  });
+
+  it('Database survives a redeploy', async () => {
+    const compose = await resolveCompose(cloudImages, [], cloudFiles);
+
+    expect(compose.services.postgres.volumes).toEqual([
+      expect.objectContaining({ type: 'volume', source: 'postgres-data', target: '/var/lib/postgresql' }),
+    ]);
+    expect(Object.keys(compose.volumes)).toEqual(['postgres-data']);
+  });
+
+  it('Cloud overrides reach the server', async () => {
+    const overrides = {
+      LISTING_SOURCE_BASE_URL: 'http://other-source:9000',
+      LLM_BASE_URL: 'https://llm.example.com/v1',
+      LLM_API_KEY: 'sk-test',
+      LLM_MODEL: 'big-model',
+    };
+
+    const { server } = (await resolveCompose({ ...cloudImages, ...overrides }, [], cloudFiles)).services;
+
+    expect(server.environment).toMatchObject(overrides);
   });
 });
