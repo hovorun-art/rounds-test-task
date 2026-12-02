@@ -141,7 +141,9 @@ describe('PrismaSnapshotRepository', () => {
     });
 
     it('refuses a poll on a day that has no partition', async () => {
-      await expect(repository.create({ competitorId: 'acme-crm', startedAt: at('2040-01-01T09:00:00Z') })).rejects.toThrow();
+      await expect(repository.create({ competitorId: 'acme-crm', startedAt: at('2040-01-01T09:00:00Z') })).rejects.toThrow(
+        /no partition of relation/,
+      );
     });
 
     it('stores nothing for a competitor that never existed', async () => {
@@ -212,6 +214,19 @@ describe('PrismaSnapshotRepository', () => {
       expect(await repository.find({ where: { competitorId: 'acme-crm' } })).toEqual([
         expect.objectContaining({ outcome: 'FAILED', fetchedAt: at('2026-12-01T10:00:00Z') }),
       ]);
+    });
+
+    it('update refuses a state that was deleted', async () => {
+      const state = await raw.listingState.create({ data: { competitorId: 'acme-crm', hash: 'h1', raw: {} } });
+      await raw.$executeRaw`DELETE FROM listing_states WHERE id = ${state.id}`;
+      const poll = await polling('acme-crm');
+
+      const finish = repository.update({
+        where: { id: poll.id, status: 'POLLING' },
+        data: listedAt('2026-12-01T10:00:00Z', { changed: true, stateId: state.id }),
+      });
+
+      await expect(finish).rejects.toThrow(/snapshots_state_id_fkey/);
     });
 
     it('leaves a deleted poll as it was', async () => {

@@ -34,10 +34,12 @@ describe('the snapshot_partitions migration', () => {
     for (const name of earlier) await applyMigration(name);
     await sql(`
       INSERT INTO competitors (id, updated_at) VALUES ('acme-crm', now());
-      INSERT INTO snapshots (competitor_id, status, changed, created_at, updated_at, deleted_at) VALUES
-        ('acme-crm', 'POLLED', true, '2026-11-20 10:00:00', now(), NULL),
-        ('acme-crm', 'POLLED', false, '2026-11-20 10:15:00', now(), NULL),
-        ('acme-crm', 'POLLED', true, '2026-12-01 09:00:00', now(), now());
+      INSERT INTO listing_states (id, competitor_id, hash, raw, updated_at) VALUES (1, 'acme-crm', 'h1', '{}', now());
+      INSERT INTO snapshots (competitor_id, status, outcome, failure, state_id, fetched_at, changed, created_at, updated_at, deleted_at) VALUES
+        ('acme-crm', 'POLLED', 'LISTED', NULL, 1, '2026-11-20 10:00:05', true, '2026-11-20 10:00:00', now(), NULL),
+        ('acme-crm', 'POLLED', 'FAILED', 'TIMEOUT', NULL, '2026-11-20 10:15:03', false, '2026-11-20 10:15:00', now(), NULL),
+        ('acme-crm', 'POLLED', 'NOT_LISTED', NULL, NULL, '2026-12-01 09:00:07', true, '2026-12-01 09:00:00', now(), now()),
+        ('acme-crm', 'POLLING', NULL, NULL, NULL, NULL, NULL, now(), now(), NULL);
       INSERT INTO change_summaries (snapshot_id, status, updated_at) VALUES (3, 'DONE', now());
     `);
     await applyMigration(PARTITIONS_MIGRATION);
@@ -47,14 +49,24 @@ describe('the snapshot_partitions migration', () => {
     await container.stop();
   });
 
-  it('No row is lost: every poll keeps its id, its start and its flags', async () => {
-    expect(await sql("SELECT id, competitor_id, status, changed, created_at, deleted_at IS NOT NULL FROM snapshots ORDER BY id")).toBe(
+  it('No row is lost: every poll keeps its id, its start, its answer and its flags', async () => {
+    expect(
+      await sql(
+        'SELECT id, competitor_id, status, outcome, failure, state_id, fetched_at, changed, created_at, deleted_at IS NOT NULL FROM snapshots WHERE id <= 3 ORDER BY id',
+      ),
+    ).toBe(
       [
-        '1|acme-crm|POLLED|t|2026-11-20 10:00:00|f',
-        '2|acme-crm|POLLED|f|2026-11-20 10:15:00|f',
-        '3|acme-crm|POLLED|t|2026-12-01 09:00:00|t',
+        '1|acme-crm|POLLED|LISTED||1|2026-11-20 10:00:05|t|2026-11-20 10:00:00|f',
+        '2|acme-crm|POLLED|FAILED|TIMEOUT||2026-11-20 10:15:03|f|2026-11-20 10:15:00|f',
+        '3|acme-crm|POLLED|NOT_LISTED|||2026-12-01 09:00:07|t|2026-12-01 09:00:00|t',
       ].join('\n'),
     );
+  });
+
+  it('keeps a poll started today in the partition of today', async () => {
+    const today = await sql("SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY_MM_DD')");
+
+    expect(await sql('SELECT tableoid::regclass::text FROM snapshots WHERE id = 4')).toBe(`snapshots_${today}`);
   });
 
   it('makes a partition for every day with polls and for exactly today and the 7 days after it', async () => {
@@ -74,14 +86,19 @@ describe('the snapshot_partitions migration', () => {
       `BEGIN; INSERT INTO snapshots (competitor_id, status, created_at, updated_at) VALUES ('acme-crm', 'POLLING', '${today} 12:00:00', now()) RETURNING id, tableoid::regclass::text; ROLLBACK;`,
     );
 
-    expect(row).toContain(`4|snapshots_${today.replaceAll('-', '_')}`);
+    expect(row).toContain(`5|snapshots_${today.replaceAll('-', '_')}`);
   });
 
-  it('copies the start of each poll into its summary and keeps the summary tied to the poll', async () => {
+  it('copies the start into the summary', async () => {
     expect(await sql('SELECT snapshot_id, snapshot_created_at FROM change_summaries')).toBe('3|2026-12-01 09:00:00');
-    await expect(
-      sql("INSERT INTO change_summaries (snapshot_id, snapshot_created_at, status, updated_at) VALUES (3, '2026-12-01 09:00:01', 'DONE', now())"),
-    ).rejects.toThrow();
+  });
+
+  it('refuses a summary pointing at another start', async () => {
+    const insert = sql(
+      "INSERT INTO change_summaries (snapshot_id, snapshot_created_at, status, updated_at) VALUES (3, '2026-12-01 09:00:01', 'DONE', now())",
+    );
+
+    await expect(insert).rejects.toThrow(/change_summaries_snapshot_id_snapshot_created_at_fkey/);
   });
 
   it('keys a poll by its id and its start', async () => {

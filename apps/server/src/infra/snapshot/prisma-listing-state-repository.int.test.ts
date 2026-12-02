@@ -186,14 +186,5 @@ describe('PrismaListingStateRepository', () => {
       expect(renewed).toEqual({ ...state, id: expect.any(Number) });
       expect(renewed!.id).not.toBe(state!.id);
     });
-
-    it('refuses a poll that saves on a state deleted under it', async () => {
-      const state = await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
-      await deleteState(state!.id);
-
-      const save = raw.snapshot.create({ data: { competitorId: 'acme-crm', status: 'POLLED', stateId: state!.id } });
-
-      await expect(save).rejects.toThrow();
-    });
   });
 });

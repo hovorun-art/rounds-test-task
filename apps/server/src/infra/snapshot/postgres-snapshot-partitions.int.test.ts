@@ -34,6 +34,7 @@ describe('PostgresSnapshotPartitions', () => {
 
   beforeEach(async () => {
     await database.empty();
+    await dropDaysOfTheTests();
     await raw.competitor.createMany({ data: [{ id: 'acme-crm' }, { id: 'ferry-pay' }] });
   });
 
@@ -66,12 +67,32 @@ describe('PostgresSnapshotPartitions', () => {
 
   const pollCount = () => raw.snapshot.count();
   const summaryCount = () => raw.changeSummary.count();
-  const partitionDays = async () =>
+  const partitionNames = async (like: string) =>
     (
       await raw.$queryRaw<{ name: string }[]>`
         SELECT c.relname AS name FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
-        WHERE i.inhparent = 'snapshots'::regclass AND c.relname LIKE 'snapshots_2026_09_%' ORDER BY c.relname`
+        WHERE i.inhparent = 'snapshots'::regclass AND c.relname LIKE ${like} ORDER BY c.relname`
     ).map(({ name }) => name);
+  const partitionDays = () => partitionNames('snapshots_2026_09_%');
+
+  /** Emptying the tables keeps the partitions, so the days the tests make or expire are dropped before each test. */
+  const dropDaysOfTheTests = () =>
+    raw.$executeRawUnsafe(`
+      DO $$ DECLARE name text; BEGIN
+        FOR name IN SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+          WHERE i.inhparent = 'snapshots'::regclass AND (c.relname LIKE 'snapshots_2026_09_%' OR c.relname LIKE 'snapshots_2030_%')
+        LOOP EXECUTE format('DROP TABLE %I', name); END LOOP;
+      END $$`);
+
+  /** Runs `during` while another connection holds the advisory lock the partition changes take. */
+  const whileTheLockIsHeld = (during: () => Promise<void>) =>
+    raw.$transaction(
+      async (transaction) => {
+        await transaction.$executeRawUnsafe('SELECT pg_advisory_xact_lock(727401)');
+        await during();
+      },
+      { timeout: 30_000 },
+    );
 
   describe('making days', () => {
     it('Polls are stored on any day: makes every missing day up to the days ahead', async () => {
@@ -98,6 +119,27 @@ describe('PostgresSnapshotPartitions', () => {
 
       expect(results.flatMap(({ made }) => made).sort()).toEqual(['2030-09-01', '2030-09-02']);
     });
+  });
+
+  describe('a lock held by another process', () => {
+    it('makes nothing when the lock stays held', async () => {
+      await whileTheLockIsHeld(async () => {
+        await expect(partitions.makeDays({ today: at('2030-03-01T10:00:00Z'), daysAhead: 2 })).rejects.toThrow();
+      });
+
+      expect(await partitionNames('snapshots_2030_%')).toEqual([]);
+    }, 20_000);
+
+    it('drops nothing when the lock stays held', async () => {
+      await aPoll({ startedAt: '2026-09-02T10:00:00Z' });
+
+      await whileTheLockIsHeld(async () => {
+        await expect(partitions.expireDays({ before: END_OF_DAY_2 })).rejects.toThrow();
+      });
+
+      expect(await partitionDays()).toEqual(['snapshots_2026_09_02']);
+      expect(await pollCount()).toBe(1);
+    }, 20_000);
   });
 
   describe('expiring days', () => {
@@ -142,6 +184,14 @@ describe('PostgresSnapshotPartitions', () => {
 
       expect(results.flatMap(({ expired }) => expired)).toEqual(['2026-09-02']);
       expect(await partitionDays()).not.toContain('snapshots_2026_09_02');
+    });
+
+    it('keeps the summary of a poll started exactly at the next midnight', async () => {
+      const kept = await aPoll({ startedAt: '2026-09-03T00:00:00Z' });
+
+      await partitions.expireDays({ before: END_OF_DAY_2 });
+
+      expect(await raw.changeSummary.findMany()).toEqual([expect.objectContaining({ id: kept.summary.id })]);
     });
 
     it('Summary deleted with its poll', async () => {
@@ -193,17 +243,33 @@ describe('PostgresSnapshotPartitions', () => {
     const OLD = '2026-08-01T00:00:00Z';
     const RETENTION_START = at('2026-09-03T00:00:00Z');
 
-    it('Unused listing states are deleted, and A used listing state is kept', async () => {
+    it('Unused listing states are deleted', async () => {
       await aState('unused', OLD);
-      const used = await aState('used', OLD);
       const recent = await aState('recent', '2026-09-05T00:00:00Z');
-      await aPoll({ startedAt: '2026-09-04T10:00:00Z', stateId: used.id });
 
       const result = await partitions.deleteUnusedStates({ before: RETENTION_START });
 
       expect(result).toEqual({ deleted: 1 });
-      const left = await raw.listingState.findMany({ orderBy: { id: 'asc' } });
-      expect(left.map((state) => state.id)).toEqual([used.id, recent.id]);
+      expect((await raw.listingState.findMany()).map((state) => state.id)).toEqual([recent.id]);
+    });
+
+    it('A used listing state is kept', async () => {
+      const used = await aState('used', OLD);
+      await aPoll({ startedAt: '2026-09-04T10:00:00Z', stateId: used.id });
+
+      const result = await partitions.deleteUnusedStates({ before: RETENTION_START });
+
+      expect(result).toEqual({ deleted: 0 });
+      expect((await raw.listingState.findMany()).map((state) => state.id)).toEqual([used.id]);
+    });
+
+    it('keeps a state created exactly at the time', async () => {
+      const boundary = await aState('boundary', '2026-09-03T00:00:00Z');
+
+      const result = await partitions.deleteUnusedStates({ before: RETENTION_START });
+
+      expect(result).toEqual({ deleted: 0 });
+      expect((await raw.listingState.findMany()).map((state) => state.id)).toEqual([boundary.id]);
     });
 
     it('deletes a state only an expired day used, after that day is dropped', async () => {
