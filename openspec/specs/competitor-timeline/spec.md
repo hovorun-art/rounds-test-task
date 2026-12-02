@@ -6,7 +6,7 @@ Shows one competitor's polls newest first, through the API and the timeline view
 ## Requirements
 
 ### Requirement: List the polls of a competitor
-`GET /api/competitors/:id/snapshots` SHALL answer `200` with the finished polls of a tracked competitor, newest first, one page at a time with older pages through `before` (a finish time), each as `{ "id", "fetchedAt", "outcome", "changed", "listing", "failure", "previous", "summary", "summaryStatus", "changes" }`, and `404` with code `NOT_FOUND` for an id not tracked now.
+`GET /api/competitors/:id/snapshots` SHALL answer `200` with the kept finished polls of a tracked competitor, newest first, one page at a time with older pages through `before` (a finish time), each as `{ "id", "fetchedAt", "outcome", "changed", "listing", "failure", "previous", "summary", "summaryStatus", "changes" }`, and `404` with code `NOT_FOUND` for an id not tracked now.
 
 #### Scenario: Polls newest first
 - **WHEN** `acme-crm` has three finished polls
@@ -45,8 +45,8 @@ Shows one competitor's polls newest first, through the API and the timeline view
 - **THEN** the answer is `404` with code `NOT_FOUND`
 
 #### Scenario: History comes back with the id
-- **WHEN** `acme-crm` was polled, removed and added again
-- **THEN** its polls from before the removal are listed
+- **WHEN** `acme-crm` was polled, removed and added again within the retention
+- **THEN** its kept polls from before the removal are listed
 
 #### Scenario: Invalid query is refused
 - **WHEN** `before` is not an ISO 8601 time or `changed` is neither `true` nor `false`
@@ -71,6 +71,10 @@ Shows one competitor's polls newest first, through the API and the timeline view
 #### Scenario: An unchanged poll has no summary state
 - **WHEN** a poll of `acme-crm` did not change
 - **THEN** it has `summary`, `summaryStatus` and `changes` `null`
+
+#### Scenario: Expired polls are not listed
+- **WHEN** some polls of `acme-crm` are older than the retention and were deleted
+- **THEN** the oldest page ends at its oldest kept poll
 
 ### Requirement: Price history of a competitor
 `GET /api/competitors/:id/prices` SHALL answer `200` with the price of a tracked competitor at its first listed or not-listed poll and at every later poll where its price or listed state changed, oldest first, each as `{ "fetchedAt", "price" }` with `price` `null` when not listed, and `404` with code `NOT_FOUND` for an id not tracked now.
@@ -176,3 +180,18 @@ The web app SHALL show a competitor's timeline at its own address, matching the 
 #### Scenario: Why there is no summary
 - **WHEN** a changed poll's summary ended unavailable, unusable or at the cap
 - **THEN** its row says "LLM unavailable", "LLM answer unusable" or "daily LLM limit reached" next to the full field diff
+
+### Requirement: History starts at the oldest kept poll
+The previous poll, the price history and the current listing SHALL be read from the kept polls only, as if the competitor's history began at its oldest kept poll.
+
+#### Scenario: Since starts at the oldest kept poll
+- **WHEN** the title of `acme-crm` has not changed since a poll older than the retention
+- **THEN** `since.title` of its current listing is the `fetchedAt` of its oldest kept poll
+
+#### Scenario: Price history starts at the oldest kept poll
+- **WHEN** the polls of `acme-crm` older than the retention were deleted
+- **THEN** its first price point is the price at its oldest kept listed or not-listed poll
+
+#### Scenario: Previous across a long gap
+- **WHEN** `acme-crm` had failed polls for days within the retention and then changed its price
+- **THEN** the changed poll is marked changed and its `previous` is its last listed poll before the gap
