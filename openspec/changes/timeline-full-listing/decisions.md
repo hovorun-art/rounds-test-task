@@ -1,0 +1,6 @@
+- 2026-12-03 Implement only the updated "2 · Competitor timeline" board of the Claude Design canvas; the other boards did not change - why: a diff against the archived design showed only Timeline.dc.html differs; instead of: re-implementing all boards; by: agent (technical)
+- 2026-12-03 Skip the 360px mobile boards - why: the user said mobile is not done; instead of: making the pages responsive to 360px; by: user
+- 2026-12-03 Leave out the promo banner field and the "only the promo banner changed" row - why: the listing has no promo banner and the timeline spec already excludes it; instead of: storing it; by: agent (convention)
+- 2026-12-03 Keep the updated board as design/Timeline.dc.html in this change - why: the timeline spec points at the boards in design/, and the old copy sits in the archived listing-polling change; instead of: linking the canvas only; by: agent (technical)
+- 2026-12-03 A run of one unchanged poll shows only its card, without the "0 earlier polls" fold - why: an empty fold says nothing; instead of: a fold with zero polls; by: agent (convention)
+- 2026-12-03 Build sequentially - why: a small change in one web feature; instead of: parallel groups; by: user
