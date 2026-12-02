@@ -82,6 +82,25 @@ describe('CompetitorListSchema', () => {
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([[0, 'lastChange', 'summaryStatus']]);
   });
 
+  it.each([
+    ['a null summary status', { summaryStatus: null }, [0, 'lastChange', 'summaryStatus']],
+    ['an unknown change kind', { changes: ['PRICE_DOUBLED'] }, [0, 'lastChange', 'changes', 0]],
+    ['a fetchedAt that is not UTC', { fetchedAt: '2026-12-01T12:15:00+02:00' }, [0, 'lastChange', 'fetchedAt']],
+  ])('rejects a last change with %s', (_case, override, path) => {
+    const lastChange = { fetchedAt: '2026-12-01T10:15:00.000Z', summary: null, summaryStatus: 'PENDING', changes: null };
+
+    const result = CompetitorListSchema.safeParse([
+      {
+        id: 'acme-crm',
+        createdAt: '2026-12-01T10:00:00.000Z',
+        lastPoll: null,
+        lastChange: { ...lastChange, ...override },
+      },
+    ]);
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([path]);
+  });
+
   it('accepts an empty list', () => {
     expect(CompetitorListSchema.parse([])).toEqual([]);
   });
@@ -105,22 +124,23 @@ describe('CompetitorListSchema', () => {
   });
 
   it.each([
-    ['an unknown outcome', { fetchedAt: '2026-12-01T10:15:00.000Z', outcome: 'GONE', failure: null }],
+    [
+      'an unknown outcome',
+      { fetchedAt: '2026-12-01T10:15:00.000Z', outcome: 'GONE', failure: null },
+      [0, 'lastPoll', 'outcome'],
+    ],
     [
       'an unknown failure',
-      {
-        fetchedAt: '2026-12-01T10:15:00.000Z',
-        outcome: 'FAILED',
-        failure: 'BROKEN',
-      },
+      { fetchedAt: '2026-12-01T10:15:00.000Z', outcome: 'FAILED', failure: 'BROKEN' },
+      [0, 'lastPoll', 'failure'],
     ],
-    ['no last poll at all', undefined],
-  ])('rejects %s', (_case, lastPoll) => {
+    ['no last poll at all', undefined, [0, 'lastPoll']],
+  ])('rejects %s', (_case, lastPoll, path) => {
     const result = CompetitorListSchema.safeParse([
       { id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll, lastChange: null },
     ]);
 
-    expect(result.error?.issues.map((issue) => issue.path[1])).toEqual(['lastPoll']);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([path]);
   });
 
   it.each([

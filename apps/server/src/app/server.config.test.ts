@@ -75,10 +75,20 @@ describe('ServerConfigSchema', () => {
     ['LLM_CONCURRENCY', '0'],
     ['LLM_CALLS_PER_MINUTE', 'many'],
     ['LLM_ANSWER_MAX_LENGTH', '0'],
+    ['LLM_LEASE_SECONDS', '0'],
+    ['LLM_LEASE_SECONDS', 'long'],
+    ['LLM_BACKOFF_SECONDS', '0'],
+    ['LLM_BACKOFF_MAX_SECONDS', '-1'],
+    ['LLM_RATE_LIMIT_STREAK', '0'],
+    ['LLM_RATE_LIMIT_PAUSE_SECONDS', 'soon'],
+    ['LLM_CAP_MAX_AGE_HOURS', '0'],
+    ['LLM_ASKED_LENGTH', '-5'],
+    ['LLM_FIELD_MAX_LENGTH', '0'],
+    ['LLM_TICK_SECONDS', 'often'],
   ])('refuses %s set to %s', (variable, value) => {
     const result = ServerConfigSchema.safeParse({ ...validEnv, [variable]: value });
 
-    expect(result.error?.issues.map((issue) => issue.path)).toContainEqual([variable]);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([[variable]]);
   });
 
   it('refuses a poll deadline shorter than the request timeout', () => {
@@ -124,15 +134,15 @@ describe('ServerConfigSchema', () => {
     ['POLL_INTERVAL_SECONDS', '0'],
     ['SOURCE_REQUESTS_PER_SECOND', '-1'],
     ['SOURCE_REQUEST_TIMEOUT_SECONDS', 'ten'],
-    ['POLL_DEADLINE_SECONDS', '0'],
+    ['POLL_DEADLINE_SECONDS', 'soon'],
     ['POLL_STUCK_MARGIN_SECONDS', '-5'],
   ])('refuses %s set to %s', (variable, value) => {
     const result = ServerConfigSchema.safeParse({ ...validEnv, [variable]: value });
 
-    expect(result.error?.issues.map((issue) => issue.path)).toContainEqual([variable]);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([[variable]]);
   });
 
-  it('Missing variable', () => {
+  it('Missing LISTING_SOURCE_BASE_URL', () => {
     const result = ServerConfigSchema.safeParse({ ...validEnv, LISTING_SOURCE_BASE_URL: undefined });
 
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([['LISTING_SOURCE_BASE_URL']]);

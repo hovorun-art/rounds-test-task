@@ -57,6 +57,35 @@ describe('PrismaDatabaseTransaction', () => {
     expect(answer).toBe('done');
   });
 
+  it('rolls back only the run that throws when two runs overlap', async () => {
+    const failing = transaction.run({
+      work: async () => {
+        await routed.competitor.create({ data: { id: 'acme-crm' } });
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        throw new Error('the first run failed');
+      },
+    });
+    const committing = transaction.run({
+      work: async () => {
+        await routed.competitor.create({ data: { id: 'orbit-hr' } });
+      },
+    });
+
+    await expect(failing).rejects.toThrow('the first run failed');
+    await committing;
+    const competitors = await raw.competitor.findMany();
+    expect(competitors.map((competitor) => competitor.id)).toEqual(['orbit-hr']);
+  });
+
+  it('still soft deletes a row from inside a run', async () => {
+    await routed.competitor.create({ data: { id: 'acme-crm' } });
+
+    await transaction.run({ work: () => routed.competitor.delete({ where: { id: 'acme-crm' } }) });
+
+    expect(await routed.competitor.count()).toBe(0);
+    expect(await raw.competitor.count({ where: { deletedAt: { not: null } } })).toBe(1);
+  });
+
   it('writes outside a run at once', async () => {
     await routed.competitor.create({ data: { id: 'acme-crm' } });
 

@@ -109,7 +109,9 @@ describe('SnapshotSchema', () => {
   it.each([
     ['an unknown summary status', { summaryStatus: 'BROKEN' }, ['summaryStatus']],
     ['an unknown change kind', { changes: ['PRICE_DOUBLED'] }, ['changes', 0]],
-    ['a poll without a summary state', { summary: undefined }, ['summary']],
+    ['a poll without a summary', { summary: undefined }, ['summary']],
+    ['a poll without a summary status', { summaryStatus: undefined }, ['summaryStatus']],
+    ['a poll without its change kinds', { changes: undefined }, ['changes']],
     ['a previous poll that failed', { previous: { outcome: 'FAILED', listing: null } }, ['previous', 'outcome']],
     [
       'a weekly price',
