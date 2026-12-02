@@ -162,7 +162,7 @@ The server SHALL log every configured report period the requests it sent of its 
 - **THEN** one log entry holds the requests sent, the budget, the cycle time and the most overdue competitor
 
 ### Requirement: Keep polls for the retention
-The server SHALL keep every poll for at least the configured retention in days and, at start and every UTC midnight, SHALL delete the polls of each UTC day older than the retention, with their summaries and the listing states no kept poll uses, retrying a failed run after a growing pause up to the configured number of attempts.
+The server SHALL keep every poll for at least the configured retention in days and, at start and every UTC midnight, SHALL delete the polls of each UTC day older than the retention, with their summaries and the listing states that no poll found or compared with within the retention and no kept poll or summary uses, retrying a failed run after a growing pause up to the configured number of attempts.
 
 #### Scenario: An expired day is deleted at midnight
 - **WHEN** a UTC midnight passes and the polls of one day became older than the retention
@@ -185,9 +185,17 @@ The server SHALL keep every poll for at least the configured retention in days a
 - **THEN** it is retried after the configured pause, the failure is logged, and the day is deleted
 
 #### Scenario: Unused listing states are deleted
-- **WHEN** a listing state older than the retention is used by no kept poll
+- **WHEN** no poll found or compared with a listing state within the retention, and no kept poll or summary uses it
 - **THEN** it is deleted, and a later answer with the same listing stores a poll with a new state
 
 #### Scenario: A used listing state is kept
-- **WHEN** a listing state older than the retention is used by a kept poll
+- **WHEN** a listing state is used by a kept poll
 - **THEN** it is kept, and the poll still shows its listing
+
+#### Scenario: A listing state found again is kept
+- **WHEN** a listing state created before the retention is found again by a poll that is not changed
+- **THEN** it is kept after the next midnight, and that poll is stored on it
+
+#### Scenario: A listing a summary compares with is kept
+- **WHEN** the only kept use of a listing state is as the listing before of a kept changed poll
+- **THEN** it is kept after the next midnight
