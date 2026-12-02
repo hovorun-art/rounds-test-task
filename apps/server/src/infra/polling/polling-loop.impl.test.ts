@@ -43,8 +43,6 @@ describe('PollingLoopImpl', () => {
     intervalSeconds: 900,
     deadlineSeconds: 60,
     stuckMarginSeconds: 30,
-    instanceIndex: 0,
-    instanceCount: 1,
     maxInFlight: 50,
     refreshSeconds: 60,
     reportSeconds: 60,
@@ -466,86 +464,6 @@ describe('PollingLoopImpl', () => {
 
       expect(snapshots.update).toHaveBeenCalledTimes(1);
       await stopAfter(second);
-    });
-  });
-
-  describe('splits the competitors between instances', () => {
-    const TEN = tracked(
-      'acme-crm',
-      'orbit-hr',
-      'north-analytics',
-      'blue-sky',
-      'delta-io',
-      'echo-labs',
-      'foxtrot-ai',
-      'gamma-co',
-      'hotel-hq',
-      'indigo-dev',
-    );
-
-    it('polls only the first share on instance 0 of 2', async () => {
-      loop = aLoop({ instanceIndex: 0, instanceCount: 2 });
-      competitors.find.mockResolvedValueOnce(TEN);
-      stubNewest();
-
-      await loop.tick();
-
-      expect(poll.poll).toHaveBeenCalledTimes(5);
-      ['acme-crm', 'blue-sky', 'foxtrot-ai', 'hotel-hq', 'indigo-dev'].forEach((competitorId) =>
-        expect(poll.poll).toHaveBeenCalledWith(expect.objectContaining({ competitorId })),
-      );
-    });
-
-    it('polls only the second share on instance 1 of 2', async () => {
-      loop = aLoop({ instanceIndex: 1, instanceCount: 2 });
-      competitors.find.mockResolvedValueOnce(TEN);
-      stubNewest();
-
-      await loop.tick();
-
-      expect(poll.poll).toHaveBeenCalledTimes(5);
-      ['delta-io', 'echo-labs', 'gamma-co', 'north-analytics', 'orbit-hr'].forEach((competitorId) =>
-        expect(poll.poll).toHaveBeenCalledWith(expect.objectContaining({ competitorId })),
-      );
-    });
-
-    it('reads the newest polls of its share only', async () => {
-      loop = aLoop({ instanceIndex: 1, instanceCount: 2 });
-      competitors.find.mockResolvedValueOnce(TEN);
-      stubNewest();
-
-      await loop.tick();
-
-      expect(snapshots.find).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            competitorId: { in: ['orbit-hr', 'north-analytics', 'delta-io', 'echo-labs', 'gamma-co'] },
-          }),
-        }),
-      );
-    });
-
-    it('ignores an added competitor of another share', async () => {
-      loop = aLoop({ instanceIndex: 0, instanceCount: 2 });
-      competitors.find.mockResolvedValueOnce([]);
-      const first = await runUntilFirstSleep();
-      const second = holdNextSleep();
-
-      loop.add({ competitorId: 'orbit-hr' });
-      first.release();
-      await second.sleepStarted;
-
-      expect(poll.poll).not.toHaveBeenCalled();
-      await stopAfter(second);
-    });
-
-    it('polls every competitor when the instance count is 1', async () => {
-      competitors.find.mockResolvedValueOnce(TEN);
-      stubNewest();
-
-      await loop.tick();
-
-      expect(poll.poll).toHaveBeenCalledTimes(10);
     });
   });
 
