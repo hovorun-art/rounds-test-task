@@ -13,3 +13,7 @@ output "registry" {
 output "password_parameter" {
   value = aws_ssm_parameter.postgres_password.name
 }
+
+output "region" {
+  value = var.region
+}
