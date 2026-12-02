@@ -1,4 +1,4 @@
-import { DAY_MS } from '@competitor-pulse/kernel';
+import { UtcDaysImpl } from '@competitor-pulse/kernel';
 import type { Client } from 'pg';
 import { PlanReader } from './plan-reader.js';
 
@@ -167,7 +167,7 @@ export class Measurements {
   /** The reads the server makes most, as the repositories write them, each with the bound the design gives it. */
   private async reads(sample: string[]): Promise<TimedRead[]> {
     const end = this.p.endedAt.toISOString();
-    const recent = new Date(this.p.endedAt.getTime() - 2 * DAY_MS).toISOString();
+    const recent = new UtcDaysImpl().before({ time: this.p.endedAt, days: 2 }).toISOString();
     const kept = this.retentionCutoff().toISOString();
     const [id] = sample as [string];
     const newest = (created: string, extra = '') => `
@@ -249,6 +249,6 @@ export class Measurements {
 
   /** The start of the oldest day kept: polls of earlier days are dropped at the midnight. */
   private retentionCutoff(): Date {
-    return new Date(this.p.midnight.getTime() - this.p.retentionDays * DAY_MS);
+    return new UtcDaysImpl().before({ time: this.p.midnight, days: this.p.retentionDays });
   }
 }
