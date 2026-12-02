@@ -90,6 +90,36 @@ describe('PollingLoopImpl', () => {
     return { asked, release: () => release() };
   };
 
+  /** The next poll never answers until `answer` is called; `started` resolves when it is asked for. */
+  const holdNextPoll = () => {
+    let answer: () => void = () => undefined;
+    let reached: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => (reached = resolve));
+    poll.poll.mockImplementationOnce(() => {
+      reached();
+      return new Promise<void>((resolve) => (answer = resolve));
+    });
+    return { started, answer: () => answer() };
+  };
+
+  /** With `reportSeconds: 0` the loop logs at the top of every dispatch: resolves when it starts its `count`th one. */
+  const dispatchesStarted = (count: number) => {
+    let reached: () => void = () => undefined;
+    const dispatched = new Promise<void>((resolve) => (reached = resolve));
+    Array.from({ length: count - 1 }).forEach(() => logger.info.mockImplementationOnce(() => undefined));
+    logger.info.mockImplementationOnce(() => reached());
+    return dispatched;
+  };
+
+  /** Every next slot of the limiter takes a second of the clock, as a limiter at one request a second does. */
+  const slotsTakeASecond = (count: number) => {
+    Array.from({ length: count }).forEach(() =>
+      limiter.acquire.mockImplementationOnce(async () => {
+        nowMs += 1000;
+      }),
+    );
+  };
+
   /** Lets the loop run until its first sleep, and returns that sleep to release. */
   const runUntilFirstSleep = async () => {
     const first = holdNextSleep();
@@ -277,36 +307,21 @@ describe('PollingLoopImpl', () => {
       loop = aLoop({ maxInFlight: 1, reportSeconds: 0 });
       competitors.find.mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr'));
       stubNewest();
-      const events: string[] = [];
-      let answerAcme: () => void = () => undefined;
-      let acmeStarted: () => void = () => undefined;
-      let orbitStarted: () => void = () => undefined;
-      const acmeWasStarted = new Promise<void>((resolve) => (acmeStarted = resolve));
-      const orbitWasStarted = new Promise<void>((resolve) => (orbitStarted = resolve));
-      // The loop reports at the top of every dispatch: its second report shows it came back to the cap.
-      let capReached: () => void = () => undefined;
-      const loopWasAtCap = new Promise<void>((resolve) => (capReached = resolve));
-      logger.info.mockImplementationOnce(() => undefined);
-      logger.info.mockImplementationOnce(() => capReached());
-      poll.poll.mockImplementationOnce(async () => {
-        acmeStarted();
-        await new Promise<void>((resolve) => (answerAcme = resolve));
-        events.push('acme answered');
-      });
-      poll.poll.mockImplementationOnce(async () => {
-        events.push('orbit started');
-        orbitStarted();
-      });
+      const acme = holdNextPoll();
+      const secondDispatch = dispatchesStarted(2);
+      const lastSleep = holdNextSleep();
 
       loop.start();
-      await acmeWasStarted;
-      await loopWasAtCap;
-      answerAcme();
-      await orbitWasStarted;
+      await acme.started;
+      await secondDispatch;
+      expect(poll.poll).toHaveBeenCalledTimes(1);
 
-      expect(events).toEqual(['acme answered', 'orbit started']);
-      expect(poll.poll).toHaveBeenNthCalledWith(2, expect.objectContaining({ competitorId: 'orbit-hr' }));
-      await loop.stop();
+      acme.answer();
+      await lastSleep.sleepStarted;
+
+      expect(poll.poll).toHaveBeenCalledTimes(2);
+      expect(poll.poll).toHaveBeenLastCalledWith(expect.objectContaining({ competitorId: 'orbit-hr' }));
+      await stopAfter(lastSleep);
     });
 
     it('sleeps until the next competitor is due when nobody is', async () => {
@@ -345,6 +360,7 @@ describe('PollingLoopImpl', () => {
       await second.sleepStarted;
 
       expect(competitors.find).toHaveBeenCalledTimes(2);
+      expect(snapshots.update).toHaveBeenCalledTimes(2);
       expect(poll.poll).toHaveBeenCalledTimes(1);
       await stopAfter(second);
     });
@@ -474,13 +490,10 @@ describe('PollingLoopImpl', () => {
 
       await loop.tick();
 
-      expect(poll.poll.mock.calls.map(([req]) => req.competitorId).sort()).toEqual([
-        'acme-crm',
-        'blue-sky',
-        'foxtrot-ai',
-        'hotel-hq',
-        'indigo-dev',
-      ]);
+      expect(poll.poll).toHaveBeenCalledTimes(5);
+      ['acme-crm', 'blue-sky', 'foxtrot-ai', 'hotel-hq', 'indigo-dev'].forEach((competitorId) =>
+        expect(poll.poll).toHaveBeenCalledWith(expect.objectContaining({ competitorId })),
+      );
     });
 
     it('polls only the second share on instance 1 of 2', async () => {
@@ -490,13 +503,10 @@ describe('PollingLoopImpl', () => {
 
       await loop.tick();
 
-      expect(poll.poll.mock.calls.map(([req]) => req.competitorId).sort()).toEqual([
-        'delta-io',
-        'echo-labs',
-        'gamma-co',
-        'north-analytics',
-        'orbit-hr',
-      ]);
+      expect(poll.poll).toHaveBeenCalledTimes(5);
+      ['delta-io', 'echo-labs', 'gamma-co', 'north-analytics', 'orbit-hr'].forEach((competitorId) =>
+        expect(poll.poll).toHaveBeenCalledWith(expect.objectContaining({ competitorId })),
+      );
     });
 
     it('reads the newest polls of its share only', async () => {
@@ -565,6 +575,30 @@ describe('PollingLoopImpl', () => {
     });
   });
 
+  describe('stays within the rate when there are too many competitors', () => {
+    it('Too many to fit the rate: each competitor is polled in turn, none waits longer than the others', async () => {
+      loop = aLoop({ intervalSeconds: 2, requestsPerSecond: 1 });
+      competitors.find.mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr', 'north-analytics'));
+      stubNewest();
+      slotsTakeASecond(6);
+      const seventhSlot = holdNextAcquire();
+
+      loop.start();
+      await seventhSlot.asked;
+      const stopping = loop.stop();
+      seventhSlot.release();
+      await stopping;
+
+      expect(poll.poll).toHaveBeenCalledTimes(6);
+      expect(poll.poll).toHaveBeenNthCalledWith(1, expect.objectContaining({ competitorId: 'acme-crm' }));
+      expect(poll.poll).toHaveBeenNthCalledWith(2, expect.objectContaining({ competitorId: 'orbit-hr' }));
+      expect(poll.poll).toHaveBeenNthCalledWith(3, expect.objectContaining({ competitorId: 'north-analytics' }));
+      expect(poll.poll).toHaveBeenNthCalledWith(4, expect.objectContaining({ competitorId: 'acme-crm' }));
+      expect(poll.poll).toHaveBeenNthCalledWith(5, expect.objectContaining({ competitorId: 'orbit-hr' }));
+      expect(poll.poll).toHaveBeenNthCalledWith(6, expect.objectContaining({ competitorId: 'north-analytics' }));
+    });
+  });
+
   describe('reports the budget', () => {
     it('logs the requests sent of the budget, the cycle and the most overdue competitor each report period', async () => {
       competitors.find.mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr')).mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr'));
@@ -604,6 +638,43 @@ describe('PollingLoopImpl', () => {
         details: expect.objectContaining({ cycleSeconds: 3 }),
       });
       await stopAfter(sleep);
+    });
+
+    it('reports no overdue seconds for a competitor not yet due', async () => {
+      loop = aLoop({ reportSeconds: 0 });
+      competitors.find.mockResolvedValueOnce(tracked('acme-crm'));
+      stubNewest(aFinishedPoll('acme-crm', 100));
+
+      const sleep = await runUntilFirstSleep();
+
+      expect(logger.info).toHaveBeenNthCalledWith(1, {
+        message: 'Polling budget',
+        details: expect.objectContaining({ mostOverdue: { competitorId: 'acme-crm', overdueSeconds: 0 } }),
+      });
+      await stopAfter(sleep);
+    });
+
+    it('counts the request a poll sends again after a 429', async () => {
+      competitors.find.mockResolvedValueOnce(tracked('acme-crm')).mockResolvedValueOnce(tracked('acme-crm'));
+      stubNewest();
+      stubNewest();
+      poll.poll.mockImplementationOnce(async (req) => {
+        await req.onRateLimited({ retryAfterSeconds: 5 });
+      });
+      const first = holdNextSleep();
+      const second = holdNextSleep();
+
+      loop.start();
+      await first.sleepStarted;
+      nowMs += 60_000;
+      first.release();
+      await second.sleepStarted;
+
+      expect(logger.info).toHaveBeenCalledWith({
+        message: 'Polling budget',
+        details: expect.objectContaining({ requestsSent: 2 }),
+      });
+      await stopAfter(second);
     });
 
     it('reports no overdue seconds for a competitor never polled', async () => {

@@ -151,10 +151,13 @@ export class SummarizerLoopImpl implements SummarizerLoop {
     this.ticks.add(tick);
   }
 
-  /** Works on a leased row and records how it went; resolves to the outcome kind. */
-  private async summarize(row: ChangeSummaryRecord, changes: Promise<Map<bigint, Change>>): Promise<SummaryOutcome['kind']> {
+  /** Works on a leased row and records how it went; resolves to the outcome kind, null when the row's poll is gone. */
+  private async summarize(
+    row: ChangeSummaryRecord,
+    changes: Promise<Map<bigint, Change>>,
+  ): Promise<SummaryOutcome['kind'] | null> {
     const progress: Progress = { polledAt: this.d.clock.now(), reservedDay: null };
-    let worked: Worked;
+    let worked: Worked | null;
     try {
       worked = await this.workOn({ row, changes, progress });
     } catch (error) {
@@ -164,21 +167,28 @@ export class SummarizerLoopImpl implements SummarizerLoop {
       });
       worked = { outcome: { kind: 'FAILED' }, source: row.source };
     }
+    if (worked === null) {
+      return null;
+    }
     await this.record({ row, progress, worked });
     return worked.outcome.kind;
   }
 
+  /** Resolves to null when the poll was deleted with its summary since the take: there is nothing to work on or write. */
   private async workOn(req: {
     row: ChangeSummaryRecord;
     changes: Promise<Map<bigint, Change>>;
     progress: Progress;
-  }): Promise<Worked> {
+  }): Promise<Worked | null> {
     const { row, progress } = req;
     if (row.attempts > this.p.maxAttempts) {
       this.d.logger.error({ message: 'Summary taken over the attempt limit', details: { id: row.id } });
       return { outcome: { kind: 'FAILED' }, source: row.source };
     }
-    const change = (await req.changes).get(row.snapshotId)!;
+    const change = (await req.changes).get(row.snapshotId);
+    if (!change) {
+      return null;
+    }
     progress.polledAt = change.polledAt;
     const classified = row.source === null ? this.d.classifier.classify(change.classify) : null;
     if (classified?.source === 'RULE') {

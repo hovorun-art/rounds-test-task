@@ -1,6 +1,7 @@
 import type { Clock, Sleeper } from '@competitor-pulse/kernel';
 import type { Logger } from '@competitor-pulse/service-kit';
 import type { PartitionJob } from '../../domain/snapshot/partition-job.js';
+import type { Retention } from '../../domain/snapshot/retention.js';
 import type { SnapshotPartitions } from '../../domain/snapshot/snapshot-partitions.js';
 
 export interface PartitionJobImplDeps {
@@ -11,7 +12,7 @@ export interface PartitionJobImplDeps {
 }
 
 export interface PartitionJobImplParams {
-  retentionDays: number;
+  retention: Retention;
   /** The days after today that always have a partition. */
   daysAhead: number;
   /** A run that fails is tried this many times before it waits for the next midnight. */
@@ -70,7 +71,7 @@ export class PartitionJobImpl implements PartitionJob {
 
   private async keepPartitions(): Promise<void> {
     const now = this.d.clock.now();
-    const retentionStart = new Date(now.getTime() - this.p.retentionDays * DAY_MS);
+    const retentionStart = this.p.retention.startBefore({ time: now });
     const { made } = await this.d.partitions.makeDays({ today: now, daysAhead: this.p.daysAhead });
     const { expired } = await this.d.partitions.expireDays({ before: retentionStart });
     const { deleted } = await this.d.partitions.deleteUnusedStates({ before: retentionStart });

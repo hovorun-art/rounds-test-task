@@ -3,31 +3,32 @@ import type { Logger } from '@competitor-pulse/service-kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockDeep, mockReset } from 'vitest-mock-extended';
 import type { SnapshotPartitions } from '../../domain/snapshot/snapshot-partitions.js';
+import { Retention } from '../../domain/snapshot/retention.js';
 import { PartitionJobImpl } from './partition-job.impl.js';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = new Date('2026-12-02T10:00:00.000Z');
 const RETENTION_START = new Date('2026-09-03T10:00:00.000Z');
 
 describe('PartitionJobImpl', () => {
   const partitions = mockDeep<SnapshotPartitions>();
   const logger = mockDeep<Logger>();
-  const sleeper = mockDeep<Sleeper>();
   let now: Date;
   const clock: Clock = { now: () => now };
+  /** A sleep moves the clock by what it slept and lets the other work run. */
+  const sleep = vi.fn<Sleeper['sleep']>(async ({ ms }) => {
+    now = new Date(now.getTime() + ms);
+    await new Promise((resolve) => setImmediate(resolve));
+  });
+  const sleeper: Sleeper = { sleep };
   let job: PartitionJobImpl;
 
   beforeEach(() => {
-    [partitions, logger, sleeper].forEach((mock) => mockReset(mock));
+    [partitions, logger].forEach((mock) => mockReset(mock));
+    sleep.mockClear();
     now = NOW;
-    // A sleep moves the clock by what it slept and lets the other work run.
-    sleeper.sleep.mockImplementation(async ({ ms }) => {
-      now = new Date(now.getTime() + ms);
-      await new Promise((resolve) => setImmediate(resolve));
-    });
     job = new PartitionJobImpl(
       { partitions, clock, sleeper, logger },
-      { retentionDays: 90, daysAhead: 7, maxAttempts: 3, backoffSeconds: 60 },
+      { retention: new Retention({ days: 90 }), daysAhead: 7, maxAttempts: 3, backoffSeconds: 60 },
     );
   });
 
@@ -90,7 +91,12 @@ describe('PartitionJobImpl', () => {
         details: { attempt: 1, error: 'Error: lock timeout' },
       });
       expect(makeDaysTimes()).toEqual(['2026-12-02T10:00:00.000Z', '2026-12-02T10:01:00.000Z']);
+      expect(partitions.expireDays).toHaveBeenCalledTimes(2);
       expect(partitions.deleteUnusedStates).toHaveBeenCalledTimes(1);
+      expect(logger.info).toHaveBeenCalledWith({
+        message: 'Partitions kept',
+        details: { made: [], expired: ['2026-09-02'], statesDeleted: 0 },
+      });
     });
 
     it('waits longer after each failure', async () => {
@@ -139,10 +145,10 @@ describe('PartitionJobImpl', () => {
     it('stops during the pause after a failure without trying again', async () => {
       partitions.makeDays.mockRejectedValueOnce(new Error('down'));
       let wake = () => {};
-      sleeper.sleep.mockImplementationOnce(() => new Promise((resolve) => (wake = resolve)));
+      sleep.mockImplementationOnce(() => new Promise((resolve) => (wake = resolve)));
 
       job.start();
-      await vi.waitFor(() => expect(sleeper.sleep).toHaveBeenCalled());
+      await vi.waitFor(() => expect(sleep).toHaveBeenCalled());
       const stopping = job.stop();
       wake();
       await stopping;
@@ -164,17 +170,20 @@ describe('PartitionJobImpl', () => {
       expect(partitions.makeDays).toHaveBeenNthCalledWith(1, { today: new Date('2026-12-02T23:59:57.000Z'), daysAhead: 7 });
       expect(partitions.makeDays).toHaveBeenNthCalledWith(2, { today: new Date('2026-12-03T00:00:00.000Z'), daysAhead: 7 });
       expect(partitions.expireDays).toHaveBeenNthCalledWith(2, {
-        before: new Date(Date.parse('2026-12-03T00:00:00.000Z') - 90 * DAY_MS),
+        before: new Date('2026-09-04T00:00:00.000Z'),
       });
     });
 
     it('stops while waiting for midnight', async () => {
       runsCleanly();
+      let wake = () => {};
+      sleep.mockImplementationOnce(() => new Promise((resolve) => (wake = resolve)));
 
       job.start();
-      await vi.waitFor(() => expect(sleeper.sleep).toHaveBeenCalled());
-
-      await job.stop();
+      await vi.waitFor(() => expect(sleep).toHaveBeenCalled());
+      const stopping = job.stop();
+      wake();
+      await stopping;
 
       expect(partitions.makeDays).toHaveBeenCalledTimes(1);
     });

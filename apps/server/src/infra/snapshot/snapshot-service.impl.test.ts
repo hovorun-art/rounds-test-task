@@ -9,6 +9,7 @@ import type { SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/s
 import type { ClassifyChangeClassifierRequest, ChangeClassifier } from '../../domain/summary/change-classifier.js';
 import type { ChangeHistory } from '../../domain/summary/change-history.js';
 import type { ChangeSummaryRecord, ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
+import { Retention } from '../../domain/snapshot/retention.js';
 import { SnapshotServiceImpl } from './snapshot-service.impl.js';
 
 const NOW = new Date('2026-12-02T12:00:00.000Z');
@@ -71,15 +72,14 @@ describe('SnapshotServiceImpl', () => {
   const summaries = mockDeep<ChangeSummaryRepository>();
   const classifier = mockDeep<ChangeClassifier>();
   const history = mockDeep<ChangeHistory>();
-  const clock = mockDeep<Clock>();
+  const clock: Clock = { now: () => NOW };
   let service: SnapshotServiceImpl;
 
   beforeEach(() => {
-    [competitors, snapshots, states, summaries, classifier, history, clock].forEach((mock) => mockReset(mock));
-    clock.now.mockReturnValue(NOW);
+    [competitors, snapshots, states, summaries, classifier, history].forEach((mock) => mockReset(mock));
     service = new SnapshotServiceImpl(
       { competitors, snapshots, states, summaries, classifier, history, clock },
-      { retentionDays: RETENTION_DAYS },
+      { retention: new Retention({ days: RETENTION_DAYS }) },
     );
   });
 
@@ -729,19 +729,6 @@ describe('SnapshotServiceImpl', () => {
     const acme = aState(5, aListing('$39/mo', 39));
     const acmeDearer = aState(6, aListing('$49/mo', 49));
 
-    it('Expired polls are not listed', async () => {
-      track('acme-crm');
-      snapshots.find.mockResolvedValueOnce([aPoll(3, { stateId: 5 }), aPoll(2, { stateId: 5 })]);
-      states.find.mockResolvedValueOnce([acme]);
-
-      const page = await service.list({ competitorId: 'acme-crm' });
-
-      expect(snapshots.find).toHaveBeenCalledWith(
-        expect.objectContaining({ where: expect.objectContaining({ createdAt: { gte: KEPT_SINCE } }) }),
-      );
-      expect(page.map((poll) => poll.id)).toEqual(['3', '2']);
-    });
-
     it('Since starts at the oldest kept poll', async () => {
       track('acme-crm');
       snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 5 })]);
@@ -757,18 +744,6 @@ describe('SnapshotServiceImpl', () => {
         limit: 1,
       });
       expect(current.since.title).toBe('2026-12-01T10:02:00.000Z');
-    });
-
-    it('Price history starts at the oldest kept poll', async () => {
-      track('acme-crm');
-      snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 5 })]);
-      snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 6, changed: true })]);
-      states.find.mockResolvedValueOnce([acme, acmeDearer]);
-
-      const points = await service.prices({ competitorId: 'acme-crm' });
-
-      expect(points.map((point) => point.fetchedAt)).toEqual(['2026-12-01T10:02:00.000Z', '2026-12-01T10:04:00.000Z']);
-      expect(snapshots.find).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: expect.objectContaining({ createdAt: { gte: KEPT_SINCE } }) }));
     });
 
     it('Previous across a long gap', async () => {

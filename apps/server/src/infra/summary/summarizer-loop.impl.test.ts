@@ -322,7 +322,7 @@ describe('SummarizerLoopImpl', () => {
   });
 
   describe('the polls behind the rows', () => {
-    it('Earlier values come from kept polls: the polls of the rows are read only within their days', async () => {
+    it('The polls of the rows are read only within the days of the rows', async () => {
       const early = new Date('2026-11-30T12:00:00.000Z');
       const late = new Date('2026-12-02T08:00:00.001Z');
       const rows = [aRow({ snapshotCreatedAt: late }), aRow({ id: 2, snapshotId: 11n, snapshotCreatedAt: early })];
@@ -555,7 +555,34 @@ describe('SummarizerLoopImpl', () => {
 
       await loop.tick();
 
-      expect(logger.info).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('dropped') }));
+      expect(logger.info).toHaveBeenCalledWith({
+        message: 'Summary outcome dropped, the lease ran out',
+        details: { id: 1 },
+      });
+      expect(budget.release).not.toHaveBeenCalled();
+      expect(summaries.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('Summary deleted while worked on: the other summaries go on and nothing else changes', async () => {
+      const kept = aRow();
+      const deleted = aRow({ id: 2, snapshotId: 11n });
+      takeRows(deleted, kept);
+      snapshots.find.mockResolvedValueOnce([aPoll({ id: 10n })]);
+      history.read.mockResolvedValueOnce(new Map([[10n, CHANGE]]));
+      answer({ kind: 'ANSWER', text: 'x', cutOff: false });
+      answerCheck.check.mockReturnValueOnce({ kind: 'USABLE', text: 'x' });
+      decide({ status: 'DONE', attempts: 1, nextAttemptAt: null });
+
+      await loop.tick();
+
+      expect(llm.complete).toHaveBeenCalledTimes(1);
+      expect(budget.reserve).toHaveBeenCalledTimes(1);
+      expect(summaries.update).toHaveBeenCalledTimes(1);
+      expect(summaries.update).toHaveBeenCalledWith({
+        where: THE_LEASE,
+        data: { status: 'DONE', attempts: 1, source: 'LLM', text: 'x' },
+      });
+      expect(logger.error).not.toHaveBeenCalled();
     });
   });
 

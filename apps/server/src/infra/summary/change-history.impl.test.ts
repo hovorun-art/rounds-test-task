@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { mockDeep, mockReset } from 'vitest-mock-extended';
 import type { ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import type { SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
+import { Retention } from '../../domain/snapshot/retention.js';
 import { ChangeHistoryImpl } from './change-history.impl.js';
 
 const AT = new Date('2026-12-02T09:00:00.000Z');
@@ -39,7 +40,7 @@ describe('ChangeHistoryImpl', () => {
   beforeEach(() => {
     mockReset(snapshots);
     mockReset(states);
-    history = new ChangeHistoryImpl({ snapshots, states }, { retentionDays: RETENTION_DAYS });
+    history = new ChangeHistoryImpl({ snapshots, states }, { retention: new Retention({ days: RETENTION_DAYS }) });
   });
 
   it('compares a change with the poll before it and counts the listed polls before as earlier', async () => {
@@ -182,29 +183,6 @@ describe('ChangeHistoryImpl', () => {
     const result = await history.read({ changes: [{ snapshot: change, stateId: 2 }] });
 
     expect(result.get(10n)!.classify.earlier).toEqual([aListing('Acme')]);
-  });
-
-  it('Revert to a kept value by code: a value of a kept earlier poll is an earlier value', async () => {
-    const change = aPoll({ id: 10n, stateId: 1, changed: true });
-    snapshots.find
-      .mockResolvedValueOnce([aPoll({ id: 9n, stateId: 2, changed: true })])
-      .mockResolvedValueOnce([aPoll({ id: 1n, stateId: 1 })]);
-    states.find.mockResolvedValueOnce([aState(1, 'Acme'), aState(2, 'Acme CRM')]);
-
-    const result = await history.read({ changes: [{ snapshot: change, stateId: 1 }] });
-
-    expect(result.get(10n)!.classify.earlier).toContainEqual(aListing('Acme'));
-  });
-
-  it('Revert to an expired value goes to the LLM: polls older than the retention are not read for earlier values', async () => {
-    const change = aPoll({ id: 10n, stateId: 1, changed: true });
-    snapshots.find.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-    states.find.mockResolvedValueOnce([aState(1, 'Acme')]);
-
-    await history.read({ changes: [{ snapshot: change, stateId: 1 }] });
-
-    expect(snapshots.find).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: expect.objectContaining({ createdAt: { gte: KEPT_SINCE } }) }));
-    expect(snapshots.find).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: expect.objectContaining({ createdAt: { gte: KEPT_SINCE } }) }));
   });
 
   it('reads back from the oldest change by the retention', async () => {

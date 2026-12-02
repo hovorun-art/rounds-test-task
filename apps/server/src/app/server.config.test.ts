@@ -115,6 +115,8 @@ describe('ServerConfigSchema', () => {
       POLL_INSTANCE_INDEX: '1',
       POLL_INSTANCE_COUNT: '2',
       POLL_MAX_IN_FLIGHT: '10',
+      POLL_REFRESH_SECONDS: '30',
+      POLL_REPORT_SECONDS: '5',
       HISTORY_RETENTION_DAYS: '30',
       PARTITION_DAYS_AHEAD: '3',
       PARTITION_MAX_ATTEMPTS: '2',
@@ -127,6 +129,8 @@ describe('ServerConfigSchema', () => {
       POLL_INSTANCE_INDEX: 1,
       POLL_INSTANCE_COUNT: 2,
       POLL_MAX_IN_FLIGHT: 10,
+      POLL_REFRESH_SECONDS: 30,
+      POLL_REPORT_SECONDS: 5,
       HISTORY_RETENTION_DAYS: 30,
       PARTITION_DAYS_AHEAD: 3,
       PARTITION_MAX_ATTEMPTS: 2,
@@ -134,6 +138,17 @@ describe('ServerConfigSchema', () => {
       CLOCK_START: new Date('2026-12-01T23:55:00Z'),
       CLOCK_SPEED: 10,
     });
+  });
+
+  it('an instance takes its share of the source rate: the rate divided by the instance count', () => {
+    const config = ServerConfigSchema.parse({
+      ...validEnv,
+      SOURCE_REQUESTS_PER_SECOND: '6',
+      POLL_INSTANCE_INDEX: '1',
+      POLL_INSTANCE_COUNT: '3',
+    });
+
+    expect(config.POLL_REQUESTS_PER_SECOND).toBe(2);
   });
 
   it.each([

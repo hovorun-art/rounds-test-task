@@ -55,7 +55,12 @@ export const ServerConfigSchema = z
     path: ['POLL_INSTANCE_INDEX'],
     message: 'The instance index must be below the instance count',
   })
-  .transform((config) => ({ ...config, LLM_LEASE_SECONDS: config.LLM_LEASE_SECONDS ?? 2 * config.LLM_TIMEOUT_SECONDS }));
+  .transform((config) => ({
+    ...config,
+    LLM_LEASE_SECONDS: config.LLM_LEASE_SECONDS ?? 2 * config.LLM_TIMEOUT_SECONDS,
+    /** The rate of this instance: the source's rate divided by the instance count. */
+    POLL_REQUESTS_PER_SECOND: config.SOURCE_REQUESTS_PER_SECOND / config.POLL_INSTANCE_COUNT,
+  }));
 
 export type ServerConfig = z.infer<typeof ServerConfigSchema>;
 

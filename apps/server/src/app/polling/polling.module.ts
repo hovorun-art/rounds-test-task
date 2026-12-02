@@ -20,6 +20,7 @@ import {
   LISTING_STATE_REPOSITORY,
   type ListingStateRepository,
 } from '../../domain/snapshot/listing-state-repository.js';
+import { Retention } from '../../domain/snapshot/retention.js';
 import { SNAPSHOT_REPOSITORY, type SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
 import { CHANGE_CLASSIFIER, type ChangeClassifier } from '../../domain/summary/change-classifier.js';
 import { CHANGE_HISTORY, type ChangeHistory } from '../../domain/summary/change-history.js';
@@ -143,7 +144,7 @@ export class PollingModule {
               {
                 requestTimeoutSeconds: config.SOURCE_REQUEST_TIMEOUT_SECONDS,
                 deadlineSeconds: config.POLL_DEADLINE_SECONDS,
-                retentionDays: config.HISTORY_RETENTION_DAYS,
+                retention: new Retention({ days: config.HISTORY_RETENTION_DAYS }),
               },
             ),
         },
@@ -158,14 +159,13 @@ export class PollingModule {
             sleeper: Sleeper,
             logger: Logger,
             config: ServerConfig,
-          ) => {
-            const requestsPerSecond = config.SOURCE_REQUESTS_PER_SECOND / config.POLL_INSTANCE_COUNT;
-            return new PollingLoopImpl(
+          ) =>
+            new PollingLoopImpl(
               {
                 competitors,
                 snapshots,
                 poll,
-                limiter: new SpacedRateLimiter({ clock, sleeper }, { requestsPerSecond }),
+                limiter: new SpacedRateLimiter({ clock, sleeper }, { requestsPerSecond: config.POLL_REQUESTS_PER_SECOND }),
                 clock,
                 sleeper,
                 logger,
@@ -179,10 +179,9 @@ export class PollingModule {
                 maxInFlight: config.POLL_MAX_IN_FLIGHT,
                 refreshSeconds: config.POLL_REFRESH_SECONDS,
                 reportSeconds: config.POLL_REPORT_SECONDS,
-                requestsPerSecond,
+                requestsPerSecond: config.POLL_REQUESTS_PER_SECOND,
               },
-            );
-          },
+            ),
         },
         { provide: POLLING_SCHEDULE, useExisting: POLLING_LOOP },
         PollingLifecycle,
