@@ -6,3 +6,4 @@ export * from './random.js';
 export * from './sha256-listing-hasher.js';
 export * from './sleeper.js';
 export * from './system-clock.js';
+export * from './utc-days.js';

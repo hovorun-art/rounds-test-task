@@ -1,3 +1,4 @@
+import { DAY_MS } from '@competitor-pulse/kernel';
 import type { Client } from 'pg';
 import { PlanReader } from './plan-reader.js';
 
@@ -51,7 +52,6 @@ export interface RunMeasurements {
   apiMs: { name: string; medianMs: number }[];
 }
 
-const DAY_MS = 86_400_000;
 const SAMPLE = 50;
 
 /** What `capacity:check` reads from the database, the source and the API once the server has run. */

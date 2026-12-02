@@ -1,3 +1,4 @@
+import { UtcDaysImpl } from '@competitor-pulse/kernel';
 import type { Clock, Sleeper } from '@competitor-pulse/kernel';
 import type { Logger } from '@competitor-pulse/service-kit';
 import type { PartitionJob } from '../../domain/snapshot/partition-job.js';
@@ -21,11 +22,11 @@ export interface PartitionJobImplParams {
   backoffSeconds: number;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 /** A wait is slept in steps this long, so a stop never waits for the whole of it. */
 const WAIT_STEP_MS = 1000;
 
 export class PartitionJobImpl implements PartitionJob {
+  private readonly days = new UtcDaysImpl();
   private running: Promise<void> | null = null;
   private stopped = false;
 
@@ -65,7 +66,7 @@ export class PartitionJobImpl implements PartitionJob {
   private async runEveryMidnight(): Promise<void> {
     while (!this.stopped) {
       await this.run();
-      await this.waitUntil(new Date((Math.floor(this.d.clock.now().getTime() / DAY_MS) + 1) * DAY_MS));
+      await this.waitUntil(this.days.nextMidnight({ time: this.d.clock.now() }));
     }
   }
 

@@ -1,3 +1,4 @@
+import { DAY_MS } from '@competitor-pulse/kernel';
 import type { Client } from 'pg';
 import type { ListingGenerator } from './generator.js';
 
@@ -24,7 +25,6 @@ export interface SeedResult {
   summaries: number;
 }
 
-const DAY_MS = 86_400_000;
 const BATCH = 5000;
 const POLL_DURATION_MS = 300;
 

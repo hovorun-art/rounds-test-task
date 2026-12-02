@@ -1,6 +1,6 @@
+import { DAY_MS } from '@competitor-pulse/kernel';
 import type { Retention, StartBeforeRetentionRequest } from '../../domain/snapshot/retention.js';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface RetentionImplParams {
   /** The days of polls kept. */

@@ -1,3 +1,4 @@
+import { DAY_MS } from '@competitor-pulse/kernel';
 import { createHash } from 'node:crypto';
 import type { Clock, Sleeper } from '@competitor-pulse/kernel';
 import type { Logger } from '@competitor-pulse/service-kit';
@@ -42,7 +43,6 @@ export interface PollingLoopImplParams {
 
 /** The longest sleep, so an added competitor and a stop are noticed. */
 const IDLE_MAX_MS = 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** What the schedule holds of a competitor. */
 interface ScheduleEntry {

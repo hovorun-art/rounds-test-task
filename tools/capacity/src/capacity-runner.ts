@@ -1,3 +1,4 @@
+import { DAY_MS, UtcDaysImpl } from '@competitor-pulse/kernel';
 import { Client } from 'pg';
 import type { CapacityOptions } from './capacity-args.js';
 import type { CapacityStack } from './capacity-stack.js';
@@ -8,7 +9,6 @@ import { CapacityReport } from './report.js';
 import { RunningStack } from './running-stack.js';
 import { Seeder } from './seeder.js';
 
-const DAY_MS = 86_400_000;
 const RETENTION_DAYS = 90;
 /** Days of history seeded: the retention and the day that expires at the first midnight of the run. */
 const SEEDED_DAYS = RETENTION_DAYS + 1;
@@ -29,7 +29,7 @@ export class CapacityRunner {
   constructor(private readonly p: CapacityOptions) {}
 
   async run(): Promise<string> {
-    const midnight = new Date(Math.floor(Date.now() / DAY_MS) * DAY_MS + DAY_MS);
+    const midnight = new UtcDaysImpl().nextMidnight({ time: new Date() });
     const startedAt = new Date(midnight.getTime() - LEAD_SECONDS * 1000);
     const urls = this.p.urls ?? COMPOSE_URLS;
     const stack: CapacityStack =

@@ -1,3 +1,4 @@
+import { DAY_MS } from '@competitor-pulse/kernel';
 import type {
   DeleteUnusedStatesSnapshotPartitionsRequest,
   DeleteUnusedStatesSnapshotPartitionsResponse,
@@ -17,7 +18,6 @@ export interface PostgresSnapshotPartitionsDeps {
 /** The transaction client of `$transaction`. */
 type Transaction = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 /** The advisory lock only one server process holds while it changes partitions. */
 const ADVISORY_LOCK_KEY = 727401;
 /** A lock that is not free this soon fails the run, so a detach never holds up the inserts for long. */
