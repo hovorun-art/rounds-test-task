@@ -93,10 +93,15 @@ export class ServerUnderTest {
     return this.database.empty();
   }
 
-  /** Forgets the listing source's and the LLM's stubs and calls; the clock is never moved back (the loops keep their request spacing). */
+  /**
+   * Forgets the listing source's and the LLM's stubs and calls, and moves the clock past the interval: the polling
+   * loop keeps its schedule in memory across tests, so a competitor of an earlier test is due again. The clock is never
+   * moved back (the loops keep their request spacing).
+   */
   resetPolling(): void {
     mockReset(this.listingSource);
     mockReset(this.llm);
+    this.advanceTime({ seconds: POLL_INTERVAL_SECONDS + 1 });
   }
 
   /** Moves the polling clock forward; the polls already made keep their times. */

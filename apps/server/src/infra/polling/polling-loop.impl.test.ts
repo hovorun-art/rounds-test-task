@@ -1,6 +1,6 @@
 import type { Clock, Sleeper } from '@competitor-pulse/kernel';
 import type { Logger } from '@competitor-pulse/service-kit';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockDeep, mockReset } from 'vitest-mock-extended';
 import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
 import type { CompetitorPoll } from '../../domain/polling/competitor-poll.js';
@@ -113,6 +113,19 @@ describe('PollingLoopImpl', () => {
 
       expect(poll.poll).toHaveBeenCalledTimes(1);
       expect(poll.poll).toHaveBeenCalledWith(expect.objectContaining({ competitorId: 'acme-crm' }));
+    });
+
+    it('ends a tick without waiting for a poll an earlier tick started', async () => {
+      competitors.find.mockResolvedValueOnce(tracked('acme-crm')).mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr'));
+      stubNewest();
+      stubNewest();
+      poll.poll.mockReturnValueOnce(new Promise(() => undefined));
+      void loop.tick();
+      await vi.waitFor(() => expect(poll.poll).toHaveBeenCalledTimes(1));
+
+      await loop.tick();
+
+      expect(poll.poll).toHaveBeenLastCalledWith(expect.objectContaining({ competitorId: 'orbit-hr' }));
     });
 
     it('does not poll a competitor polled within the interval', async () => {

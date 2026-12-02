@@ -89,11 +89,12 @@ export class PollingLoopImpl implements PollingLoop, PollingSchedule {
   }
 
   async tick(): Promise<void> {
+    const earlier = new Set(this.inFlight.values());
     await this.refresh();
     while (await this.startNext()) {
       // starts every competitor due now
     }
-    await Promise.all(this.inFlight.values());
+    await Promise.all([...this.inFlight.values()].filter((poll) => !earlier.has(poll)));
   }
 
   add(req: AddPollingScheduleRequest): AddPollingScheduleResponse {
