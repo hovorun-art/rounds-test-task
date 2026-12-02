@@ -1,5 +1,5 @@
 import { PrismaPg } from '@prisma/adapter-pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MigratedDatabase } from '../../../test/migrated-database.js';
 import { PrismaClient } from '../../generated/prisma/client.js';
 import type { SnapshotFinish, SnapshotRecord } from '../../domain/snapshot/snapshot-repository.js';
@@ -78,6 +78,10 @@ describe('PrismaSnapshotRepository', () => {
 
   const ids = (polls: SnapshotRecord[]) => polls.map((poll) => poll.id);
 
+  /** How many sessions are waiting for a row lock. */
+  const waitingForALock = async () =>
+    Number((await raw.$queryRaw<{ count: bigint }[]>`SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'`)[0]!.count);
+
   describe('create', () => {
     it('adds a poll in progress with no answer, started at the given time', async () => {
       const poll = await repository.create({ competitorId: 'acme-crm', startedAt: STARTED });
@@ -121,6 +125,23 @@ describe('PrismaSnapshotRepository', () => {
 
       expect(poll).toBeNull();
       expect(await raw.snapshot.count()).toBe(0);
+    });
+
+    it('Removed while due: stores nothing when the removal commits while the poll starts', async () => {
+      let starting: Promise<SnapshotRecord | null> | undefined;
+
+      await raw.$transaction(async (transaction) => {
+        await transaction.competitor.update({ where: { id: 'orbit-hr' }, data: { deletedAt: new Date() } });
+        starting = repository.create({ competitorId: 'orbit-hr', startedAt: STARTED });
+        await vi.waitFor(async () => expect(await waitingForALock()).toBe(1));
+      });
+
+      expect(await starting).toBeNull();
+      expect(await raw.snapshot.count()).toBe(0);
+    });
+
+    it('refuses a poll on a day that has no partition', async () => {
+      await expect(repository.create({ competitorId: 'acme-crm', startedAt: at('2040-01-01T09:00:00Z') })).rejects.toThrow();
     });
 
     it('stores nothing for a competitor that never existed', async () => {

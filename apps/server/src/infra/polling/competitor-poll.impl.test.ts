@@ -619,6 +619,25 @@ describe('CompetitorPollImpl', () => {
       expect(logger.error).not.toHaveBeenCalled();
     });
 
+    it('leaves the poll for the sweep when the save on the renewed state fails too', async () => {
+      const gone = aState(1, 'Acme');
+      const renewed = aState(2, 'Acme');
+      sourceListsTitle('Acme', gone);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.update.mockReset();
+      snapshots.update.mockRejectedValueOnce(new Error('foreign key')).mockRejectedValueOnce(new Error('database down'));
+      transaction.run.mockImplementationOnce(({ work }) => work());
+      states.find.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      states.create.mockResolvedValueOnce(renewed);
+      normalizer.normalize.mockReturnValueOnce({ listing: renewed.listing, hash: renewed.hash });
+      snapshots.find.mockResolvedValueOnce([]);
+
+      await expect(poll.poll({ competitorId: 'acme-crm', onRateLimited })).resolves.toBeUndefined();
+
+      expect(snapshots.update).toHaveBeenCalledTimes(2);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+    });
+
     it('does not retry a failed save when its state is still there', async () => {
       const state = aState(1, 'Acme');
       sourceListsTitle('Acme', state);

@@ -57,24 +57,24 @@ describe('the snapshot_partitions migration', () => {
     );
   });
 
-  it('makes a partition for every day with polls and for today and the 7 days after it', async () => {
+  it('makes a partition for every day with polls and for exactly today and the 7 days after it', async () => {
     const names = (await sql("SELECT inhrelid::regclass::text FROM pg_inherits WHERE inhparent = 'snapshots'::regclass")).split('\n');
 
     expect(names).toEqual(expect.arrayContaining(['snapshots_2026_11_20', 'snapshots_2026_12_01']));
     const ahead = await sql(
       "SELECT count(*) FROM pg_inherits WHERE inhparent = 'snapshots'::regclass AND inhrelid::regclass::text >= 'snapshots_' || to_char(now() AT TIME ZONE 'UTC', 'YYYY_MM_DD')",
     );
-    expect(Number(ahead)).toBeGreaterThanOrEqual(8);
+    expect(Number(ahead)).toBe(8);
   });
 
   it('continues the sequence of ids and puts a new poll in the partition of its day', async () => {
     const today = await sql("SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD')");
 
     const row = await sql(
-      `INSERT INTO snapshots (competitor_id, status, created_at, updated_at) VALUES ('acme-crm', 'POLLING', '${today} 12:00:00', now()) RETURNING id, tableoid::regclass::text`,
+      `BEGIN; INSERT INTO snapshots (competitor_id, status, created_at, updated_at) VALUES ('acme-crm', 'POLLING', '${today} 12:00:00', now()) RETURNING id, tableoid::regclass::text; ROLLBACK;`,
     );
 
-    expect(row.split('\n')[0]).toBe(`4|snapshots_${today.replaceAll('-', '_')}`);
+    expect(row).toContain(`4|snapshots_${today.replaceAll('-', '_')}`);
   });
 
   it('copies the start of each poll into its summary and keeps the summary tied to the poll', async () => {

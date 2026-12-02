@@ -196,14 +196,15 @@ describe('ChangeHistoryImpl', () => {
     expect(result.get(10n)!.classify.earlier).toContainEqual(aListing('Acme'));
   });
 
-  it('Revert to an expired value goes to the LLM: a value seen only in deleted polls is not an earlier value', async () => {
+  it('Revert to an expired value goes to the LLM: polls older than the retention are not read for earlier values', async () => {
     const change = aPoll({ id: 10n, stateId: 1, changed: true });
-    snapshots.find.mockResolvedValueOnce([aPoll({ id: 9n, stateId: 2 })]).mockResolvedValueOnce([aPoll({ id: 9n, stateId: 2 })]);
-    states.find.mockResolvedValueOnce([aState(1, 'Acme'), aState(2, 'Acme CRM')]);
+    snapshots.find.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    states.find.mockResolvedValueOnce([aState(1, 'Acme')]);
 
-    const result = await history.read({ changes: [{ snapshot: change, stateId: 1 }] });
+    await history.read({ changes: [{ snapshot: change, stateId: 1 }] });
 
-    expect(result.get(10n)!.classify.earlier).not.toContainEqual(aListing('Acme'));
+    expect(snapshots.find).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: expect.objectContaining({ createdAt: { gte: KEPT_SINCE } }) }));
+    expect(snapshots.find).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: expect.objectContaining({ createdAt: { gte: KEPT_SINCE } }) }));
   });
 
   it('reads back from the oldest change by the retention', async () => {
