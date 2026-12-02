@@ -122,7 +122,8 @@ describe('compose config', () => {
   it('Without the clock variables no clock setting reaches the server or the source', async () => {
     const { server, 'capacity-source': source } = (await resolveCompose({}, ['capacity'])).services;
 
-    expect(Object.keys(server.environment).filter((name) => name.startsWith('CLOCK_'))).toEqual([]);
-    expect(Object.keys(source.environment).filter((name) => name.startsWith('CLOCK_'))).toEqual([]);
+    // A pass-through variable with no value in the shell is left unset in the container (null in the resolved config).
+    expect(server.environment).toMatchObject({ CLOCK_START: null, CLOCK_SPEED: null });
+    expect(source.environment).toMatchObject({ CLOCK_START: null, CLOCK_SPEED: null });
   });
 });
