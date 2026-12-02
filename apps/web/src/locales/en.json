@@ -21,7 +21,6 @@
     "removeHint": "Stop tracking. History is kept.",
     "listLabel": "Tracked competitors",
     "columns": { "competitor": "Competitor", "since": "Tracked since", "lastPoll": "Last poll", "lastChange": "Last change" },
-    "changedMark": "Changed",
     "changedFilter": "Changed in 24h",
     "changedAt": "Changed {{ago}}",
     "noChange": "No change yet",
