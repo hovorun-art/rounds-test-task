@@ -17,7 +17,7 @@ import type {
   SummaryRetryPolicy,
 } from '../../domain/summary/summary-retry-policy.js';
 import { SlidingWindowRateLimiter } from '../rate/sliding-window-rate-limiter.js';
-import type { RateLimiter } from '../rate/rate-limiter.js';
+import type { SlotRateLimiter } from '../rate/rate-limiter.js';
 import { SummarizerLoopImpl } from './summarizer-loop.impl.js';
 
 const NOW = new Date('2026-12-02T10:00:00.000Z');
@@ -83,7 +83,7 @@ describe('SummarizerLoopImpl', () => {
   const answerCheck = mockDeep<SummaryAnswerCheck>();
   const retryPolicy = mockDeep<SummaryRetryPolicy>();
   const transaction = mockDeep<DatabaseTransaction>();
-  const limiter = mockDeep<RateLimiter>();
+  const limiter = mockDeep<SlotRateLimiter>();
   const sleeper = mockDeep<Sleeper>();
   const logger = mockDeep<Logger>();
   const clock: Clock = { now: () => NOW };
@@ -607,7 +607,7 @@ describe('SummarizerLoopImpl', () => {
       const realLoop = new SummarizerLoopImpl(
         {
           summaries, snapshots, history, classifier, promptBuilder, llm, budget, answerCheck, retryPolicy, transaction,
-          limiter: new SlidingWindowRateLimiter({ clock, sleeper }, { maxCalls: 10, windowSeconds: 60 }),
+          limiter: new SlidingWindowRateLimiter({ clock }, { maxCalls: 10, windowSeconds: 60 }),
           clock, sleeper, logger,
         },
         { concurrency: 4, tickSeconds: 5, leaseSeconds: 30, maxAttempts: 3, rateLimitStreak: 3, rateLimitPauseSeconds: 3600 },

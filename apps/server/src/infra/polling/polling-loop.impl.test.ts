@@ -5,7 +5,7 @@ import { mockDeep, mockReset } from 'vitest-mock-extended';
 import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
 import type { CompetitorPoll } from '../../domain/polling/competitor-poll.js';
 import type { SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
-import type { RateLimiter } from '../rate/rate-limiter.js';
+import type { WaitingRateLimiter } from '../rate/rate-limiter.js';
 import { PollingLoopImpl } from './polling-loop.impl.js';
 
 const NOW = new Date('2026-12-01T10:00:00.000Z');
@@ -34,7 +34,7 @@ describe('PollingLoopImpl', () => {
   const competitors = mockDeep<CompetitorRepository>();
   const snapshots = mockDeep<SnapshotRepository>();
   const poll = mockDeep<CompetitorPoll>();
-  const limiter = mockDeep<RateLimiter>();
+  const limiter = mockDeep<WaitingRateLimiter>();
   const sleeper = mockDeep<Sleeper>();
   const logger = mockDeep<Logger>();
   const clock: Clock = { now: () => NOW };

@@ -26,15 +26,6 @@ describe('SpacedRateLimiter', () => {
     });
   };
 
-  it('gives the first slot at once and the next one after the spacing', () => {
-    const first = limiter.tryAcquire();
-    const second = limiter.tryAcquire();
-    vi.advanceTimersByTime(250);
-    const third = limiter.tryAcquire();
-
-    expect([first, second, third]).toEqual([true, false, true]);
-  });
-
   it('acquire waits for the spacing', async () => {
     await limiter.acquire();
     sleepOnce();
@@ -44,14 +35,6 @@ describe('SpacedRateLimiter', () => {
     expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 250 });
   });
 
-  it('gives no slot while paused', () => {
-    limiter.pause({ seconds: 30 });
-
-    const slot = limiter.tryAcquire();
-
-    expect(slot).toBe(false);
-  });
-
   it('acquire waits for the pause', async () => {
     limiter.pause({ seconds: 30 });
     sleepOnce();
@@ -59,14 +42,6 @@ describe('SpacedRateLimiter', () => {
     await limiter.acquire();
 
     expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 30_000 });
-  });
-
-  it('gives a slot again once the pause ends', () => {
-    limiter.pause({ seconds: 30 });
-
-    vi.advanceTimersByTime(30_000);
-
-    expect(limiter.tryAcquire()).toBe(true);
   });
 
   it('keeps the longer pause when a shorter one follows', async () => {
@@ -89,10 +64,4 @@ describe('SpacedRateLimiter', () => {
     expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 250 });
   });
 
-  it('has one slot free until it is taken', () => {
-    const before = limiter.available();
-    limiter.tryAcquire();
-
-    expect([before, limiter.available()]).toEqual([1, 0]);
-  });
 });

@@ -4,14 +4,14 @@ import type { CompetitorRepository } from '../../domain/competitor/competitor-re
 import type { CompetitorPoll } from '../../domain/polling/competitor-poll.js';
 import type { PollingLoop } from '../../domain/polling/polling-loop.js';
 import type { SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
-import type { RateLimiter } from '../rate/rate-limiter.js';
+import type { WaitingRateLimiter } from '../rate/rate-limiter.js';
 
 export interface PollingLoopImplDeps {
   competitors: CompetitorRepository;
   snapshots: SnapshotRepository;
   poll: CompetitorPoll;
   /** Spaces the requests to the source and holds them back after a 429; the loop's own. */
-  limiter: RateLimiter;
+  limiter: WaitingRateLimiter;
   clock: Clock;
   sleeper: Sleeper;
   logger: Logger;

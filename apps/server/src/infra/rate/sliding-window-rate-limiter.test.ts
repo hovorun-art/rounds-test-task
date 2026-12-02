@@ -1,18 +1,15 @@
-import type { Clock, Sleeper } from '@competitor-pulse/kernel';
+import type { Clock } from '@competitor-pulse/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mockDeep, mockReset } from 'vitest-mock-extended';
 import { SlidingWindowRateLimiter } from './sliding-window-rate-limiter.js';
 
 describe('SlidingWindowRateLimiter', () => {
-  const sleeper = mockDeep<Sleeper>();
   const clock: Clock = { now: () => new Date() };
   let limiter: SlidingWindowRateLimiter;
 
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-01T10:00:00.000Z'));
-    mockReset(sleeper);
-    limiter = new SlidingWindowRateLimiter({ clock, sleeper }, { maxCalls: 3, windowSeconds: 60 });
+    limiter = new SlidingWindowRateLimiter({ clock }, { maxCalls: 3, windowSeconds: 60 });
   });
 
   afterEach(() => {
@@ -54,19 +51,5 @@ describe('SlidingWindowRateLimiter', () => {
     vi.advanceTimersByTime(10_000);
 
     expect(limiter.tryAcquire()).toBe(false);
-  });
-
-  it('acquire waits until the oldest start leaves the window', async () => {
-    limiter.tryAcquire();
-    vi.advanceTimersByTime(10_000);
-    limiter.tryAcquire();
-    limiter.tryAcquire();
-    sleeper.sleep.mockImplementationOnce(async (req) => {
-      vi.advanceTimersByTime(req.ms);
-    });
-
-    await limiter.acquire();
-
-    expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 50_000 });
   });
 });

@@ -171,10 +171,7 @@ export class SummaryModule {
                 answerCheck,
                 retryPolicy,
                 transaction,
-                limiter: new SlidingWindowRateLimiter(
-                  { clock, sleeper },
-                  { maxCalls: config.LLM_CALLS_PER_MINUTE, windowSeconds: 60 },
-                ),
+                limiter: new SlidingWindowRateLimiter({ clock }, { maxCalls: config.LLM_CALLS_PER_MINUTE, windowSeconds: 60 }),
                 clock,
                 sleeper,
                 logger,

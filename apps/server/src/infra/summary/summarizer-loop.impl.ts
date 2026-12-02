@@ -15,7 +15,7 @@ import type { LlmDailyBudget } from '../../domain/summary/llm-daily-budget.js';
 import type { SummarizerLoop } from '../../domain/summary/summarizer-loop.js';
 import type { SummaryAnswerCheck } from '../../domain/summary/summary-answer-check.js';
 import type { SummaryOutcome, SummaryRetryPolicy } from '../../domain/summary/summary-retry-policy.js';
-import type { RateLimiter } from '../rate/rate-limiter.js';
+import type { SlotRateLimiter } from '../rate/rate-limiter.js';
 
 export interface SummarizerLoopImplDeps {
   summaries: ChangeSummaryRepository;
@@ -29,7 +29,7 @@ export interface SummarizerLoopImplDeps {
   retryPolicy: SummaryRetryPolicy;
   transaction: DatabaseTransaction;
   /** Spaces the calls and holds them all back after too many 429; the loop's own. */
-  limiter: RateLimiter;
+  limiter: SlotRateLimiter;
   clock: Clock;
   sleeper: Sleeper;
   logger: Logger;

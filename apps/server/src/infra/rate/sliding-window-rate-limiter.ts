@@ -1,16 +1,14 @@
-import type { Clock, Sleeper } from '@competitor-pulse/kernel';
+import type { Clock } from '@competitor-pulse/kernel';
 import type {
-  AcquireRateLimiterResponse,
   AvailableRateLimiterResponse,
   PauseRateLimiterRequest,
   PauseRateLimiterResponse,
-  RateLimiter,
+  SlotRateLimiter,
   TryAcquireRateLimiterResponse,
 } from './rate-limiter.js';
 
 export interface SlidingWindowRateLimiterDeps {
   clock: Clock;
-  sleeper: Sleeper;
 }
 
 export interface SlidingWindowRateLimiterParams {
@@ -19,7 +17,7 @@ export interface SlidingWindowRateLimiterParams {
 }
 
 /** At most `maxCalls` starts in any window of `windowSeconds`, in a burst or spread out. */
-export class SlidingWindowRateLimiter implements RateLimiter {
+export class SlidingWindowRateLimiter implements SlotRateLimiter {
   /** The start times (ms) still inside the window, oldest first. */
   private starts: number[] = [];
   private pausedUntil = 0;
@@ -28,13 +26,6 @@ export class SlidingWindowRateLimiter implements RateLimiter {
     private readonly d: SlidingWindowRateLimiterDeps,
     private readonly p: SlidingWindowRateLimiterParams,
   ) {}
-
-  async acquire(): Promise<AcquireRateLimiterResponse> {
-    while (!this.tryAcquire()) {
-      const freeAt = this.starts.length < this.p.maxCalls ? 0 : this.starts[0]! + this.windowMs();
-      await this.d.sleeper.sleep({ ms: Math.max(freeAt, this.pausedUntil) - this.d.clock.now().getTime() });
-    }
-  }
 
   available(): AvailableRateLimiterResponse {
     const now = this.d.clock.now().getTime();
