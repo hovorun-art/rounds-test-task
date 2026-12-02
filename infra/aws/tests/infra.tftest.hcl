@@ -1,6 +1,10 @@
 # Applies the infrastructure against a mocked AWS, so ids and ARNs are known: no login needed, nothing is created.
 mock_provider "aws" {
   override_data {
+    target = data.aws_ssm_parameter.al2023_arm64
+    values = { value = "ami-current" }
+  }
+  override_data {
     target = data.aws_ec2_managed_prefix_list.cloudfront
     values = { id = "pl-cloudfront" }
   }
@@ -115,5 +119,19 @@ run "password_is_an_encrypted_parameter" {
   assert {
     condition     = aws_iam_role_policy.read_password.role == aws_iam_role.host.id
     error_message = "The read policy must be on the host's role."
+  }
+}
+
+run "redeploy_keeps_the_host_when_a_newer_ami_is_out" {
+  command = plan
+
+  override_data {
+    target = data.aws_ssm_parameter.al2023_arm64
+    values = { value = "ami-newer" }
+  }
+
+  assert {
+    condition     = aws_instance.host.ami == "ami-current"
+    error_message = "A newer AMI must not replace the host: the database lives on its disk."
   }
 }

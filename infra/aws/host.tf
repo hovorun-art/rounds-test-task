@@ -76,6 +76,11 @@ resource "aws_instance" "host" {
   }
 
   tags = { Name = "${var.name}-host" }
+
+  # The database lives on this instance's disk: a newer AMI must not replace it on the next deploy.
+  lifecycle {
+    ignore_changes = [ami]
+  }
 }
 
 resource "aws_eip" "host" {

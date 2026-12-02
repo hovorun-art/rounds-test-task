@@ -35,8 +35,13 @@ cp compose.yaml compose.aws.yaml scripts/deploy-host.sh "$bundle/"
 payload=$(tar -czf - -C "$bundle" . | base64 | tr -d '\n')
 rm -rf "$bundle"
 
+tries=0
 until [ "$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$INSTANCE" \
-  --query 'InstanceInformationList[0].PingStatus' --output text)" = Online ]; do sleep 5; done
+  --query 'InstanceInformationList[0].PingStatus' --output text)" = Online ]; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 120 ] || { echo "The host did not register with SSM in 10 minutes" >&2; exit 1; }
+  sleep 5
+done
 command=$(aws ssm send-command --instance-ids "$INSTANCE" --document-name AWS-RunShellScript \
   --parameters "commands=mkdir -p /opt/competitor-pulse && cd /opt/competitor-pulse && echo $payload | base64 -d | tar -xzf - && sh deploy-host.sh" \
   --timeout-seconds 900 --query Command.CommandId --output text)
