@@ -58,12 +58,11 @@ resource "aws_iam_instance_profile" "host" {
 }
 
 resource "aws_instance" "host" {
-  ami                         = data.aws_ssm_parameter.al2023_arm64.value
-  instance_type               = var.instance_type
-  iam_instance_profile        = aws_iam_instance_profile.host.name
-  vpc_security_group_ids      = [aws_security_group.host.id]
-  user_data                   = file("${path.module}/user-data.sh")
-  user_data_replace_on_change = true
+  ami                    = data.aws_ssm_parameter.al2023_arm64.value
+  instance_type          = var.instance_type
+  iam_instance_profile   = aws_iam_instance_profile.host.name
+  vpc_security_group_ids = [aws_security_group.host.id]
+  user_data              = file("${path.module}/${var.host_setup_script}")
 
   metadata_options {
     http_tokens = "required"
@@ -77,9 +76,10 @@ resource "aws_instance" "host" {
 
   tags = { Name = "${var.name}-host" }
 
-  # The database lives on this instance's disk: a newer AMI must not replace it on the next deploy.
+  # The database lives on this instance's disk: a newer AMI or an edited first-boot script (it runs only at the
+  # first boot anyway) must not replace it on the next deploy.
   lifecycle {
-    ignore_changes = [ami]
+    ignore_changes = [ami, user_data]
   }
 }
 

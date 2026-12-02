@@ -135,3 +135,16 @@ run "redeploy_keeps_the_host_when_a_newer_ami_is_out" {
     error_message = "A newer AMI must not replace the host: the database lives on its disk."
   }
 }
+
+run "redeploy_keeps_the_host_when_its_first_boot_script_changes" {
+  command = plan
+
+  variables {
+    host_setup_script = "tests/edited-user-data.sh"
+  }
+
+  assert {
+    condition     = !strcontains(aws_instance.host.user_data, "echo edited")
+    error_message = "An edited first-boot script must not replace the host: the database lives on its disk."
+  }
+}

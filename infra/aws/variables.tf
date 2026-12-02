@@ -13,3 +13,9 @@ variable "name" {
   type        = string
   default     = "competitor-pulse"
 }
+
+variable "host_setup_script" {
+  description = "The host's first-boot script, relative to this folder."
+  type        = string
+  default     = "user-data.sh"
+}
