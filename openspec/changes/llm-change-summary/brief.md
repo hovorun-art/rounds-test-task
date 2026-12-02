@@ -92,13 +92,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  loop["Summarizer"] -- "a free slot, the rate allows a call now, not paused" --> p(("Take the oldest due change"))
+  loop["Summarizer"] -- "free slots, the rate allows calls now, not paused" --> p(("Take the oldest due changes"))
   sums[("change_summaries")] -- "PENDING, nextAttemptAt passed, skip locked" --> p
   snaps[("snapshots")] -- "poll order (oldest snapshot id first)" --> p
   comps[("competitors")] -- "tracked (not removed)" --> p
-  p -- "1. lease it (nextAttemptAt = now + lease, attempts + 1)" --> sums
+  p -- "1. lease up to the free slots (nextAttemptAt = now + lease, attempts + 1)" --> sums
 ```
-One statement, right before the call. A crash leaves the lease to run out, and the row is taken again.
+One statement for all the free slots, right before the calls. A crash leaves the lease to run out, and the row is taken again.
 
 ### The summarizer works on the leased change
 
@@ -122,6 +122,18 @@ flowchart LR
 ```
 Every write to the row holds only while the row is still `PENDING` with this lease; otherwise the outcome is dropped and logged. Step 1 ends there when the row is over the attempt limit or code covers it. The call runs between 2 and 3, outside any transaction; 3 is one transaction.
 
+### The summarizer parks the queue at the cap
+
+```mermaid
+flowchart LR
+  loop["Summarizer"] -- "a reservation found the cap reached" --> p(("Park the waiting changes"))
+  sums[("change_summaries")] -- "PENDING with source LLM, nextAttemptAt passed (not leased), tracked competitor" --> p
+  snaps[("snapshots")] -- "poll time" --> p
+  p -- "1. poll older than the age (CAP_REACHED)" --> sums
+  p -- "1. the rest (nextAttemptAt = next UTC midnight)" --> sums
+```
+One conditional update per outcome, for all rows at once; leased rows finish on their own, and rows with no `source` keep being taken, so code-covered ones still end `DONE`.
+
 States of `change_summaries.status`:
 ```mermaid
 stateDiagram-v2
@@ -131,7 +143,7 @@ stateDiagram-v2
   PENDING --> PENDING: failed with attempts left, 429, or cap reached
   PENDING --> UNUSABLE: unusable answer
   PENDING --> UNAVAILABLE: last attempt failed, or taken over the attempt limit
-  PENDING --> CAP_REACHED: cap reached, poll older than the age
+  PENDING --> CAP_REACHED: needs the LLM, cap reached, poll older than the age
   DONE --> [*]
   UNUSABLE --> [*]
   UNAVAILABLE --> [*]
@@ -148,9 +160,9 @@ New:
 - `LlmDailyBudget` (`reserve`, `release`), an `LlmClient` port with an OpenAI-compatible adapter on plain `fetch` (no library), a `ChangePromptBuilder` that sends only the changed part of long fields;
 - `PriceParserFallback`, a port whose only adapter throws "not implemented"; the normalizer catches it and keeps the price as text;
 - in the contracts, a summary state on each snapshot (`summary` holds only LLM text, code-covered ones carry a kind with values per changed field) and the last change on each list item.
-Exceptions to `.claude/rules/backend.md`: the poll's finish and the `change_summaries` row share one transaction across features; the reservation and the take are raw SQL inside their adapters, and the take joins `snapshots` and `competitors` to order by poll and skip removed competitors; the migration has one hand-added `INSERT`.
+Exceptions to `.claude/rules/backend.md`: the poll's finish and the `change_summaries` row share one transaction across features; the reservation, the take and the park are raw SQL inside their adapters, and the take and the park join `snapshots` and `competitors` (poll order and time, removed competitors); the migration has one hand-added `INSERT`.
 Limits, configurable: daily cap 2000 from midnight UTC, 3 attempts, a change waits at most 24 hours at the cap, a pause of 1 hour after 3 `429` in a row; the rest in `decisions.md`.
-Risks: the poll's finish now also classifies the change; the listing text could try to steer the model (quoted as data, the answer checked, shown as plain text); a wrong key or model ends in UNAVAILABLE; while the LLM keeps answering `429` the changes wait. The cap holds across server processes, the rate and the pause only within one. Takes that make no call (a migrated row code covers, a row at the cap) still use a rate slot, and the migrated changes, being oldest, go before new ones until they are done.
+Risks: the poll's finish now also classifies the change; the listing text could try to steer the model (quoted as data, the answer checked, shown as plain text); a wrong key or model ends in UNAVAILABLE; while the LLM keeps answering `429` the changes wait. The cap holds across server processes, the rate and the pause only within one. A take that makes no call (a migrated row code covers) still uses a rate slot, and the migrated changes, being oldest, go before new ones until they are done.
 Capabilities: `change-summary` (new), `competitor-timeline` (modified), `competitor-tracking` (modified).
 
 ## To confirm
