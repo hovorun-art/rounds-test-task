@@ -17,13 +17,13 @@ Owns: compose.yaml, compose.aws.yaml, tests/system-e2e/compose-config.int.test.t
 
 Owns: apps/web/nginx.conf, tests/system-e2e/web-image.int.test.ts · Depends on: none · Done when: npm run check
 
-- [ ] 2.1 Test "Page carries the security headers" (tests/system-e2e/web-image.int.test.ts)
-- [ ] 2.2 Test "Web server version is hidden" (tests/system-e2e/web-image.int.test.ts)
-- [ ] 2.3 Test "API headers are not duplicated" (tests/system-e2e/web-image.int.test.ts)
-- [ ] 2.4 Test "Hashed assets are cached" (tests/system-e2e/web-image.int.test.ts)
-- [ ] 2.5 Test "Page is revalidated" (tests/system-e2e/web-image.int.test.ts)
-- [ ] 2.6 apps/web/nginx.conf: `server_tokens off`, the security headers on the static locations only, `/assets/` immutable for a year, `index.html` `no-cache`, `X-Forwarded-*` headers on the `/api/` proxy
-- [ ] 2.7 Check "Page renders under its policy": `docker compose up --build -d`, open http://localhost:8080 in the built-in browser, read the console
+- [x] 2.1 Test "Page carries the security headers" (tests/system-e2e/web-image.int.test.ts)
+- [x] 2.2 Test "Web server version is hidden" (tests/system-e2e/web-image.int.test.ts)
+- [x] 2.3 Test "API headers are not duplicated" (tests/system-e2e/web-image.int.test.ts)
+- [x] 2.4 Test "Hashed assets are cached" (tests/system-e2e/web-image.int.test.ts)
+- [x] 2.5 Test "Page is revalidated" (tests/system-e2e/web-image.int.test.ts)
+- [x] 2.6 apps/web/nginx.conf: `server_tokens off`, the security headers on the static locations only, `/assets/` immutable for a year, `index.html` `no-cache`, `X-Forwarded-*` headers on the `/api/` proxy
+- [x] 2.7 Check "Page renders under its policy": `docker compose up --build -d`, open http://localhost:8080 in the built-in browser, read the console
 
 ## 3. Terraform infrastructure
 
