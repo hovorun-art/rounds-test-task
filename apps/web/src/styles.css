@@ -557,6 +557,60 @@ a:focus-visible,
   font-weight: 500;
   color: var(--muted);
 }
+.tl-field-changed {
+  font-weight: 600;
+  color: var(--accent);
+}
+.tl-field-changed::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: 1px;
+}
+.tl-plain {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  color: #404040;
+}
+.tl-plain-title {
+  font-weight: 500;
+  color: var(--ink);
+}
+.tl-same {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 12px 16px;
+  border: 1px solid #ebebeb;
+  border-radius: 10px;
+  background: #fcfcfc;
+  color: #404040;
+  overflow-wrap: anywhere;
+}
+.tl-same strong {
+  color: #262626;
+}
+.tl-same-mark {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #f0f0f0;
+  font-size: 12px;
+  font-weight: 500;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 .tl-text {
   line-height: 1.65;
   overflow-wrap: anywhere;
@@ -705,7 +759,8 @@ a:focus-visible,
   text-align: left;
   cursor: pointer;
 }
-.now-clamped {
+.now-clamped,
+.tl-clamped {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
