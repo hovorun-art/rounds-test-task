@@ -173,6 +173,28 @@ describe('PrismaSnapshotRepository', () => {
       ]);
     });
 
+    it('finishes a poll named by its id and its start, the day partition it lives in', async () => {
+      const poll = await polling('acme-crm');
+
+      const count = await repository.update({
+        where: { id: poll.id, createdAt: STARTED, status: 'POLLING' },
+        data: failedAt('2026-12-01T10:00:00Z'),
+      });
+
+      expect(count).toBe(1);
+    });
+
+    it('finishes nothing when the start named is not the poll\'s', async () => {
+      const poll = await polling('acme-crm');
+
+      const count = await repository.update({
+        where: { id: poll.id, createdAt: at('2026-12-01T08:00:00Z'), status: 'POLLING' },
+        data: failedAt('2026-12-01T10:00:00Z'),
+      });
+
+      expect(count).toBe(0);
+    });
+
     it('stores the listing state, the fetch time and the change of a poll', async () => {
       const state = await raw.listingState.create({ data: { competitorId: 'acme-crm', hash: 'h1', raw: {} } });
       const poll = await polling('acme-crm');

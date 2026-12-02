@@ -112,7 +112,8 @@ export class CompetitorPollImpl implements CompetitorPoll {
   /** Finishes the poll while it is POLLING and, only then, writes the row of its summary. */
   private async finish(snapshot: SnapshotRecord, asked: Asked): Promise<number> {
     const finished = await this.d.snapshots.update({
-      where: { id: snapshot.id, status: 'POLLING' },
+      // Its start names the day partition, so the update does not look for the id in every day.
+      where: { id: snapshot.id, createdAt: snapshot.createdAt, status: 'POLLING' },
       data: {
         status: 'POLLED',
         fetchedAt: this.d.clock.now(),

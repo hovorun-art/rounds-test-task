@@ -43,15 +43,15 @@ const aPoll = (overrides: Partial<SnapshotRecord> = {}): SnapshotRecord => ({
   ...overrides,
 });
 
-/** The update that finishes the poll 7: all of its data. */
+/** The update that finishes the poll 7, named by its id and its start (the day partition it lives in): all of its data. */
 const finished = (data: Omit<SnapshotFinish, 'status'>) => ({
-  where: { id: 7n, status: 'POLLING' },
+  where: { id: 7n, createdAt: STARTED, status: 'POLLING' },
   data: { status: 'POLLED', ...data },
 });
 
 /** The update that finishes the poll 7: only the named data matters. */
 const finishedWith = (data: Partial<SnapshotFinish>) => ({
-  where: { id: 7n, status: 'POLLING' },
+  where: { id: 7n, createdAt: STARTED, status: 'POLLING' },
   data: expect.objectContaining(data),
 });
 
