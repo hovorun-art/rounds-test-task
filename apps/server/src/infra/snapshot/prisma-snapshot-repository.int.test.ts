@@ -469,18 +469,29 @@ describe('PrismaSnapshotRepository', () => {
       );
     });
 
-    it('finds only the polls older than the given id', async () => {
+    it('finds the polls older than each anchor on its own, even for two anchors of one competitor', async () => {
       const first = await finished('acme-crm', notListedAt('2026-12-01T10:00:00Z'));
       const second = await finished('acme-crm', notListedAt('2026-12-01T10:15:00Z'));
       const third = await finished('acme-crm', notListedAt('2026-12-01T10:30:00Z'));
+      const orbitFirst = await finished('orbit-hr', notListedAt('2026-12-01T10:05:00Z'));
+      const orbitSecond = await finished('orbit-hr', notListedAt('2026-12-01T10:20:00Z'));
 
       const older = await repository.find({
-        where: { competitorId: { in: ['acme-crm'] }, status: 'POLLED', changed: true, id: { lt: third.id } },
+        where: {
+          anchors: [
+            { competitorId: 'acme-crm', idLt: second.id },
+            { competitorId: 'acme-crm', idLt: third.id },
+            { competitorId: 'orbit-hr', idLt: orbitSecond.id },
+          ],
+          status: 'POLLED',
+          changed: true,
+        },
         newestPerCompetitor: true,
-        limit: 5,
+        limit: 1,
       });
 
-      expect(ids(older)).toEqual([second.id, first.id]);
+      expect(ids(older)).toHaveLength(3);
+      expect(ids(older)).toEqual(expect.arrayContaining([first.id, second.id, orbitFirst.id]));
     });
 
     it('leaves out a competitor with no poll and a competitor not given', async () => {

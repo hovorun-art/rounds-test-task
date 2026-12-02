@@ -112,20 +112,60 @@ describe('ChangeHistoryImpl', () => {
     expect(states.find).toHaveBeenCalledTimes(1);
   });
 
-  it('reads the last 50 changes before the newest change and the first poll of every competitor', async () => {
-    snapshots.find.mockResolvedValue([]);
+  it('reads the last 50 changes before each change and the first poll of every competitor', async () => {
+    snapshots.find.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     states.find.mockResolvedValueOnce([]);
 
     await history.read({ changes: [{ snapshot: aPoll({}), stateId: 1 }, { snapshot: aPoll({ id: 11n, competitorId: 'orbit-hr' }), stateId: 1 }] });
 
-    const where = { status: 'POLLED', outcome: { not: 'FAILED' }, competitorId: { in: ['acme-crm', 'orbit-hr'] } };
+    const polled = { status: 'POLLED', outcome: { not: 'FAILED' } };
     expect(snapshots.find).toHaveBeenCalledTimes(2);
     expect(snapshots.find).toHaveBeenCalledWith({
-      where: { ...where, changed: true, id: { lt: 11n } },
+      where: {
+        ...polled,
+        changed: true,
+        anchors: [
+          { competitorId: 'acme-crm', idLt: 10n },
+          { competitorId: 'orbit-hr', idLt: 11n },
+        ],
+      },
       newestPerCompetitor: true,
       limit: 50,
     });
-    expect(snapshots.find).toHaveBeenCalledWith({ where, newestPerCompetitor: true, limit: 1, direction: 'asc' });
+    expect(snapshots.find).toHaveBeenCalledWith({
+      where: { ...polled, competitorId: { in: ['acme-crm', 'orbit-hr'] } },
+      newestPerCompetitor: true,
+      limit: 1,
+      direction: 'asc',
+    });
+  });
+
+  it('gives an old change its own previous poll when a fresh change of the competitor is far newer', async () => {
+    const [old, fresh] = [aPoll({ id: 10n, stateId: 2, changed: true }), aPoll({ id: 900n, stateId: 3, changed: true })];
+    snapshots.find
+      .mockResolvedValueOnce([aPoll({ id: 5n, stateId: 1, changed: true }), aPoll({ id: 899n, stateId: 2, changed: true })])
+      .mockResolvedValueOnce([aPoll({ id: 1n, stateId: 1 })]);
+    states.find.mockResolvedValueOnce([aState(1, 'Acme'), aState(2, 'Acme CRM'), aState(3, 'Acme Cloud')]);
+
+    const result = await history.read({
+      changes: [
+        { snapshot: old, stateId: 2 },
+        { snapshot: fresh, stateId: 3 },
+      ],
+    });
+
+    expect(result.get(10n)).toMatchObject({ before: aListing('Acme'), classify: { earlier: [aListing('Acme')] } });
+  });
+
+  it('takes only the 50 changes before a change as its window', async () => {
+    const change = aPoll({ id: 100n, stateId: 3, changed: true });
+    const window = Array.from({ length: 50 }, (_, index) => aPoll({ id: BigInt(index + 2), stateId: 2, changed: true }));
+    snapshots.find.mockResolvedValueOnce([aPoll({ id: 1n, stateId: 1, changed: true }), ...window]).mockResolvedValueOnce([]);
+    states.find.mockResolvedValueOnce([aState(2, 'Acme CRM'), aState(3, 'Acme Cloud')]);
+
+    const result = await history.read({ changes: [{ snapshot: change, stateId: 3 }] });
+
+    expect(result.get(100n)!.classify.earlier).toEqual([aListing('Acme CRM')]);
   });
 
   it('counts the first poll once when it is also among the changes', async () => {

@@ -41,17 +41,18 @@ export type FindSnapshotRepositoryRequest =
       limit?: number;
     }
   | {
-      where: {
-        competitorId: { in: string[] };
-        /** Only polls older than this id. */
-        id?: { lt: bigint };
+      where: (
+        | { competitorId: { in: string[] } }
+        /** One read per anchor: the competitor's polls older than `idLt`; two anchors of a competitor are read apart. */
+        | { anchors: { competitorId: string; idLt: bigint }[] }
+      ) & {
         status?: SnapshotRecord['status'];
         changed?: true;
         outcome?: { not: PollOutcome };
       };
-      /** The newest matches by id of each competitor, in one query whatever the number of competitors. */
+      /** The newest matches by id of each competitor or anchor, in one query whatever their number. */
       newestPerCompetitor: true;
-      /** Matches per competitor. */
+      /** Matches per competitor or anchor. */
       limit: number;
       /** `asc` reads the oldest matches instead of the newest; left out, `desc`. */
       direction?: 'asc' | 'desc';

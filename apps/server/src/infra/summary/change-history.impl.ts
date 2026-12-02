@@ -23,20 +23,23 @@ type Change = ReadChangeHistoryRequest['changes'][number];
 const CHANGE_WINDOW = 50;
 
 /**
- * Reads for all the changes: the last changed polls of their competitors plus each one's first poll, then the
- * states those polls had. An unchanged poll has the state of the change before it, so these polls carry every
- * distinct state, the previous poll and the last listed one. The window is taken before the newest change of the
- * batch; each change still takes only the polls before its own id.
+ * Reads for all the changes: the last changed polls before each change plus each competitor's first poll, then
+ * the states those polls had. An unchanged poll has the state of the change before it, so these polls carry every
+ * distinct state, the previous poll and the last listed one. Each change gets its own window, whatever the
+ * distance to the other changes of its competitor.
  */
 export class ChangeHistoryImpl implements ChangeHistory {
   constructor(private readonly d: ChangeHistoryImplDeps) {}
 
   async read(req: ReadChangeHistoryRequest): Promise<ReadChangeHistoryResponse> {
     const competitorIds = [...new Set(req.changes.map((change) => change.snapshot.competitorId))];
-    const newestChangeId = req.changes.reduce((newest, { snapshot }) => (snapshot.id > newest ? snapshot.id : newest), 0n);
     const [changed, first] = await Promise.all([
       this.d.snapshots.find({
-        where: { ...COMPARABLE_POLL, changed: true, competitorId: { in: competitorIds }, id: { lt: newestChangeId } },
+        where: {
+          ...COMPARABLE_POLL,
+          changed: true,
+          anchors: req.changes.map(({ snapshot }) => ({ competitorId: snapshot.competitorId, idLt: snapshot.id })),
+        },
         newestPerCompetitor: true,
         limit: CHANGE_WINDOW,
       }),
@@ -47,15 +50,18 @@ export class ChangeHistoryImpl implements ChangeHistory {
         direction: 'asc',
       }),
     ]);
-    const polls = [...new Map([...changed, ...first].map((poll) => [poll.id, poll])).values()].sort((a, b) =>
-      a.id < b.id ? -1 : 1,
-    );
-    const pollsOf = Map.groupBy(polls, (poll) => poll.competitorId);
+    const changedOf = Map.groupBy([...new Map(changed.map((poll) => [poll.id, poll])).values()], (poll) => poll.competitorId);
+    const firstOf = new Map(first.map((poll) => [poll.competitorId, poll]));
     const before = new Map(
-      req.changes.map((change) => [
-        change.snapshot.id,
-        (pollsOf.get(change.snapshot.competitorId) ?? []).filter((poll) => poll.id < change.snapshot.id),
-      ]),
+      req.changes.map(({ snapshot }) => {
+        const window = (changedOf.get(snapshot.competitorId) ?? [])
+          .filter((poll) => poll.id < snapshot.id)
+          .sort((a, b) => (a.id < b.id ? -1 : 1))
+          .slice(-CHANGE_WINDOW);
+        const firstPoll = firstOf.get(snapshot.competitorId);
+        const polls = firstPoll && firstPoll.id < snapshot.id && !window.some((poll) => poll.id === firstPoll.id) ? [firstPoll, ...window] : window;
+        return [snapshot.id, polls];
+      }),
     );
 
     const stateIds = new Set([
