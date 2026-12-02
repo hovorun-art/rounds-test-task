@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { mockDeep } from 'vitest-mock-extended';
+import type { PriceParserFallback } from '../../domain/listing/price-parser-fallback.js';
+import { NotImplementedPriceParserFallback } from '../summary/not-implemented-price-parser-fallback.js';
 import { ListingNormalizerImpl } from './listing-normalizer.impl.js';
 
 const aRaw = (fields: Record<string, unknown> = {}) => ({
@@ -13,38 +16,112 @@ describe('ListingNormalizerImpl', () => {
   let normalizer: ListingNormalizerImpl;
 
   beforeEach(() => {
-    normalizer = new ListingNormalizerImpl();
+    normalizer = new ListingNormalizerImpl({
+      priceParserFallback: new NotImplementedPriceParserFallback(),
+    });
+  });
+
+  describe('Unread price stays text', () => {
+    it('hands a price the strict parser cannot read to the fallback', () => {
+      const fallback = mockDeep<PriceParserFallback>();
+      fallback.parse.mockImplementationOnce(() => {
+        throw new Error('not implemented');
+      });
+
+      new ListingNormalizerImpl({ priceParserFallback: fallback }).normalize({
+        raw: aRaw({ price: 'Contact sales' }),
+      });
+
+      expect(fallback.parse).toHaveBeenCalledWith({ text: 'Contact sales' });
+    });
+
+    it('keeps the price as its text while the fallback is not implemented', () => {
+      const { listing } = normalizer.normalize({
+        raw: aRaw({ price: 'Contact sales' }),
+      });
+
+      expect(listing.price).toEqual({
+        text: 'Contact sales',
+        amount: null,
+        currency: null,
+        period: null,
+      });
+    });
+
+    it('takes the price the fallback reads', () => {
+      const fallback = mockDeep<PriceParserFallback>();
+      fallback.parse.mockReturnValueOnce({
+        amount: 99,
+        currency: 'USD',
+        period: 'MONTH',
+      });
+
+      const { listing } = new ListingNormalizerImpl({
+        priceParserFallback: fallback,
+      }).normalize({
+        raw: aRaw({ price: 'about ninety-nine dollars a month' }),
+      });
+
+      expect(listing.price).toEqual({
+        text: 'about ninety-nine dollars a month',
+        amount: 99,
+        currency: 'USD',
+        period: 'MONTH',
+      });
+    });
+
+    it('does not ask the fallback for a price the strict parser reads', () => {
+      const fallback = mockDeep<PriceParserFallback>();
+
+      new ListingNormalizerImpl({ priceParserFallback: fallback }).normalize({
+        raw: aRaw({ price: '$39/mo' }),
+      });
+
+      expect(fallback.parse).not.toHaveBeenCalled();
+    });
   });
 
   describe('Whitespace and entities do not matter', () => {
     it('gives equal hashes for a text with an entity and one with extra spacing', () => {
-      const first = normalizer.normalize({ raw: aRaw({ title: 'Acme &amp; Co' }) });
-      const second = normalizer.normalize({ raw: aRaw({ title: '  Acme   & Co ' }) });
+      const first = normalizer.normalize({
+        raw: aRaw({ title: 'Acme &amp; Co' }),
+      });
+      const second = normalizer.normalize({
+        raw: aRaw({ title: '  Acme   & Co ' }),
+      });
 
       expect(second.hash).toBe(first.hash);
     });
 
     it('decodes entities in the title', () => {
-      const { listing } = normalizer.normalize({ raw: aRaw({ title: 'Acme &amp; Co' }) });
+      const { listing } = normalizer.normalize({
+        raw: aRaw({ title: 'Acme &amp; Co' }),
+      });
 
       expect(listing.title).toBe('Acme & Co');
     });
 
     it('collapses spaces, tabs and newlines inside the description', () => {
-      const { listing } = normalizer.normalize({ raw: aRaw({ description: 'Track   leads\t and\n\ndeals ' }) });
+      const { listing } = normalizer.normalize({
+        raw: aRaw({ description: 'Track   leads\t and\n\ndeals ' }),
+      });
 
       expect(listing.description).toBe('Track leads and deals');
     });
 
     it('collapses spaces, tabs and newlines inside the tagline', () => {
-      const { listing } = normalizer.normalize({ raw: aRaw({ tagline: ' Simple \t\n CRM' }) });
+      const { listing } = normalizer.normalize({
+        raw: aRaw({ tagline: ' Simple \t\n CRM' }),
+      });
 
       expect(listing.tagline).toBe('Simple CRM');
     });
 
     it('treats a non-breaking space and a trailing newline as plain spacing', () => {
       const first = normalizer.normalize({ raw: aRaw({ title: 'Acme CRM' }) });
-      const second = normalizer.normalize({ raw: aRaw({ title: 'Acme&nbsp;CRM\n' }) });
+      const second = normalizer.normalize({
+        raw: aRaw({ title: 'Acme&nbsp;CRM\n' }),
+      });
 
       expect(second.hash).toBe(first.hash);
     });
@@ -54,7 +131,12 @@ describe('ListingNormalizerImpl', () => {
     it.each(['$39/mo', '$39.00/mo', '$39 / month', 'USD 39 per month'])('reads %s as 39 USD a month', (price) => {
       const { listing } = normalizer.normalize({ raw: aRaw({ price }) });
 
-      expect(listing.price).toEqual({ text: price, amount: 39, currency: 'USD', period: 'MONTH' });
+      expect(listing.price).toEqual({
+        text: price,
+        amount: 39,
+        currency: 'USD',
+        period: 'MONTH',
+      });
     });
 
     it.each([
@@ -65,20 +147,34 @@ describe('ListingNormalizerImpl', () => {
     ])('reads $price as $amount $currency a month', ({ price, amount, currency }) => {
       const { listing } = normalizer.normalize({ raw: aRaw({ price }) });
 
-      expect(listing.price).toEqual({ text: price, amount, currency, period: 'MONTH' });
+      expect(listing.price).toEqual({
+        text: price,
+        amount,
+        currency,
+        period: 'MONTH',
+      });
     });
 
     it('gives equal hashes for the formats of one price', () => {
       const short = normalizer.normalize({ raw: aRaw({ price: '$39/mo' }) });
-      const words = normalizer.normalize({ raw: aRaw({ price: 'USD 39.00 per month' }) });
+      const words = normalizer.normalize({
+        raw: aRaw({ price: 'USD 39.00 per month' }),
+      });
 
       expect(words.hash).toBe(short.hash);
     });
 
     it('reads a yearly euro price', () => {
-      const { listing } = normalizer.normalize({ raw: aRaw({ price: '€390/yr' }) });
+      const { listing } = normalizer.normalize({
+        raw: aRaw({ price: '€390/yr' }),
+      });
 
-      expect(listing.price).toEqual({ text: '€390/yr', amount: 390, currency: 'EUR', period: 'YEAR' });
+      expect(listing.price).toEqual({
+        text: '€390/yr',
+        amount: 390,
+        currency: 'EUR',
+        period: 'YEAR',
+      });
     });
 
     it('tells a monthly price from a yearly one', () => {
@@ -93,7 +189,12 @@ describe('ListingNormalizerImpl', () => {
     it.each(['Free', 'Free forever', '$0/mo', '$0.00 / year'])('reads %s as amount 0 only', (price) => {
       const { listing } = normalizer.normalize({ raw: aRaw({ price }) });
 
-      expect(listing.price).toEqual({ text: price, amount: 0, currency: null, period: null });
+      expect(listing.price).toEqual({
+        text: price,
+        amount: 0,
+        currency: null,
+        period: null,
+      });
     });
 
     it('gives equal hashes for Free and $0/mo', () => {
@@ -106,17 +207,31 @@ describe('ListingNormalizerImpl', () => {
 
   describe('An unreadable price is compared as text', () => {
     it('keeps only the text and gives different hashes for different texts', () => {
-      const sales = normalizer.normalize({ raw: aRaw({ price: 'Contact sales' }) });
+      const sales = normalizer.normalize({
+        raw: aRaw({ price: 'Contact sales' }),
+      });
       const us = normalizer.normalize({ raw: aRaw({ price: 'Contact us' }) });
 
-      expect(sales.listing.price).toEqual({ text: 'Contact sales', amount: null, currency: null, period: null });
+      expect(sales.listing.price).toEqual({
+        text: 'Contact sales',
+        amount: null,
+        currency: null,
+        period: null,
+      });
       expect(us.hash).not.toBe(sales.hash);
     });
 
     it('does not parse a period other than month and year', () => {
-      const { listing } = normalizer.normalize({ raw: aRaw({ price: '$39/seat/mo' }) });
+      const { listing } = normalizer.normalize({
+        raw: aRaw({ price: '$39/seat/mo' }),
+      });
 
-      expect(listing.price).toEqual({ text: '$39/seat/mo', amount: null, currency: null, period: null });
+      expect(listing.price).toEqual({
+        text: '$39/seat/mo',
+        amount: null,
+        currency: null,
+        period: null,
+      });
     });
   });
 
@@ -138,10 +253,22 @@ describe('ListingNormalizerImpl', () => {
   describe('Other fields are ignored', () => {
     it('gives equal hashes when only the noise differs', () => {
       const first = normalizer.normalize({
-        raw: aRaw({ requestId: 'a', renderedAt: '2026-12-01', viewerCount: 1, cache: { hit: true }, promoBanner: 'Sale' }),
+        raw: aRaw({
+          requestId: 'a',
+          renderedAt: '2026-12-01',
+          viewerCount: 1,
+          cache: { hit: true },
+          promoBanner: 'Sale',
+        }),
       });
       const second = normalizer.normalize({
-        raw: aRaw({ requestId: 'b', renderedAt: '2026-12-02', viewerCount: 99, cache: { hit: false }, promoBanner: null }),
+        raw: aRaw({
+          requestId: 'b',
+          renderedAt: '2026-12-02',
+          viewerCount: 99,
+          cache: { hit: false },
+          promoBanner: null,
+        }),
       });
 
       expect(second.hash).toBe(first.hash);
@@ -154,7 +281,9 @@ describe('ListingNormalizerImpl', () => {
       (damage) => {
         const full = normalizer.normalize({ raw: aRaw() });
         const damaged = normalizer.normalize({ raw: aRaw(damage) });
-        const missing = normalizer.normalize({ raw: { title: 'Acme CRM', description: 'Track leads', price: '$39/mo' } });
+        const missing = normalizer.normalize({
+          raw: { title: 'Acme CRM', description: 'Track leads', price: '$39/mo' },
+        });
 
         expect(damaged.listing.tagline).toBeNull();
         expect(damaged.hash).toBe(missing.hash);
@@ -163,14 +292,18 @@ describe('ListingNormalizerImpl', () => {
     );
 
     it('reads a field that is not a string as null', () => {
-      const { listing } = normalizer.normalize({ raw: aRaw({ title: 42, tagline: {} }) });
+      const { listing } = normalizer.normalize({
+        raw: aRaw({ title: 42, tagline: {} }),
+      });
 
       expect(listing.title).toBeNull();
       expect(listing.tagline).toBeNull();
     });
 
     it('reads a missing title as null', () => {
-      const { listing } = normalizer.normalize({ raw: { tagline: 'Simple CRM' } });
+      const { listing } = normalizer.normalize({
+        raw: { tagline: 'Simple CRM' },
+      });
 
       expect(listing.title).toBeNull();
     });
@@ -178,7 +311,12 @@ describe('ListingNormalizerImpl', () => {
     it('reads a missing price as no price', () => {
       const { listing } = normalizer.normalize({ raw: { title: 'Acme CRM' } });
 
-      expect(listing.price).toEqual({ text: null, amount: null, currency: null, period: null });
+      expect(listing.price).toEqual({
+        text: null,
+        amount: null,
+        currency: null,
+        period: null,
+      });
     });
   });
 });

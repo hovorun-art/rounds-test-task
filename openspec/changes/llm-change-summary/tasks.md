@@ -17,14 +17,14 @@ Owns: apps/server/prisma/**, packages/contracts/src/{snapshot,competitor}*.ts, a
 
 Owns: apps/server/src/infra/summary/{change-classifier,prisma-change-summary-repository,not-implemented-price-parser-fallback}*.ts, apps/server/src/infra/polling/competitor-poll.impl*.ts, apps/server/src/infra/listing/listing-normalizer.impl*.ts, apps/server/src/app/polling/** · Depends on: 1 · Done when: npm run check
 
-- [ ] 2.1 Test "Price change by code", "Rename by code", "Delisting by code", "Return by code", "First listing by code", "A/B flip by code", "Removed text by code", "Several code changes in one poll", "New tagline goes to the LLM", "Return with a new tagline" (apps/server/src/infra/summary/change-classifier.impl.test.ts)
-- [ ] 2.2 `ChangeClassifierImpl`: RULE with kinds or LLM from the poll, the poll before, the last listed poll and the competitor's earlier states (apps/server/src/infra/summary/change-classifier.impl.ts)
-- [ ] 2.3 Test the repository creates a row, takes the oldest due rows of tracked competitors with a lease, parks rows at the cap, and updates a row only while it holds its lease (apps/server/src/infra/summary/prisma-change-summary-repository.int.test.ts)
-- [ ] 2.4 `PrismaChangeSummaryRepository`: `create`, `find`, `update` with the lease in `where`; the take and the park as raw SQL with `FOR UPDATE SKIP LOCKED` and the join to snapshots and competitors (apps/server/src/infra/summary/prisma-change-summary-repository.ts)
-- [ ] 2.5 Test "Classification fails in the poll" and that a changed poll writes its row with its finish and a late answer for a swept poll writes none (apps/server/src/infra/polling/competitor-poll.impl.test.ts)
-- [ ] 2.6 `CompetitorPollImpl`: run the conditional finish and the row (RULE DONE, LLM PENDING, or no source PENDING when classification threw) in `DatabaseTransaction`; wire in apps/server/src/app/polling/polling.module.ts
-- [ ] 2.7 Test "Unread price stays text" (apps/server/src/infra/listing/listing-normalizer.impl.test.ts)
-- [ ] 2.8 `NotImplementedPriceParserFallback` (throws) and the normalizer asking it for an unread price and keeping the text when it throws (apps/server/src/infra/summary/not-implemented-price-parser-fallback.ts, apps/server/src/infra/listing/listing-normalizer.impl.ts)
+- [x] 2.1 Test "Price change by code", "Rename by code", "Delisting by code", "Return by code", "First listing by code", "A/B flip by code", "Removed text by code", "Several code changes in one poll", "New tagline goes to the LLM", "Return with a new tagline" (apps/server/src/infra/summary/change-classifier.impl.test.ts)
+- [x] 2.2 `ChangeClassifierImpl`: RULE with kinds or LLM from the poll, the poll before, the last listed poll and the competitor's earlier states (apps/server/src/infra/summary/change-classifier.impl.ts)
+- [x] 2.3 Test the repository creates a row, takes the oldest due rows of tracked competitors with a lease, parks rows at the cap, and updates a row only while it holds its lease (apps/server/src/infra/summary/prisma-change-summary-repository.int.test.ts)
+- [x] 2.4 `PrismaChangeSummaryRepository`: `create`, `find`, `update` with the lease in `where`; the take and the park as raw SQL with `FOR UPDATE SKIP LOCKED` and the join to snapshots and competitors (apps/server/src/infra/summary/prisma-change-summary-repository.ts)
+- [x] 2.5 Test "Classification fails in the poll" and that a changed poll writes its row with its finish and a late answer for a swept poll writes none (apps/server/src/infra/polling/competitor-poll.impl.test.ts)
+- [x] 2.6 `CompetitorPollImpl`: run the conditional finish and the row (RULE DONE, LLM PENDING, or no source PENDING when classification threw) in `DatabaseTransaction`; wire in apps/server/src/app/polling/polling.module.ts
+- [x] 2.7 Test "Unread price stays text" (apps/server/src/infra/listing/listing-normalizer.impl.test.ts)
+- [x] 2.8 `NotImplementedPriceParserFallback` (throws) and the normalizer asking it for an unread price and keeping the text when it throws (apps/server/src/infra/summary/not-implemented-price-parser-fallback.ts, apps/server/src/infra/listing/listing-normalizer.impl.ts)
 
 ## 3. LLM call, budget and retry policy
 

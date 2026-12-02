@@ -3,6 +3,9 @@ import type { Logger } from '@competitor-pulse/service-kit';
 import type { Listing } from '@competitor-pulse/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockDeep, mockReset } from 'vitest-mock-extended';
+import type { DatabaseTransaction } from '../../domain/database/database-transaction.js';
+import type { ChangeClassifier } from '../../domain/summary/change-classifier.js';
+import type { ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
 import type { ListingNormalizer } from '../../domain/listing/listing-normalizer.js';
 import type { ListingSource } from '../../domain/listing/listing-source.js';
 import type { ListingStateRepository, ListingStateRecord } from '../../domain/snapshot/listing-state-repository.js';
@@ -57,6 +60,9 @@ const aFinishedPoll = (overrides: Partial<SnapshotRecord>): SnapshotRecord =>
 describe('CompetitorPollImpl', () => {
   const snapshots = mockDeep<SnapshotRepository>();
   const states = mockDeep<ListingStateRepository>();
+  const summaries = mockDeep<ChangeSummaryRepository>();
+  const classifier = mockDeep<ChangeClassifier>();
+  const transaction = mockDeep<DatabaseTransaction>();
   const source = mockDeep<ListingSource>();
   const normalizer = mockDeep<ListingNormalizer>();
   const clock = mockDeep<Clock>();
@@ -65,11 +71,24 @@ describe('CompetitorPollImpl', () => {
   const onRateLimited = async () => undefined;
 
   beforeEach(() => {
-    [snapshots, states, source, normalizer, clock, logger].forEach((mock) => mockReset(mock));
+    [snapshots, states, summaries, classifier, transaction, source, normalizer, clock, logger].forEach((mock) =>
+      mockReset(mock),
+    );
     poll = new CompetitorPollImpl(
-      { snapshots, states, source, normalizer, clock, logger },
+      {
+        snapshots,
+        states,
+        summaries,
+        classifier,
+        transaction,
+        source,
+        normalizer,
+        clock,
+        logger,
+      },
       { requestTimeoutSeconds: 10, deadlineSeconds: 60 },
     );
+    transaction.run.mockImplementationOnce(({ work }) => work());
     snapshots.create.mockResolvedValueOnce(aPoll());
     snapshots.update.mockResolvedValueOnce(1);
     clock.now.mockReturnValueOnce(STARTED).mockReturnValueOnce(FINISHED);
@@ -91,7 +110,10 @@ describe('CompetitorPollImpl', () => {
 
     await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
-    expect(snapshots.create).toHaveBeenCalledWith({ competitorId: 'acme-crm', startedAt: STARTED });
+    expect(snapshots.create).toHaveBeenCalledWith({
+      competitorId: 'acme-crm',
+      startedAt: STARTED,
+    });
   });
 
   describe('what the last poll was', () => {
@@ -139,7 +161,9 @@ describe('CompetitorPollImpl', () => {
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
-      expect(states.find).toHaveBeenCalledWith({ where: { competitorId: 'acme-crm', hash: 'hash-1' } });
+      expect(states.find).toHaveBeenCalledWith({
+        where: { competitorId: 'acme-crm', hash: 'hash-1' },
+      });
       expect(snapshots.update).toHaveBeenCalledWith(finishedWith({ stateId: 1, changed: false }));
     });
 
@@ -240,7 +264,12 @@ describe('CompetitorPollImpl', () => {
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
       expect(snapshots.find).toHaveBeenCalledWith({
-        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' }, id: { lt: 7n } },
+        where: {
+          competitorId: 'acme-crm',
+          status: 'POLLED',
+          outcome: { not: 'FAILED' },
+          id: { lt: 7n },
+        },
         order: { by: 'id', direction: 'desc' },
         limit: 1,
       });
@@ -347,6 +376,145 @@ describe('CompetitorPollImpl', () => {
           changed: false,
         }),
       );
+    });
+  });
+
+  describe('the summary row of a changed poll', () => {
+    /** The poll 7 lists "Acme CRM" (the state 2, new) after a listed poll with the state 1. */
+    const pollChangesFromState1 = () => {
+      const [before, after] = [aState(1, 'Acme'), aState(2, 'Acme CRM')];
+      source.fetch.mockResolvedValueOnce({
+        kind: 'LISTED',
+        raw: { title: 'Acme CRM' },
+      });
+      normalizer.normalize.mockReturnValueOnce({
+        listing: after.listing,
+        hash: after.hash,
+      });
+      states.find.mockResolvedValueOnce([]);
+      states.create.mockResolvedValueOnce(after);
+      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
+      states.find.mockResolvedValueOnce([before, after]);
+      return { before, after };
+    };
+
+    it('is done by code when the classifier says code writes it', async () => {
+      pollChangesFromState1();
+      classifier.classify.mockReturnValueOnce({
+        source: 'RULE',
+        kinds: ['RENAMED'],
+      });
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(summaries.create).toHaveBeenCalledWith({
+        snapshotId: 7n,
+        source: 'RULE',
+        status: 'DONE',
+      });
+    });
+
+    it('is pending for the LLM when the classifier says the LLM writes it', async () => {
+      pollChangesFromState1();
+      classifier.classify.mockReturnValueOnce({ source: 'LLM' });
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(summaries.create).toHaveBeenCalledWith({
+        snapshotId: 7n,
+        source: 'LLM',
+        status: 'PENDING',
+      });
+    });
+
+    it('is written in the transaction of the finish', async () => {
+      pollChangesFromState1();
+      classifier.classify.mockReturnValueOnce({ source: 'LLM' });
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(transaction.run).toHaveBeenCalledTimes(1);
+    });
+
+    it('is classified from the poll before and the states the competitor had earlier', async () => {
+      const { before, after } = pollChangesFromState1();
+      classifier.classify.mockReturnValueOnce({ source: 'LLM' });
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(classifier.classify).toHaveBeenCalledWith({
+        listing: after.listing,
+        previous: { outcome: 'LISTED', listing: before.listing },
+        lastListed: null,
+        earlier: [before.listing],
+      });
+    });
+
+    it('compares a return with the last listed poll before the delisting', async () => {
+      const [last, back] = [aState(1, 'Acme'), aState(1, 'Acme')];
+      sourceListsTitle('Acme', back);
+      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'NOT_LISTED' })]);
+      states.find.mockResolvedValueOnce([last]);
+      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ id: 4n, outcome: 'LISTED', stateId: 1 })]);
+      classifier.classify.mockReturnValueOnce({
+        source: 'RULE',
+        kinds: ['BACK'],
+      });
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(classifier.classify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          previous: { outcome: 'NOT_LISTED', listing: null },
+          lastListed: last.listing,
+        }),
+      );
+    });
+
+    it('is pending with no source when the classification fails, and the poll is still finished', async () => {
+      pollChangesFromState1();
+      classifier.classify.mockImplementationOnce(() => {
+        throw new Error('bad listing');
+      });
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(snapshots.update).toHaveBeenCalledWith(finishedWith({ outcome: 'LISTED', changed: true }));
+      expect(summaries.create).toHaveBeenCalledWith({
+        snapshotId: 7n,
+        source: null,
+        status: 'PENDING',
+      });
+    });
+
+    it('is not written for a poll that did not change', async () => {
+      sourceListsTitle('Acme', aState(1, 'Acme'));
+      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(summaries.create).not.toHaveBeenCalled();
+    });
+
+    it('is not written for a late answer of a poll that was already swept', async () => {
+      pollChangesFromState1();
+      classifier.classify.mockReturnValueOnce({ source: 'LLM' });
+      snapshots.update.mockReset();
+      snapshots.update.mockResolvedValueOnce(0);
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(summaries.create).not.toHaveBeenCalled();
+    });
+
+    it('leaves the poll for the sweep when the row cannot be written', async () => {
+      pollChangesFromState1();
+      classifier.classify.mockReturnValueOnce({ source: 'LLM' });
+      summaries.create.mockRejectedValueOnce(new Error('database down'));
+
+      await expect(poll.poll({ competitorId: 'acme-crm', onRateLimited })).resolves.toBeUndefined();
+
+      expect(logger.error).toHaveBeenCalledTimes(1);
     });
   });
 
