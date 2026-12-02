@@ -302,13 +302,43 @@ describe('CompetitorTimelinePage', () => {
     expect(rows[2]).toHaveTextContent('Mar 4, 08:16');
   });
 
+  it('Unchanged polls show the newest listing', async () => {
+    serveTimeline({
+      polls: [aPoll('2026-03-05T10:16:00.000Z'), aPoll('2026-03-05T09:16:00.000Z'), aPoll('2026-03-05T08:16:00.000Z')],
+    });
+
+    renderTimeline();
+
+    const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
+    expect(card).toHaveTextContent('No change since previous poll');
+    expect(card).toHaveTextContent('Acme CRM — Simple CRM for small teams');
+    expect(within(card).getByText('$49/mo')).toBeInTheDocument();
+    expect(within(card).getByText('Track deals.')).toHaveClass('clamped');
+    expect(card).toHaveTextContent('Summary not needed');
+    expect((await pollRows())[0]).toHaveTextContent('Mar 5, 10:16');
+  });
+
+  it('shows the fields an unchanged poll has no value for as not set', async () => {
+    serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z', { listing: aListing({ title: null, tagline: null, description: null, price: NO_PRICE }) })] });
+
+    renderTimeline();
+
+    const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
+    expect(card).not.toHaveTextContent('—');
+    expect(within(card).getAllByText('Not set')).toHaveLength(3);
+  });
+
   describe('Unchanged polls are folded', () => {
     it('Unchanged polls are folded', async () => {
       serveTimeline({
         polls: [aPoll('2026-03-05T10:16:00.000Z'), aPoll('2026-03-05T09:16:00.000Z'), aPoll('2026-03-05T08:16:00.000Z')],
       });
       renderTimeline();
-      const fold = await screen.findByRole('button', { name: /3 polls, no change/ });
+      const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
+      const fold = screen.getByRole('button', { name: /2 earlier polls, same listing/ });
+
+      expect(card.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(fold).toHaveTextContent('Mar 5, 08:16 – 09:16');
       expect(fold).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByText('Mar 5, 09:16')).not.toBeInTheDocument();
 
@@ -316,8 +346,6 @@ describe('CompetitorTimelinePage', () => {
 
       const row = (await pollRows())[0]!;
       expect(fold).toHaveAttribute('aria-expanded', 'true');
-      expect(row).toHaveTextContent('Mar 5, 08:16 – 10:16');
-      expect(within(row).getByText('Mar 5, 10:16')).toBeInTheDocument();
       expect(within(row).getByText('Mar 5, 09:16')).toBeInTheDocument();
       expect(within(row).getByText('Mar 5, 08:16')).toBeInTheDocument();
     });
@@ -328,14 +356,36 @@ describe('CompetitorTimelinePage', () => {
       });
       renderTimeline();
 
-      await userEvent.click(await screen.findByRole('button', { name: /3 polls, no change/ }));
+      await userEvent.click(await screen.findByRole('button', { name: /2 earlier polls, same listing/ }));
 
       const row = (await pollRows())[0]!;
-      expect(row).toHaveTextContent('Mar 4, 22:16 – Mar 5, 10:16');
-      expect(within(row).getByText('Mar 5, 10:16')).toBeInTheDocument();
+      expect(row).toHaveTextContent('Mar 4, 22:16 – Mar 5, 00:16');
       expect(within(row).getByText('Mar 5, 00:16')).toBeInTheDocument();
       expect(within(row).getByText('Mar 4, 22:16')).toBeInTheDocument();
     });
+
+    it('reads in the singular for one earlier poll', async () => {
+      serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z'), aPoll('2026-03-05T09:16:00.000Z')] });
+
+      renderTimeline();
+
+      expect(await screen.findByRole('button', { name: /1 earlier poll, same listing/ })).toBeInTheDocument();
+    });
+  });
+
+  it('A single unchanged poll has no fold', async () => {
+    serveTimeline({
+      polls: [
+        aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ price: aPrice('$59/mo', 59) })),
+        aPoll('2026-03-05T09:16:00.000Z'),
+        aChangedPoll('2026-03-05T08:16:00.000Z', aListing(), aListing({ price: aPrice('$39/mo', 39) })),
+      ],
+    });
+
+    renderTimeline();
+
+    expect(await screen.findByRole('article', { name: 'Poll at Mar 5, 09:16, no change' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /earlier poll/ })).not.toBeInTheDocument();
   });
 
   it('Not-listed polls', async () => {
@@ -361,7 +411,96 @@ describe('CompetitorTimelinePage', () => {
       expect(within(change).getByText('every team').tagName).toBe('INS');
       expect(within(change).getByText('$49/mo').tagName).toBe('DEL');
       expect(within(change).getByText('$59/mo').tagName).toBe('INS');
+    });
+
+    it('A change shows the whole listing', async () => {
+      serveTimeline({ polls: [aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ tagline: 'Simple CRM for every team' }))] });
+
+      renderTimeline();
+
+      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+      expect(within(change).getByText('Acme CRM').tagName).toBe('P');
+      expect(within(change).getByText('$49/mo').tagName).toBe('P');
+      expect(within(change).getByText('Track deals.').tagName).toBe('P');
+      const marked = within(change).getAllByText('(changed)');
+      expect(marked).toHaveLength(1);
+      expect(marked[0]!.parentElement).toHaveTextContent('Tagline (changed)');
+    });
+
+    it('shows every field plain for a change with no poll before it', async () => {
+      serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z', { changed: true, previous: null })] });
+
+      renderTimeline();
+
+      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+      expect(within(change).getByText('Acme CRM')).toBeInTheDocument();
+      expect(within(change).getByText('$49/mo')).toBeInTheDocument();
+      expect(within(change).queryByText('(changed)')).not.toBeInTheDocument();
+      expect(within(change).queryByText('Status')).not.toBeInTheDocument();
+    });
+
+    it('Unchanged description is cut', async () => {
+      serveTimeline({ polls: [aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ tagline: 'Simple CRM for every team' }))] });
+      renderTimeline();
+      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+      expect(within(change).getByText('Track deals.')).toHaveClass('clamped');
+
+      await userEvent.click(within(change).getByRole('button', { name: 'Show full description' }));
+
+      expect(within(change).getByText('Track deals.')).not.toHaveClass('clamped');
+      expect(within(change).getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('hides the full unchanged description again', async () => {
+      serveTimeline({ polls: [aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ tagline: 'Simple CRM for every team' }))] });
+      renderTimeline();
+      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+      await userEvent.click(within(change).getByRole('button', { name: 'Show full description' }));
+
+      await userEvent.click(within(change).getByRole('button', { name: 'Show less' }));
+
+      expect(within(change).getByText('Track deals.')).toHaveClass('clamped');
+      expect(within(change).getByRole('button', { name: 'Show full description' })).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('shows an unchanged field without a value as not set on a change card', async () => {
+      serveTimeline({
+        polls: [aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ title: null, tagline: 'Simple CRM for every team' }), aListing({ title: null }))],
+      });
+
+      renderTimeline();
+
+      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+      const notSet = within(change).getByText('Not set');
+      expect(notSet.tagName).toBe('P');
+      expect(notSet.parentElement).toHaveTextContent('TitleNot set');
+    });
+
+    it('A change to not listed', async () => {
+      serveTimeline({ polls: [aChangedPoll('2026-03-05T10:16:00.000Z', null)] });
+
+      renderTimeline();
+
+      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+      expect(within(change).getByText('OK').tagName).toBe('DEL');
+      expect(within(change).getByText('Not found (404)').tagName).toBe('INS');
+      expect(change).toHaveTextContent('No listing fields: the source returned 404 for this poll.');
       expect(within(change).queryByText('Title')).not.toBeInTheDocument();
+    });
+
+    it('A change back to listed', async () => {
+      serveTimeline({ polls: [aChangedPoll('2026-03-05T10:16:00.000Z', aListing(), null)] });
+
+      renderTimeline();
+
+      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+      expect(within(change).getByText('Not found (404)').tagName).toBe('DEL');
+      expect(within(change).getByText('OK').tagName).toBe('INS');
+      expect(within(change).getByText('Acme CRM')).toBeInTheDocument();
+      expect(within(change).getByText('Simple CRM for small teams')).toBeInTheDocument();
+      expect(within(change).getByText('$49/mo')).toBeInTheDocument();
+      expect(within(change).getByText('Track deals.')).toBeInTheDocument();
+      expect(change).not.toHaveTextContent('No listing fields');
     });
 
     it('shows the LLM summary with the AI mark next to the field diff', async () => {
@@ -392,17 +531,6 @@ describe('CompetitorTimelinePage', () => {
       expect(within(change).getByText('Price changed from $49 / month to $59 / month')).toBeInTheDocument();
       expect(within(change).getByText('Tagline removed')).toBeInTheDocument();
       expect(within(change).queryByText('AI')).not.toBeInTheDocument();
-    });
-
-    it('shows the status before and after for a delisted listing', async () => {
-      serveTimeline({ polls: [aChangedPoll('2026-03-05T10:16:00.000Z', null)] });
-
-      renderTimeline();
-
-      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
-      expect(within(change).getByText('Status')).toBeInTheDocument();
-      expect(within(change).getByText('OK').tagName).toBe('DEL');
-      expect(within(change).getByText('Not found (404)').tagName).toBe('INS');
     });
 
     it('shows a price that went away as not set', async () => {
@@ -496,12 +624,12 @@ describe('CompetitorTimelinePage', () => {
     it('Changes only', async () => {
       serveTimeline({ polls: changedAndUnchanged });
       renderTimeline();
-      await screen.findByText('1 poll, no change');
+      await screen.findByText('No change since previous poll');
       expect(screen.getByRole('button', { name: 'All polls' })).toHaveAttribute('aria-pressed', 'true');
 
       await userEvent.click(screen.getByRole('button', { name: 'Changes only' }));
 
-      await expect.poll(() => screen.queryByText('1 poll, no change')).not.toBeInTheDocument();
+      await expect.poll(() => screen.queryByText('No change since previous poll')).not.toBeInTheDocument();
       expect(screen.getByRole('article', { name: 'Change at Mar 5, 10:16' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Changes only' })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByRole('button', { name: 'All polls' })).toHaveAttribute('aria-pressed', 'false');
@@ -510,7 +638,7 @@ describe('CompetitorTimelinePage', () => {
     it('shows that nothing changed when no poll changed', async () => {
       serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z')] });
       renderTimeline();
-      await screen.findByText('1 poll, no change');
+      await screen.findByText('No change since previous poll');
 
       await userEvent.click(screen.getByRole('button', { name: 'Changes only' }));
 
@@ -525,7 +653,7 @@ describe('CompetitorTimelinePage', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'All polls' }));
 
-      expect(await screen.findByText('1 poll, no change')).toBeInTheDocument();
+      expect(await screen.findByText('No change since previous poll')).toBeInTheDocument();
     });
   });
 

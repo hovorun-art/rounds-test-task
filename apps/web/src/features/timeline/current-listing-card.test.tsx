@@ -107,11 +107,11 @@ describe('CurrentListingCard', () => {
     void serveCurrentListing(aCurrentListing());
     renderCard();
     const description = await screen.findByText(LONG_DESCRIPTION);
-    expect(description).toHaveClass('now-clamped');
+    expect(description).toHaveClass('clamped');
 
     await userEvent.click(screen.getByRole('button', { name: 'Show full description' }));
 
-    expect(description).not.toHaveClass('now-clamped');
+    expect(description).not.toHaveClass('clamped');
     expect(screen.getByRole('button', { name: 'Hide full description' })).toHaveAttribute('aria-expanded', 'true');
   });
 
@@ -188,7 +188,7 @@ describe('CurrentListingCard', () => {
     const toggle = await screen.findByRole('button', { name: 'Show full description' });
 
     const row = toggle.parentElement as HTMLElement;
-    expect(row).toHaveClass('now-description-row');
+    expect(row).toHaveClass('clamp-row');
     expect(within(row).getByText('since Feb 10')).toBeInTheDocument();
     expect(screen.getByText(LONG_DESCRIPTION).compareDocumentPosition(row)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });

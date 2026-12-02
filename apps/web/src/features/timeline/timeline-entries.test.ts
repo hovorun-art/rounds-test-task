@@ -1,6 +1,6 @@
 import type { Listing, Snapshot } from '@competitor-pulse/contracts';
 import { describe, expect, it } from 'vitest';
-import { buildEntries, changedFields } from './timeline-entries';
+import { buildEntries, cardFields, changedFields } from './timeline-entries';
 
 const NO_PRICE = { text: null, amount: null, currency: null, period: null };
 
@@ -130,5 +130,43 @@ describe('changedFields', () => {
 
   it('gives no fields for a poll with nothing before it', () => {
     expect(changedFields(aPoll('a'))).toEqual([]);
+  });
+});
+
+describe('cardFields', () => {
+  it('gives every field of the listing in order, the changed one as a diff', () => {
+    const poll = aPoll('a', { changed: true, listing: aListing({ tagline: 'Simple CRM for all' }), previous: { outcome: 'LISTED', listing: aListing() } });
+
+    const fields = cardFields(poll);
+
+    expect(fields.map((field) => field.field)).toEqual(['title', 'tagline', 'price', 'description']);
+    expect(fields[0]).toEqual({ field: 'title', value: 'Acme CRM' });
+    expect(fields[1]).toHaveProperty('segments');
+    expect(fields[2]).toEqual({ field: 'price', value: '$49/mo' });
+    expect(fields[3]).toEqual({ field: 'description', value: 'Track deals.' });
+  });
+
+  it('gives only the status for a change to not listed', () => {
+    const poll = aPoll('a', { changed: true, outcome: 'NOT_LISTED', listing: null, previous: { outcome: 'LISTED', listing: aListing() } });
+
+    expect(cardFields(poll)).toEqual([{ field: 'status', before: 'LISTED', after: 'NOT_LISTED' }]);
+  });
+
+  it('gives the status, then every field as a value, for a change back to listed', () => {
+    const poll = aPoll('a', { changed: true, previous: { outcome: 'NOT_LISTED', listing: null } });
+
+    expect(cardFields(poll)).toEqual([
+      { field: 'status', before: 'NOT_LISTED', after: 'LISTED' },
+      { field: 'title', value: 'Acme CRM' },
+      { field: 'tagline', value: 'Simple CRM' },
+      { field: 'price', value: '$49/mo' },
+      { field: 'description', value: 'Track deals.' },
+    ]);
+  });
+
+  it('gives null for a field the listing has no value for', () => {
+    const poll = aPoll('a', { changed: true, listing: aListing({ title: null, price: NO_PRICE }), previous: { outcome: 'LISTED', listing: aListing({ title: null }) } });
+
+    expect(cardFields(poll)[0]).toEqual({ field: 'title', value: null });
   });
 });
