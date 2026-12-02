@@ -23,14 +23,14 @@ function renderLine(props: Partial<SummaryLineProps> & { summaryStatus: SummaryS
 }
 
 describe('SummaryLine', () => {
-  it('shows an LLM summary with the AI mark', () => {
+  it('An LLM summary line', () => {
     renderLine({ summary: 'Acme now pitches AI-drafted emails.', summaryStatus: 'DONE' });
 
     expect(screen.getByText('Acme now pitches AI-drafted emails.')).toBeInTheDocument();
     expect(screen.getByText('AI')).toBeInTheDocument();
   });
 
-  it('writes a price change from both read prices', () => {
+  it('A code summary line: a price change from both read prices', () => {
     renderLine({
       changes: ['PRICE_CHANGED'],
       summaryStatus: 'DONE',
@@ -42,7 +42,7 @@ describe('SummaryLine', () => {
     expect(screen.queryByText('AI')).not.toBeInTheDocument();
   });
 
-  it('writes a price change from the texts when a side was not read', () => {
+  it('A code summary line: a price change from the texts when a side was not read', () => {
     renderLine({
       changes: ['PRICE_CHANGED'],
       summaryStatus: 'DONE',
@@ -53,7 +53,7 @@ describe('SummaryLine', () => {
     expect(screen.getByText('Price changed from $49/mo to Contact us')).toBeInTheDocument();
   });
 
-  it('writes an absent price side as Not set when the price was read without its text', () => {
+  it('A code summary line: an absent price side is written as Not set', () => {
     renderLine({
       changes: ['PRICE_CHANGED'],
       summaryStatus: 'DONE',
@@ -64,7 +64,7 @@ describe('SummaryLine', () => {
     expect(screen.getByText('Price changed from Not set to $59/mo')).toBeInTheDocument();
   });
 
-  it('writes a price change without a period or currency from the amount alone', () => {
+  it('A code summary line: a price change without a period or currency from the amount alone', () => {
     renderLine({
       changes: ['PRICE_CHANGED'],
       summaryStatus: 'DONE',
@@ -78,7 +78,7 @@ describe('SummaryLine', () => {
   it.each([
     ['PRICE_CHANGED', 'Price changed'],
     ['RENAMED', 'Renamed'],
-  ] as const)('writes the short %s line when there is no listing to compare', (kind, line) => {
+  ] as const)('A code summary line: the short %s line when there is no listing to compare', (kind, line) => {
     renderLine({ changes: [kind], summaryStatus: 'DONE', listing: null, previous: { outcome: 'NOT_LISTED', listing: null } });
 
     expect(screen.getByText(line)).toBeInTheDocument();
@@ -91,25 +91,25 @@ describe('SummaryLine', () => {
     ['DESCRIPTION_REVERTED', 'Description went back to an earlier text'],
     ['TAGLINE_REMOVED', 'Tagline removed'],
     ['DESCRIPTION_REMOVED', 'Description removed'],
-  ] as const)('writes the %s line', (kind, line) => {
+  ] as const)('A code summary line: the %s line', (kind, line) => {
     renderLine({ changes: [kind], summaryStatus: 'DONE' });
 
     expect(screen.getByText(line)).toBeInTheDocument();
   });
 
-  it('writes a rename and one line for each other changed field', () => {
+  it('A code summary line: a rename with its price change', () => {
     renderLine({
-      changes: ['RENAMED', 'TAGLINE_REVERTED'],
+      changes: ['RENAMED', 'PRICE_CHANGED'],
       summaryStatus: 'DONE',
-      listing: aListing({}, 'Acme CRM 2.0'),
-      previous: { outcome: 'LISTED', listing: aListing({}, 'Acme CRM') },
+      listing: aListing({ text: '$59/mo', amount: 59, currency: 'USD', period: 'MONTH' }, 'Acme CRM 2.0'),
+      previous: { outcome: 'LISTED', listing: aListing({ text: '$49/mo', amount: 49, currency: 'USD', period: 'MONTH' }, 'Acme CRM') },
     });
 
     expect(screen.getByText('Renamed from Acme CRM to Acme CRM 2.0')).toBeInTheDocument();
-    expect(screen.getByText('Tagline went back to an earlier text')).toBeInTheDocument();
+    expect(screen.getByText('Price changed from $49 / month to $59 / month')).toBeInTheDocument();
   });
 
-  it('says a summary is pending', () => {
+  it('A pending summary line', () => {
     renderLine({ summaryStatus: 'PENDING' });
 
     expect(screen.getByText('Summary pending')).toBeInTheDocument();
@@ -119,7 +119,7 @@ describe('SummaryLine', () => {
     ['UNAVAILABLE', 'LLM unavailable'],
     ['UNUSABLE', 'LLM answer unusable'],
     ['CAP_REACHED', 'Daily LLM limit reached'],
-  ] as const)('says why there is no summary when %s', (summaryStatus, reason) => {
+  ] as const)('Why there is no summary: %s', (summaryStatus, reason) => {
     renderLine({ summaryStatus });
 
     expect(screen.getByText(reason)).toBeInTheDocument();
