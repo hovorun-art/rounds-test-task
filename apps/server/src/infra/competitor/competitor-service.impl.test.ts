@@ -89,22 +89,42 @@ describe('CompetitorServiceImpl', () => {
     expect(schedule.add).toHaveBeenCalledWith({ competitorId: 'acme-crm' });
   });
 
-  it('does not tell the polling schedule of an id tracked now', async () => {
-    competitors.create.mockResolvedValueOnce(null);
-    competitors.update.mockResolvedValueOnce(null);
-
-    await expect(service.add({ id: 'acme-crm' })).rejects.toThrow();
-
-    expect(schedule.add).not.toHaveBeenCalled();
-  });
-
-  it('refuses an id tracked now', async () => {
+  it('refuses an id tracked now and does not tell the polling schedule', async () => {
     competitors.create.mockResolvedValueOnce(null);
     competitors.update.mockResolvedValueOnce(null);
 
     await expect(service.add({ id: 'acme-crm' })).rejects.toThrow(
       new CompetitorAlreadyTrackedError({ id: 'acme-crm' }),
     );
+
+    expect(schedule.add).not.toHaveBeenCalled();
+  });
+
+  it('lists no competitors when none is tracked', async () => {
+    competitors.find.mockResolvedValueOnce([]);
+    snapshots.lastPolls.mockResolvedValueOnce([]);
+    snapshots.lastChanges.mockResolvedValueOnce([]);
+
+    const listed = await service.list();
+
+    expect(listed).toEqual([]);
+  });
+
+  it('lists a competitor with both its last poll and its last change', async () => {
+    competitors.find.mockResolvedValueOnce([{ id: 'acme-crm', createdAt: FIRST_ADDED }]);
+    const lastPoll = { fetchedAt: '2026-12-01T13:00:00.000Z', outcome: 'LISTED', failure: null } as const;
+    const lastChange = {
+      fetchedAt: '2026-12-01T12:00:00.000Z',
+      summary: 'The tagline now promises faster setup.',
+      summaryStatus: 'DONE',
+      changes: null,
+    } as const;
+    snapshots.lastPolls.mockResolvedValueOnce([{ competitorId: 'acme-crm', lastPoll }]);
+    snapshots.lastChanges.mockResolvedValueOnce([{ competitorId: 'acme-crm', lastChange }]);
+
+    const listed = await service.list();
+
+    expect(listed).toEqual([{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll, lastChange }]);
   });
 
   it('lists competitors with ISO times in the order of the repository and their last poll', async () => {

@@ -34,4 +34,12 @@ describe('SystemClock', () => {
 
     expect(clock.now()).toEqual(new Date('2027-01-01T00:00:00.000Z'));
   });
+
+  it('runs faster from the real time by default', () => {
+    const clock = new SystemClock({ speed: 60 });
+
+    vi.advanceTimersByTime(5000);
+
+    expect(clock.now()).toEqual(new Date('2026-12-01T10:05:00.000Z'));
+  });
 });

@@ -25,8 +25,10 @@ describe('TimerSleeper', () => {
     const done = vi.fn();
     void new TimerSleeper({ speed: 10 }).sleep({ ms: 1000 }).then(done);
 
-    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(99);
+    expect(done).not.toHaveBeenCalled();
 
+    await vi.advanceTimersByTimeAsync(1);
     expect(done).toHaveBeenCalledTimes(1);
   });
 });
