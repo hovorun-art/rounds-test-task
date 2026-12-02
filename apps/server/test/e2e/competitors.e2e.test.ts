@@ -1,5 +1,7 @@
 import { CompetitorListSchema, CompetitorSchema, ErrorBodySchema } from '@competitor-pulse/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PRISMA_CLIENT } from '../../src/app/database/database.module.js';
+import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { ServerUnderTest } from './server-under-test.js';
 
 describe('competitors', () => {
@@ -86,6 +88,14 @@ describe('competitors', () => {
   });
 
   describe('list', () => {
+    it('The list reads run without JIT: compiling a plan over every day partition took seconds', async () => {
+      const prisma = server.provider<PrismaClient>(PRISMA_CLIENT);
+
+      const [setting] = await prisma.$queryRaw<{ jit: string }[]>`SHOW jit`;
+
+      expect(setting!.jit).toBe('off');
+    });
+
     it('List sorted by id', async () => {
       await server.post('/api/competitors', { id: 'orbit-hr' });
       await server.post('/api/competitors', { id: 'acme-crm' });
