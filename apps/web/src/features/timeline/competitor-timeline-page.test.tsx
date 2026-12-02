@@ -334,7 +334,10 @@ describe('CompetitorTimelinePage', () => {
         polls: [aPoll('2026-03-05T10:16:00.000Z'), aPoll('2026-03-05T09:16:00.000Z'), aPoll('2026-03-05T08:16:00.000Z')],
       });
       renderTimeline();
-      const fold = await screen.findByRole('button', { name: /2 earlier polls, same listing/ });
+      const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
+      const fold = screen.getByRole('button', { name: /2 earlier polls, same listing/ });
+
+      expect(card.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(fold).toHaveTextContent('Mar 5, 08:16 – 09:16');
       expect(fold).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByText('Mar 5, 09:16')).not.toBeInTheDocument();
@@ -446,6 +449,31 @@ describe('CompetitorTimelinePage', () => {
 
       expect(within(change).getByText('Track deals.')).not.toHaveClass('tl-clamped');
       expect(within(change).getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('hides the full unchanged description again', async () => {
+      serveTimeline({ polls: [aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ tagline: 'Simple CRM for every team' }))] });
+      renderTimeline();
+      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+      await userEvent.click(within(change).getByRole('button', { name: 'Show full description' }));
+
+      await userEvent.click(within(change).getByRole('button', { name: 'Show less' }));
+
+      expect(within(change).getByText('Track deals.')).toHaveClass('tl-clamped');
+      expect(within(change).getByRole('button', { name: 'Show full description' })).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('shows an unchanged field without a value as not set on a change card', async () => {
+      serveTimeline({
+        polls: [aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ title: null, tagline: 'Simple CRM for every team' }), aListing({ title: null }))],
+      });
+
+      renderTimeline();
+
+      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+      const notSet = within(change).getByText('Not set');
+      expect(notSet.tagName).toBe('P');
+      expect(notSet.parentElement).toHaveTextContent('TitleNot set');
     });
 
     it('A change to not listed', async () => {
