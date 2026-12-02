@@ -130,3 +130,9 @@ Ask through the AskUserQuestion tool, never as a plain-text list in chat: up to 
 per call, blocking ones first, each with 2-4 prepared options (recommended first). When a step ends
 and the next one is a command (`/apply <change>`, `/finish`, a commit...), offer the likely
 next steps as options and run the one the user picks yourself (skills through the Skill tool).
+
+Every question carries its full context, because the user may not have followed the work: what is
+being done and why, what was found, what the choice changes. Use the project's own terms, never
+translated, even when the chat is in another language: name the concrete classes, files, ports,
+endpoints and approaches in English exactly as they are in the code (e.g. "`SnapshotRepository`
+reads by the partition key" rather than a translated paraphrase).
