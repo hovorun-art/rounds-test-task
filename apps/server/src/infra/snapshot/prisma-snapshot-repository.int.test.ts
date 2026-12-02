@@ -173,6 +173,28 @@ describe('PrismaSnapshotRepository', () => {
       ]);
     });
 
+    it('finishes a poll named by its id and its start, the day partition it lives in', async () => {
+      const poll = await polling('acme-crm');
+
+      const count = await repository.update({
+        where: { id: poll.id, createdAt: STARTED, status: 'POLLING' },
+        data: failedAt('2026-12-01T10:00:00Z'),
+      });
+
+      expect(count).toBe(1);
+    });
+
+    it('finishes nothing when the start named is not the poll\'s', async () => {
+      const poll = await polling('acme-crm');
+
+      const count = await repository.update({
+        where: { id: poll.id, createdAt: at('2026-12-01T08:00:00Z'), status: 'POLLING' },
+        data: failedAt('2026-12-01T10:00:00Z'),
+      });
+
+      expect(count).toBe(0);
+    });
+
     it('stores the listing state, the fetch time and the change of a poll', async () => {
       const state = await raw.listingState.create({ data: { competitorId: 'acme-crm', hash: 'h1', raw: {} } });
       const poll = await polling('acme-crm');
@@ -487,11 +509,11 @@ describe('PrismaSnapshotRepository', () => {
       );
     });
 
-    it('finds the newest poll by id, even when an older one started and finished later', async () => {
-      await finished('acme-crm', failedAt('2026-12-01T10:15:00Z'), at('2026-12-01T10:14:00Z'));
-      const newer = await finished('acme-crm', failedAt('2026-12-01T10:05:00Z'), at('2026-12-01T10:04:00Z'));
+    it('finds the newest poll by its start, the day partitions key, even when an earlier start has a higher id', async () => {
+      const later = await finished('acme-crm', failedAt('2026-12-01T10:15:00Z'), at('2026-12-01T10:14:00Z'));
+      await finished('acme-crm', failedAt('2026-12-01T10:05:00Z'), at('2026-12-01T10:04:00Z'));
 
-      expect(ids(await newest(['acme-crm']))).toEqual([newer.id]);
+      expect(ids(await newest(['acme-crm']))).toEqual([later.id]);
     });
 
     it('finds the newest poll of the given status, passing over a newer one of another', async () => {

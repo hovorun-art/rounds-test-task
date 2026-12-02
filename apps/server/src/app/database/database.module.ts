@@ -19,11 +19,12 @@ export const PRISMA_CLIENT = Symbol('PrismaClient');
     {
       provide: PLAIN_PRISMA_CLIENT,
       inject: [SERVER_CONFIG],
-      // The extension changes behaviour, not types, so the client keeps the PrismaClient type.
+      // The extension changes behaviour, not types, so the client keeps the PrismaClient type. JIT is off: compiling
+      // a plan over the 98 day partitions of snapshots took seconds, longer than running it.
       useFactory: (config: ServerConfig) =>
-        new PrismaClient({ adapter: new PrismaPg({ connectionString: config.DATABASE_URL }) }).$extends(
-          softDelete,
-        ) as unknown as PrismaClient,
+        new PrismaClient({
+          adapter: new PrismaPg({ connectionString: config.DATABASE_URL, options: '-c jit=off' }),
+        }).$extends(softDelete) as unknown as PrismaClient,
     },
     {
       provide: DATABASE_TRANSACTION,

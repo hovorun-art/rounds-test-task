@@ -15,6 +15,8 @@ import { CompetitorPollImpl } from './competitor-poll.impl.js';
 
 const STARTED = new Date('2026-12-01T10:00:00.000Z');
 const FINISHED = new Date('2026-12-01T10:00:02.000Z');
+/** The start the stored poll row holds: not the clock's, so a test shows which of the two the code names. */
+const POLL_START = new Date('2026-12-01T09:59:59.000Z');
 
 const aListing = (title: string): Listing => ({
   title,
@@ -34,7 +36,7 @@ const aPoll = (overrides: Partial<SnapshotRecord> = {}): SnapshotRecord => ({
   id: 7n,
   competitorId: 'acme-crm',
   status: 'POLLING',
-  createdAt: STARTED,
+  createdAt: POLL_START,
   fetchedAt: null,
   outcome: null,
   failure: null,
@@ -43,15 +45,15 @@ const aPoll = (overrides: Partial<SnapshotRecord> = {}): SnapshotRecord => ({
   ...overrides,
 });
 
-/** The update that finishes the poll 7: all of its data. */
+/** The update that finishes the poll 7, named by its id and its start (the day partition it lives in): all of its data. */
 const finished = (data: Omit<SnapshotFinish, 'status'>) => ({
-  where: { id: 7n, status: 'POLLING' },
+  where: { id: 7n, createdAt: POLL_START, status: 'POLLING' },
   data: { status: 'POLLED', ...data },
 });
 
 /** The update that finishes the poll 7: only the named data matters. */
 const finishedWith = (data: Partial<SnapshotFinish>) => ({
-  where: { id: 7n, status: 'POLLING' },
+  where: { id: 7n, createdAt: POLL_START, status: 'POLLING' },
   data: expect.objectContaining(data),
 });
 
@@ -272,7 +274,7 @@ describe('CompetitorPollImpl', () => {
           status: 'POLLED',
           outcome: { not: 'FAILED' },
           id: { lt: 7n },
-          createdAt: { gte: new Date('2026-09-02T10:00:00.000Z') },
+          createdAt: { gte: new Date('2026-09-02T09:59:59.000Z') },
         },
         order: { by: 'id', direction: 'desc' },
         limit: 1,
@@ -350,7 +352,7 @@ describe('CompetitorPollImpl', () => {
         kind: 'RATE_LIMITED',
         retryAfterSeconds: 5,
       });
-      clockSays('2026-12-01T10:00:50.000Z', FINISHED.toISOString());
+      clockSays('2026-12-01T10:00:49.000Z', FINISHED.toISOString());
       sourceListsTitle('Acme', aState(1, 'Acme'));
       snapshots.find.mockResolvedValueOnce([]);
 
@@ -365,7 +367,7 @@ describe('CompetitorPollImpl', () => {
         kind: 'RATE_LIMITED',
         retryAfterSeconds: 30,
       });
-      clockSays('2026-12-01T10:00:50.001Z', '2026-12-01T10:00:50.001Z');
+      clockSays('2026-12-01T10:00:49.001Z', '2026-12-01T10:00:49.001Z');
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited: onWait });
 
@@ -373,7 +375,7 @@ describe('CompetitorPollImpl', () => {
       expect(source.fetch).toHaveBeenCalledTimes(1);
       expect(snapshots.update).toHaveBeenCalledWith(
         finished({
-          fetchedAt: new Date('2026-12-01T10:00:50.001Z'),
+          fetchedAt: new Date('2026-12-01T10:00:49.001Z'),
           outcome: 'FAILED',
           failure: 'RATE_LIMITED',
           stateId: null,
@@ -419,7 +421,7 @@ describe('CompetitorPollImpl', () => {
 
       expect(summaries.create).toHaveBeenCalledWith({
         snapshotId: 7n,
-        snapshotCreatedAt: STARTED,
+        snapshotCreatedAt: POLL_START,
         source: 'RULE',
         status: 'DONE',
       });
@@ -434,7 +436,7 @@ describe('CompetitorPollImpl', () => {
 
       expect(summaries.create).toHaveBeenCalledWith({
         snapshotId: 7n,
-        snapshotCreatedAt: STARTED,
+        snapshotCreatedAt: POLL_START,
         source: 'LLM',
         status: 'PENDING',
       });
@@ -487,7 +489,7 @@ describe('CompetitorPollImpl', () => {
       expect(history.read).toHaveBeenCalledWith({ changes: [{ snapshot: aPoll(), stateId: null }] });
       expect(summaries.create).toHaveBeenCalledWith({
         snapshotId: 7n,
-        snapshotCreatedAt: STARTED,
+        snapshotCreatedAt: POLL_START,
         source: 'RULE',
         status: 'DONE',
       });
@@ -505,7 +507,7 @@ describe('CompetitorPollImpl', () => {
       expect(snapshots.update).toHaveBeenCalledWith(finishedWith({ outcome: 'LISTED', changed: true }));
       expect(summaries.create).toHaveBeenCalledWith({
         snapshotId: 7n,
-        snapshotCreatedAt: STARTED,
+        snapshotCreatedAt: POLL_START,
         source: null,
         status: 'PENDING',
       });

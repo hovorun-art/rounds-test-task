@@ -138,6 +138,17 @@ describe('Measurements', () => {
     expect(client.query).toHaveBeenCalledWith(expect.stringContaining('snapshot_created_at <'), ['2026-09-03T00:00:00.000Z']);
   });
 
+  it('counts the summaries of the polls the run started, by the server clock of the poll, not the real time of the row', async () => {
+    stubFetch();
+    const client = aClient();
+
+    await aMeasurements(client).measure();
+
+    expect(client.query).toHaveBeenCalledWith(expect.stringContaining('WHERE snapshot_created_at >='), [
+      '2026-12-01T23:58:00.000Z',
+    ]);
+  });
+
   it('times the API under its /api prefix', async () => {
     const fetchMock = stubFetch();
 

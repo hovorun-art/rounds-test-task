@@ -63,7 +63,10 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
 
   /**
    * Prisma runs `distinct` in memory over every match, so this is SQL: one index walk per competitor or anchor (on
-   * competitor_id, id). Raw SQL bypasses the soft-delete extension, hence the hand-written deleted_at filter.
+   * competitor_id, created_at). Ordered by created_at, the partition key, Postgres reads the day partitions newest first
+   * and stops at the first day that holds a match, instead of merging all of them. A competitor has one poll in progress
+   * at a time, so its polls start in the order of their ids. Raw SQL bypasses the soft-delete extension, hence the
+   * hand-written deleted_at filter.
    */
   private findNewestPerCompetitor(
     req: Extract<FindSnapshotRepositoryRequest, { newestPerCompetitor: true }>,
@@ -92,7 +95,7 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
           s.state_id AS "stateId", s.changed
         FROM snapshots s
         WHERE s.competitor_id = anchor.id AND s.deleted_at IS NULL ${startedSince} ${status} ${changed} ${outcome} ${olderThan}
-        ORDER BY s.id ${direction}
+        ORDER BY s.created_at ${direction}
         LIMIT ${req.limit}
       ) AS newest`;
   }

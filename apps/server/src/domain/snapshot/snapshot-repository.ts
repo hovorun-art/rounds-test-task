@@ -20,7 +20,7 @@ export interface SnapshotWhere {
   status?: SnapshotRecord['status'];
   outcome?: PollOutcome | { not: PollOutcome };
   changed?: boolean;
-  createdAt?: { lt?: Date; gt?: Date; gte?: Date };
+  createdAt?: Date | { lt?: Date; gt?: Date; gte?: Date };
   fetchedAt?: { lt?: Date };
 }
 
