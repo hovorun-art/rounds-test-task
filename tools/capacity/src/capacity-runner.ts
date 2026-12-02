@@ -1,9 +1,11 @@
 import { Client } from 'pg';
 import type { CapacityOptions } from './capacity-args.js';
-import { ComposeStack } from './compose-stack.js';
+import type { CapacityStack } from './capacity-stack.js';
+import { COMPOSE_URLS, ComposeStack } from './compose-stack.js';
 import { ListingGenerator } from './generator.js';
 import { Measurements } from './measurements.js';
 import { CapacityReport } from './report.js';
+import { RunningStack } from './running-stack.js';
 import { Seeder } from './seeder.js';
 
 const DAY_MS = 86_400_000;
@@ -16,17 +18,12 @@ const FULL_COMPETITORS = 6000;
 const CYCLE_SECONDS = FULL_COMPETITORS / SOURCE_RATE;
 /** The server's clock starts this long before a UTC midnight. */
 const LEAD_SECONDS = 120;
-/** Where the stack of `compose.yaml` listens on this machine (the published ports). */
-const DATABASE_URL = 'postgresql://competitor_pulse:competitor_pulse@localhost:54320/competitor_pulse';
-const API_URL = 'http://localhost:3000';
-const SOURCE_URL = 'http://localhost:4003';
-/** The same source as the server reaches it, inside the Compose network. */
-const SOURCE_BASE_URL = 'http://capacity-source:4003';
 
 /**
  * Seeds an empty database with 91 days of generated history, starts the server against the fake source with its clock
  * just before a UTC midnight, lets it run, and prints what it measured. The clock is the server's own, so the
- * midnight is the next one after now, whatever the date.
+ * midnight is the next one after now, whatever the date. With URLs given, the stack already runs elsewhere (a deployed
+ * host): the runner does not touch Compose, and the server and the source are started by hand with the printed clock.
  */
 export class CapacityRunner {
   constructor(private readonly p: CapacityOptions) {}
@@ -34,10 +31,14 @@ export class CapacityRunner {
   async run(): Promise<string> {
     const midnight = new Date(Math.floor(Date.now() / DAY_MS) * DAY_MS + DAY_MS);
     const startedAt = new Date(midnight.getTime() - LEAD_SECONDS * 1000);
-    const stack = new ComposeStack();
-    console.log('Building the images and migrating the database');
+    const urls = this.p.urls ?? COMPOSE_URLS;
+    const stack: CapacityStack =
+      this.p.urls === null
+        ? new ComposeStack()
+        : new RunningStack({ print: console.log, fetch, sleep: (ms) => this.sleep(ms) }, this.p.urls);
+    console.log('Preparing the database');
     await stack.prepare();
-    const client = new Client({ connectionString: DATABASE_URL });
+    const client = new Client({ connectionString: urls.databaseUrl });
     await client.connect();
     try {
       console.log(`Seeding ${SEEDED_DAYS} days up to ${startedAt.toISOString()}`);
@@ -55,15 +56,16 @@ export class CapacityRunner {
             midnight,
             retentionDays: RETENTION_DAYS,
             sourceRate: SOURCE_RATE,
-            sourceUrl: SOURCE_URL,
-            apiUrl: API_URL,
+            sourceUrl: urls.sourceUrl,
+            apiUrl: urls.apiUrl,
           },
         );
       const before = await measurements(startedAt).snapshot();
 
       console.log(`Starting the server with its clock at ${startedAt.toISOString()} for ${this.p.minutes} minutes`);
+      // Counted from when both answer: a stack started by hand may take a while, and its clock starts with it.
+      await stack.start({ clockStart: startedAt });
       const startedReal = Date.now();
-      await stack.start({ clockStart: startedAt, sourceBaseUrl: SOURCE_BASE_URL });
       await this.sleep(this.p.minutes * 60_000 - (Date.now() - startedReal));
 
       const endedAt = new Date(startedAt.getTime() + (Date.now() - startedReal));
