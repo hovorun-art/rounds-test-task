@@ -125,7 +125,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
       await this.d.summaries.create({
         snapshotId: snapshot.id,
         snapshotCreatedAt: snapshot.createdAt,
-        source: summarySource,
+        source: summarySource ?? 'LLM',
         status: summarySource === 'RULE' ? 'DONE' : 'PENDING',
       });
     }

@@ -49,8 +49,11 @@ describe('PrismaChangeSummaryRepository', () => {
       },
     });
 
+  /** A listing state of the competitor. */
+  const aState = (competitorId: string, hash: string) => raw.listingState.create({ data: { competitorId, hash, raw: {} } });
+
   interface RowFields {
-    source?: 'RULE' | 'LLM' | null;
+    source?: 'RULE' | 'LLM';
     nextAttemptAt?: Date;
     startedAt?: string;
   }
@@ -61,7 +64,7 @@ describe('PrismaChangeSummaryRepository', () => {
       data: {
         snapshotId: poll.id,
         snapshotCreatedAt: poll.createdAt,
-        source: row.source ?? null,
+        source: row.source ?? 'LLM',
         status: 'PENDING',
         nextAttemptAt: row.nextAttemptAt ?? at('2026-12-02T11:30:00Z'),
       },
@@ -96,12 +99,53 @@ describe('PrismaChangeSummaryRepository', () => {
         id: expect.any(Number),
         snapshotId: poll.id,
         snapshotCreatedAt: poll.createdAt,
+        beforeStateId: null,
+        afterStateId: null,
+        kinds: [],
         source: 'LLM',
         status: 'PENDING',
         text: null,
         attempts: 0,
         nextAttemptAt: expect.any(Date),
       });
+    });
+
+    it('adds a row with its pair and the kinds code wrote', async () => {
+      const poll = await aChangedPoll('acme-crm');
+      const before = await aState('acme-crm', 'hash-a');
+      const after = await aState('acme-crm', 'hash-b');
+
+      const row = await repository.create({
+        snapshotId: poll.id,
+        snapshotCreatedAt: poll.createdAt,
+        beforeStateId: before.id,
+        afterStateId: after.id,
+        kinds: ['PRICE_CHANGED', 'TAGLINE_REMOVED'],
+        source: 'RULE',
+        status: 'DONE',
+      });
+
+      expect(row).toMatchObject({
+        beforeStateId: before.id,
+        afterStateId: after.id,
+        kinds: ['PRICE_CHANGED', 'TAGLINE_REMOVED'],
+        source: 'RULE',
+        status: 'DONE',
+      });
+    });
+
+    it('adds a done row with the text it reuses', async () => {
+      const poll = await aChangedPoll('acme-crm');
+
+      const row = await repository.create({
+        snapshotId: poll.id,
+        snapshotCreatedAt: poll.createdAt,
+        source: 'LLM',
+        status: 'DONE',
+        text: 'Tagline now B',
+      });
+
+      expect(row).toMatchObject({ source: 'LLM', status: 'DONE', text: 'Tagline now B' });
     });
 
     it('answers null when the poll already has a row', async () => {
@@ -116,7 +160,7 @@ describe('PrismaChangeSummaryRepository', () => {
       const row = await repository.create({
         snapshotId: poll.id,
         snapshotCreatedAt: poll.createdAt,
-        source: null,
+        source: 'LLM',
         status: 'PENDING',
       });
 
@@ -167,6 +211,25 @@ describe('PrismaChangeSummaryRepository', () => {
       expect(rows.map((row) => row.id)).toEqual([first.id]);
     });
 
+    it('answers the done LLM rows of one pair', async () => {
+      const a = await aState('acme-crm', 'hash-a');
+      const b = await aState('acme-crm', 'hash-b');
+      const pair = { beforeStateId: a.id, afterStateId: b.id };
+      const done = await aRow('acme-crm');
+      const waiting = await aRow('acme-crm');
+      const reversed = await aRow('acme-crm');
+      await raw.changeSummary.update({ where: { id: done.id }, data: { ...pair, status: 'DONE', text: 'Tagline now B' } });
+      await raw.changeSummary.update({ where: { id: waiting.id }, data: pair });
+      await raw.changeSummary.update({
+        where: { id: reversed.id },
+        data: { beforeStateId: b.id, afterStateId: a.id, status: 'DONE', text: 'Tagline back to A' },
+      });
+
+      const rows = await repository.find({ where: { ...pair, status: 'DONE', source: 'LLM' }, limit: 1 });
+
+      expect(rows.map((row) => row.text)).toEqual(['Tagline now B']);
+    });
+
     it('leaves out a deleted row', async () => {
       const deleted = await aRow('acme-crm');
       const kept = await aRow('orbit-hr');
@@ -206,7 +269,13 @@ describe('PrismaChangeSummaryRepository', () => {
     });
 
     it('answers a taken row with every field', async () => {
+      const before = await aState('acme-crm', 'hash-a');
+      const after = await aState('acme-crm', 'hash-b');
       const row = await aRow('acme-crm', { source: 'LLM' });
+      await raw.changeSummary.update({
+        where: { id: row.id },
+        data: { beforeStateId: before.id, afterStateId: after.id, kinds: ['PRICE_CHANGED', 'TAGLINE_REMOVED'] },
+      });
 
       const taken = await takeOne();
 
@@ -215,6 +284,9 @@ describe('PrismaChangeSummaryRepository', () => {
           id: row.id,
           snapshotId: row.snapshotId,
           snapshotCreatedAt: row.snapshotCreatedAt,
+          beforeStateId: before.id,
+          afterStateId: after.id,
+          kinds: ['PRICE_CHANGED', 'TAGLINE_REMOVED'],
           source: 'LLM',
           status: 'PENDING',
           text: null,
@@ -378,14 +450,6 @@ describe('PrismaChangeSummaryRepository', () => {
           nextAttemptAt: at('2026-12-03T00:00:00Z'),
         }),
       ]);
-    });
-
-    it('leaves a row with no source', async () => {
-      await aRow('acme-crm', { source: null, startedAt: '2026-12-01T10:00:00Z' });
-
-      const parked = await parkAll();
-
-      expect(parked).toEqual({ capReached: 0, waiting: 0 });
     });
 
     it('leaves a pending row of code', async () => {

@@ -177,9 +177,9 @@ export class Measurements {
         ORDER BY s.id DESC LIMIT 1) newest`;
     const everyone = '(SELECT id FROM competitors WHERE deleted_at IS NULL) AS anchor';
     const page = 'unnest($1::text[]) AS anchor(id)';
-    const lastId = await this.d.client.query<{ id: string }>(
-      'SELECT max(id) AS id FROM snapshots WHERE competitor_id = $1 AND created_at >= $2::timestamp',
-      [id, recent],
+    const lastPair = await this.d.client.query<{ before: number; after: number }>(
+      `SELECT before_state_id AS before, after_state_id AS after FROM change_summaries
+       WHERE before_state_id IS NOT NULL AND after_state_id IS NOT NULL ORDER BY id DESC LIMIT 1`,
     );
     const reads: { name: string; sql: string; params: unknown[] }[] = [
       { name: 'Schedule: newest poll of every competitor, recent days', sql: newest('$1::timestamp').replace('__SOURCE__', everyone), params: [recent] },
@@ -192,10 +192,10 @@ export class Measurements {
         params: [id, kept],
       },
       {
-        name: 'Summarizer: the poll before a changed poll, retention',
-        sql: `SELECT * FROM snapshots WHERE competitor_id = $1 AND id < $2::bigint AND created_at >= $3::timestamp
-              AND deleted_at IS NULL AND outcome <> 'FAILED' ORDER BY id DESC LIMIT 1`,
-        params: [id, lastId.rows[0]!.id, kept],
+        name: 'Poll: a done LLM summary of the same pair',
+        sql: `SELECT * FROM change_summaries WHERE before_state_id = $1 AND after_state_id = $2 AND status = 'DONE'
+              AND source = 'LLM' AND deleted_at IS NULL ORDER BY id LIMIT 1`,
+        params: [lastPair.rows[0]!.before, lastPair.rows[0]!.after],
       },
       {
         name: 'Summarizer: take the next pending summaries',

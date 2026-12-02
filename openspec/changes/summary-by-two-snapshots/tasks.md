@@ -2,16 +2,16 @@
 
 ## 1. Schema, contracts and repositories
 
-Owns: apps/server/prisma/**, packages/contracts/src/{snapshot,snapshot.test,competitor.test}.ts, apps/server/src/domain/summary/change-summary-repository.ts, apps/server/src/infra/summary/prisma-change-summary-repository{,.int.test}.ts, apps/server/src/domain/snapshot/listing-state-repository.ts, apps/server/src/infra/snapshot/prisma-listing-state-repository{,.int.test}.ts, apps/server/src/infra/database/change-summaries-migration.int.test.ts, tools/capacity/src/{seeder,seeder.int.test,measurements}.ts, README.md · Depends on: none · Done when: npm run check
+Owns: apps/server/prisma/**, packages/contracts/src/{snapshot,snapshot.test,competitor.test}.ts, apps/server/src/domain/summary/change-summary-repository.ts, apps/server/src/infra/summary/prisma-change-summary-repository{,.int.test}.ts, apps/server/src/domain/snapshot/listing-state-repository.ts, apps/server/src/infra/snapshot/prisma-listing-state-repository{,.int.test}.ts, apps/server/src/infra/database/change-summaries-migration.int.test.ts, tools/capacity/src/{seeder,seeder.int.test,measurements,measurements.test}.ts, docs/deploy.md · Depends on: none · Done when: npm run check
 
-- [ ] 1.1 schema.prisma: enum ChangeKind, ChangeSummary beforeStateId/afterStateId (Restrict relations), kinds ChangeKind[] @default([]), required source; ListingState usedAt and back relations; migration by `prisma migrate dev`; change-summaries-migration.int.test.ts follows the new columns
-- [ ] 1.2 packages/contracts/src/snapshot.ts: ChangeKindSchema without RENAMED, TAGLINE_REVERTED, DESCRIPTION_REVERTED; snapshot.test.ts and competitor.test.ts follow
-- [ ] 1.3 Test: a row is created with its pair, kinds and source, and found by its pair, status and source (prisma-change-summary-repository.int.test.ts)
-- [ ] 1.4 ChangeSummaryRepository and PrismaChangeSummaryRepository: record and create carry beforeStateId, afterStateId, kinds; where filters by the pair
-- [ ] 1.5 Test: marking a state used by id or by (competitorId, hash) sets usedAt and answers the rows changed, 0 for a deleted state (prisma-listing-state-repository.int.test.ts)
-- [ ] 1.6 ListingStateRepository and PrismaListingStateRepository: update by id or by (competitorId, hash) with usedAt
-- [ ] 1.7 tools/capacity seeder writes the pair, kinds and source of each summary and usedAt of each state; seeder.int.test.ts and measurements.ts follow
-- [ ] 1.8 README.md: reset the database volume before deploying this change, locally and on the host
+- [x] 1.1 schema.prisma: enum ChangeKind, ChangeSummary beforeStateId/afterStateId (Restrict relations), kinds ChangeKind[] @default([]), required source; ListingState usedAt and back relations; migration by `prisma migrate dev`; change-summaries-migration.int.test.ts follows the new columns
+- [x] 1.2 packages/contracts/src/snapshot.ts: ChangeKindSchema without RENAMED, TAGLINE_REVERTED, DESCRIPTION_REVERTED; snapshot.test.ts and competitor.test.ts follow
+- [x] 1.3 Test: a row is created with its pair, kinds and source, and found by its pair, status and source (prisma-change-summary-repository.int.test.ts)
+- [x] 1.4 ChangeSummaryRepository and PrismaChangeSummaryRepository: record and create carry beforeStateId, afterStateId, kinds; where filters by the pair
+- [x] 1.5 Test: marking a state used by id or by (competitorId, hash) sets usedAt and answers the changed row, null for a deleted state (prisma-listing-state-repository.int.test.ts)
+- [x] 1.6 ListingStateRepository and PrismaListingStateRepository: update by id or by (competitorId, hash) with usedAt
+- [x] 1.7 tools/capacity seeder writes the pair, kinds and source of each summary and usedAt of each state; seeder.int.test.ts and measurements.ts follow
+- [x] 1.8 docs/deploy.md: reset the database volume before deploying this change, locally and on the host
 
 ## 2. Retention cleanup by usedAt
 

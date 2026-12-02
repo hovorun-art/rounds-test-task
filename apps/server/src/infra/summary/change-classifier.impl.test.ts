@@ -47,7 +47,7 @@ describe('ChangeClassifierImpl', () => {
     expect(result).toEqual({ source: 'RULE', kinds: ['PRICE_CHANGED'] });
   });
 
-  it('Rename by code', () => {
+  it('Rename goes to the LLM', () => {
     const before = aListing();
     const after = aListing({ title: 'Acme CRM Pro' });
 
@@ -58,7 +58,7 @@ describe('ChangeClassifierImpl', () => {
       earlier: [before],
     });
 
-    expect(result).toEqual({ source: 'RULE', kinds: ['RENAMED'] });
+    expect(result).toEqual({ source: 'LLM' });
   });
 
   it('Delisting by code', () => {
@@ -98,24 +98,10 @@ describe('ChangeClassifierImpl', () => {
     expect(result).toEqual({ source: 'RULE', kinds: ['NOW_LISTED'] });
   });
 
-  it('A/B flip by code', () => {
-    const a = aListing({ tagline: 'A' });
-    const b = aListing({ tagline: 'B' });
-
-    const result = classifier.classify({
-      listing: a,
-      previous: listedBefore(b),
-      lastListed: b,
-      earlier: [a, b],
-    });
-
-    expect(result).toEqual({ source: 'RULE', kinds: ['TAGLINE_REVERTED'] });
-  });
-
   it('Several code changes in one poll', () => {
     const before = aListing();
     const after = aListing({
-      title: 'Acme CRM Pro',
+      tagline: null,
       price: { text: '$59/mo', amount: 59 },
     });
 
@@ -128,7 +114,7 @@ describe('ChangeClassifierImpl', () => {
 
     expect(result).toEqual({
       source: 'RULE',
-      kinds: ['RENAMED', 'PRICE_CHANGED'],
+      kinds: ['PRICE_CHANGED', 'TAGLINE_REMOVED'],
     });
   });
 
@@ -146,7 +132,7 @@ describe('ChangeClassifierImpl', () => {
     expect(result).toEqual({ source: 'LLM' });
   });
 
-  it('writes a return whose tagline goes back to an earlier value as BACK and reverted', () => {
+  it('sends a return whose tagline goes back to an earlier value to the LLM', () => {
     const [a, b] = [aListing({ tagline: 'A' }), aListing({ tagline: 'B' })];
 
     const result = classifier.classify({
@@ -156,7 +142,7 @@ describe('ChangeClassifierImpl', () => {
       earlier: [a, b],
     });
 
-    expect(result).toEqual({ source: 'RULE', kinds: ['BACK', 'TAGLINE_REVERTED'] });
+    expect(result).toEqual({ source: 'LLM' });
   });
 
   it('writes a listed poll with no poll before it as the first listing', () => {
@@ -168,6 +154,23 @@ describe('ChangeClassifierImpl', () => {
     });
 
     expect(result).toEqual({ source: 'RULE', kinds: ['NOW_LISTED'] });
+  });
+
+  it('One call covers the whole change', () => {
+    const before = aListing();
+    const after = aListing({
+      title: 'Acme CRM Free',
+      price: { text: 'Free', amount: 0 },
+    });
+
+    const result = classifier.classify({
+      listing: after,
+      previous: listedBefore(before),
+      lastListed: before,
+      earlier: [before],
+    });
+
+    expect(result).toEqual({ source: 'LLM' });
   });
 
   it('sends the whole change to the LLM when a new tagline comes with a price change', () => {
@@ -248,7 +251,7 @@ describe('ChangeClassifierImpl', () => {
     expect(result).toEqual({ source: 'RULE', kinds: ['PRICE_CHANGED'] });
   });
 
-  it('puts BACK before the changed fields of a return', () => {
+  it('sends a return with a new title to the LLM', () => {
     const last = aListing();
     const after = aListing({ title: 'Acme CRM Pro' });
 
@@ -259,10 +262,10 @@ describe('ChangeClassifierImpl', () => {
       earlier: [last],
     });
 
-    expect(result).toEqual({ source: 'RULE', kinds: ['BACK', 'RENAMED'] });
+    expect(result).toEqual({ source: 'LLM' });
   });
 
-  it('writes a return with a new price as BACK and a price change', () => {
+  it('Return with a new price by code', () => {
     const last = aListing();
     const after = aListing({ price: { text: '$59/mo', amount: 59 } });
 
@@ -293,7 +296,7 @@ describe('ChangeClassifierImpl', () => {
   it.each([
     ['tagline', 'TAGLINE_REMOVED', { tagline: null }],
     ['description', 'DESCRIPTION_REMOVED', { description: null }],
-  ] as const)('writes a removed %s by code', (_field, kind, removed) => {
+  ] as const)('Removed text by code: %s', (_field, kind, removed) => {
     const before = aListing();
 
     const result = classifier.classify({
@@ -306,7 +309,7 @@ describe('ChangeClassifierImpl', () => {
     expect(result).toEqual({ source: 'RULE', kinds: [kind] });
   });
 
-  it('writes a description that went back to an earlier value by code', () => {
+  it('sends a description that went back to an earlier value to the LLM', () => {
     const a = aListing({ description: 'A' });
     const b = aListing({ description: 'B' });
 
@@ -317,7 +320,7 @@ describe('ChangeClassifierImpl', () => {
       earlier: [a, b],
     });
 
-    expect(result).toEqual({ source: 'RULE', kinds: ['DESCRIPTION_REVERTED'] });
+    expect(result).toEqual({ source: 'LLM' });
   });
 
   it('sends a description never seen before to the LLM', () => {
@@ -334,7 +337,7 @@ describe('ChangeClassifierImpl', () => {
     expect(result).toEqual({ source: 'LLM' });
   });
 
-  it('writes a tagline that came back after being removed as reverted', () => {
+  it('sends a tagline that came back after being removed to the LLM', () => {
     const withTagline = aListing({ tagline: 'Simple CRM' });
     const without = aListing({ tagline: null });
 
@@ -345,7 +348,7 @@ describe('ChangeClassifierImpl', () => {
       earlier: [withTagline, without],
     });
 
-    expect(result).toEqual({ source: 'RULE', kinds: ['TAGLINE_REVERTED'] });
+    expect(result).toEqual({ source: 'LLM' });
   });
 
   it('sends a tagline that appeared with a new text after being removed to the LLM', () => {

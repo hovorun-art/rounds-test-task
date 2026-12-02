@@ -90,9 +90,21 @@ describe('SnapshotSchema', () => {
   });
 
   it('A code summary', () => {
-    const summarized = { ...aSnapshot, changed: true, summaryStatus: 'DONE', changes: ['RENAMED', 'PRICE_CHANGED'] };
+    const summarized = { ...aSnapshot, changed: true, summaryStatus: 'DONE', changes: ['PRICE_CHANGED', 'TAGLINE_REMOVED'] };
 
     expect(SnapshotSchema.parse(summarized)).toEqual(summarized);
+  });
+
+  it.each([['DELISTED'], ['BACK'], ['NOW_LISTED'], ['DESCRIPTION_REMOVED']])('A code summary of %s', (kind) => {
+    const summarized = { ...aSnapshot, changed: true, summaryStatus: 'DONE', changes: [kind] };
+
+    expect(SnapshotSchema.parse(summarized)).toEqual(summarized);
+  });
+
+  it.each([['RENAMED'], ['TAGLINE_REVERTED'], ['DESCRIPTION_REVERTED']])('A changed text is not a code kind: %s', (kind) => {
+    const summarized = { ...aSnapshot, changed: true, summaryStatus: 'DONE', changes: [kind] };
+
+    expect(SnapshotSchema.safeParse(summarized).success).toBe(false);
   });
 
   it('A changed poll carries its summary state', () => {

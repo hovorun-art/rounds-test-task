@@ -1,4 +1,4 @@
-import type { SummaryStatus } from '@competitor-pulse/contracts';
+import type { ChangeKind, SummaryStatus } from '@competitor-pulse/contracts';
 
 export type SummarySource = 'RULE' | 'LLM';
 
@@ -7,7 +7,13 @@ export interface ChangeSummaryRecord {
   snapshotId: bigint;
   /** The poll's start, copied: with `snapshotId` it names the poll in its day partition. */
   snapshotCreatedAt: Date;
-  /** Who writes the summary; null until a row of the migration, or one whose classification threw, is classified. */
+  /** The listing the change is compared with; null for a first listing. */
+  beforeStateId: number | null;
+  /** The listing the poll found; null for a delisting. */
+  afterStateId: number | null;
+  /** What code wrote; empty for an LLM summary. */
+  kinds: ChangeKind[];
+  /** Who writes the summary: code, or the LLM (an answer or a reused one). */
   source: SummarySource | null;
   status: SummaryStatus;
   /** The LLM's text; only on an `LLM` row that is `DONE`. */
@@ -21,14 +27,25 @@ export interface CreateChangeSummaryRepositoryRequest {
   snapshotId: bigint;
   /** The poll's start, copied: with `snapshotId` it names the poll in its day partition. */
   snapshotCreatedAt: Date;
-  source: SummarySource | null;
+  beforeStateId?: number | null;
+  afterStateId?: number | null;
+  kinds?: ChangeKind[];
+  source: SummarySource;
   status: 'PENDING' | 'DONE';
+  /** A reused LLM text, with `DONE`. */
+  text?: string;
 }
 /** Null when the poll already has a row. */
 export type CreateChangeSummaryRepositoryResponse = ChangeSummaryRecord | null;
 
 export interface FindChangeSummaryRepositoryRequest {
-  where: { snapshotId?: bigint | { in: bigint[] }; status?: SummaryStatus };
+  where: {
+    snapshotId?: bigint | { in: bigint[] };
+    status?: SummaryStatus;
+    source?: SummarySource;
+    beforeStateId?: number | null;
+    afterStateId?: number | null;
+  };
   /** Left out, every match. */
   limit?: number;
 }

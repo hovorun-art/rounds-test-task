@@ -26,10 +26,20 @@ export interface FindListingStateRepositoryRequest {
 /** The states that are not deleted and match. */
 export type FindListingStateRepositoryResponse = ListingStateRecord[];
 
-/** The listing_states table, plain CRUD; a state is never updated or deleted. */
+export interface UpdateListingStateRepositoryRequest {
+  /** One state, by its id or by its competitor and hash. */
+  where: { id: number } | { competitorId: string; hash: string };
+  /** When a poll found the listing or compared with it; the cleanup keeps a state used within the retention. */
+  data: { usedAt: Date };
+}
+/** The state marked, in the same statement; null when there is none (never created, or deleted meanwhile). */
+export type UpdateListingStateRepositoryResponse = ListingStateRecord | null;
+
+/** The listing_states table, plain CRUD; a state's listing never changes, only the time it was last used. */
 export interface ListingStateRepository {
   create(req: CreateListingStateRepositoryRequest): Promise<CreateListingStateRepositoryResponse>;
   find(req: FindListingStateRepositoryRequest): Promise<FindListingStateRepositoryResponse>;
+  update(req: UpdateListingStateRepositoryRequest): Promise<UpdateListingStateRepositoryResponse>;
 }
 
 export const LISTING_STATE_REPOSITORY = Symbol('ListingStateRepository');

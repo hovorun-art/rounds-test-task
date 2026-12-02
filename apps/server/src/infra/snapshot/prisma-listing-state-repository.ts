@@ -6,6 +6,8 @@ import type {
   FindListingStateRepositoryResponse,
   ListingStateRecord,
   ListingStateRepository,
+  UpdateListingStateRepositoryRequest,
+  UpdateListingStateRepositoryResponse,
 } from '../../domain/snapshot/listing-state-repository.js';
 
 export interface PrismaListingStateRepositoryDeps {
@@ -47,6 +49,12 @@ export class PrismaListingStateRepository implements ListingStateRepository {
   async find(req: FindListingStateRepositoryRequest): Promise<FindListingStateRepositoryResponse> {
     const rows = await this.d.prisma.listingState.findMany({ where: req.where });
     return rows.map((row) => this.toRecord(row));
+  }
+
+  /** One statement, so a state marked here is one the cleanup's recheck of used_at keeps. */
+  async update(req: UpdateListingStateRepositoryRequest): Promise<UpdateListingStateRepositoryResponse> {
+    const [row] = await this.d.prisma.listingState.updateManyAndReturn({ where: req.where, data: req.data });
+    return row ? this.toRecord(row) : null;
   }
 
   private toRecord(row: ListingStateRow): ListingStateRecord {

@@ -30,8 +30,9 @@ const POLL_DURATION_MS = 300;
 
 /**
  * Fills an empty database with the history a running system would have: competitors, each generated listing once,
- * polls from `from` to `until` in one partition per UTC day with ids from the polls' sequence, and a done summary per
- * changed poll. Polls are written by SQL from the same version rule the generator has, one day at a time.
+ * polls from `from` to `until` in one partition per UTC day with ids from the polls' sequence, and a done LLM summary
+ * of the pair (the poll before's listing, the poll's) per changed poll. Polls are written by SQL from the same version
+ * rule the generator has, one day at a time.
  */
 export class Seeder {
   constructor(
@@ -97,7 +98,17 @@ export class Seeder {
         const startedAt = Math.max(generator.startOf(id, version) * 1000, this.p.from.getTime());
         const priceText = `${listing.price.currency} ${listing.price.amount} per month`;
         const raw = JSON.stringify({ id, ...listing, price: priceText });
-        batch.push([nextStateId, id, generator.hashOf(listing), listing, priceText, raw, new Date(startedAt).toISOString()]);
+        const usedAt = Math.min(generator.startOf(id, version + 1) * 1000, this.p.until.getTime());
+        batch.push([
+          nextStateId,
+          id,
+          generator.hashOf(listing),
+          listing,
+          priceText,
+          raw,
+          new Date(startedAt).toISOString(),
+          new Date(usedAt).toISOString(),
+        ]);
         nextStateId += 1;
         if (batch.length === BATCH) {
           await flush();
@@ -118,9 +129,9 @@ export class Seeder {
     const listings = column(3) as ReturnType<ListingGenerator['listing']>[];
     await this.d.client.query(
       `INSERT INTO listing_states (id, competitor_id, hash, title, tagline, description, price_text, price_amount,
-         price_currency, price_period, raw, created_at, updated_at)
+         price_currency, price_period, raw, created_at, updated_at, used_at)
        SELECT * FROM unnest($1::int[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::numeric[],
-         $9::text[], $10::"PricePeriod"[], $11::jsonb[], $12::timestamp[], $12::timestamp[])`,
+         $9::text[], $10::"PricePeriod"[], $11::jsonb[], $12::timestamp[], $12::timestamp[], $13::timestamp[])`,
       [
         column(0),
         column(1),
@@ -134,6 +145,7 @@ export class Seeder {
         listings.map((listing) => listing.price.period),
         column(5),
         column(6),
+        column(7),
       ],
     );
   }
@@ -207,10 +219,16 @@ export class Seeder {
         [first, stop, cycleMs, slotMs, cycles, this.p.cycleSeconds, lastId],
       );
       const summaries = await client.query(
-        `INSERT INTO change_summaries (snapshot_id, snapshot_created_at, source, status, text, attempts, next_attempt_at, created_at, updated_at)
-         SELECT id, created_at, 'RULE'::"SummarySource", 'DONE'::"SummaryStatus", 'The listing changed.', 1, created_at, created_at, created_at
-         FROM snapshots WHERE created_at >= $1::timestamp AND created_at < $2::timestamp AND changed`,
-        [first, last],
+        `INSERT INTO change_summaries (snapshot_id, snapshot_created_at, before_state_id, after_state_id, source, status, text,
+           attempts, next_attempt_at, created_at, updated_at)
+         SELECT s.id, s.created_at,
+                (c.first_state_id + ((floor(extract(epoch FROM s.created_at))::bigint - $3::bigint + c.phase) / c.period
+                  - c.first_version))::int,
+                s.state_id, 'LLM'::"SummarySource", 'DONE'::"SummaryStatus", 'The listing changed.', 1,
+                s.created_at, s.created_at, s.created_at
+         FROM snapshots s JOIN seed_competitors c ON c.id = s.competitor_id
+         WHERE s.created_at >= $1::timestamp AND s.created_at < $2::timestamp AND s.changed`,
+        [first, last, this.p.cycleSeconds],
       );
       await client.query(`SELECT setval('snapshots_id_seq', $1)`, [lastId + (polls.rowCount ?? 0)]);
       await client.query('COMMIT');

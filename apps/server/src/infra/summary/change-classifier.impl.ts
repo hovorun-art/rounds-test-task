@@ -5,26 +5,14 @@ import type {
   ClassifyChangeClassifierResponse,
 } from '../../domain/summary/change-classifier.js';
 
-type TextField = 'tagline' | 'description';
-
-const TEXT_KINDS: Record<TextField, { removed: ChangeKind; reverted: ChangeKind }> = {
-  tagline: { removed: 'TAGLINE_REMOVED', reverted: 'TAGLINE_REVERTED' },
-  description: {
-    removed: 'DESCRIPTION_REMOVED',
-    reverted: 'DESCRIPTION_REVERTED',
-  },
+const REMOVED_KINDS: Record<'tagline' | 'description', ChangeKind> = {
+  tagline: 'TAGLINE_REMOVED',
+  description: 'DESCRIPTION_REMOVED',
 };
-
-interface TextChangeRequest {
-  field: TextField;
-  listing: Listing;
-  base: Listing;
-  earlier: Listing[];
-}
 
 export class ChangeClassifierImpl implements ChangeClassifier {
   classify(req: ClassifyChangeClassifierRequest): ClassifyChangeClassifierResponse {
-    const { listing, previous, lastListed, earlier } = req;
+    const { listing, previous, lastListed } = req;
     if (listing === null) {
       return { source: 'RULE', kinds: ['DELISTED'] };
     }
@@ -36,19 +24,19 @@ export class ChangeClassifierImpl implements ChangeClassifier {
 
     const kinds: ChangeKind[] = returned ? ['BACK'] : [];
     if (listing.title !== base.title) {
-      kinds.push('RENAMED');
+      return { source: 'LLM' };
     }
     if (!this.samePrice(listing, base)) {
       kinds.push('PRICE_CHANGED');
     }
     for (const field of ['tagline', 'description'] as const) {
-      const change = this.textChange({ field, listing, base, earlier });
-      if (change === 'NEW') {
+      if (listing[field] === base[field]) {
+        continue;
+      }
+      if (listing[field] !== null) {
         return { source: 'LLM' };
       }
-      if (change !== null) {
-        kinds.push(change);
-      }
+      kinds.push(REMOVED_KINDS[field]);
     }
     return { source: 'RULE', kinds };
   }
@@ -58,18 +46,5 @@ export class ChangeClassifierImpl implements ChangeClassifier {
     const [x, y] = [a.price, b.price];
     const sameParts = x.amount === y.amount && x.currency === y.currency && x.period === y.period;
     return sameParts && (x.amount !== null || x.text === y.text);
-  }
-
-  /** The kind code writes for a changed text, `NEW` when the text was never seen, null when it did not change. */
-  private textChange(req: TextChangeRequest): ChangeKind | 'NEW' | null {
-    const { field, listing, base, earlier } = req;
-    const text = listing[field];
-    if (text === base[field]) {
-      return null;
-    }
-    if (text === null) {
-      return TEXT_KINDS[field].removed;
-    }
-    return earlier.some((state) => state[field] === text) ? TEXT_KINDS[field].reverted : 'NEW';
   }
 }

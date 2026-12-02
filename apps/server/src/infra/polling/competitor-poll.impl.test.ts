@@ -414,7 +414,7 @@ describe('CompetitorPollImpl', () => {
       historyKnowsThePoll();
       classifier.classify.mockReturnValueOnce({
         source: 'RULE',
-        kinds: ['RENAMED'],
+        kinds: ['PRICE_CHANGED'],
       });
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
@@ -508,7 +508,7 @@ describe('CompetitorPollImpl', () => {
       expect(summaries.create).toHaveBeenCalledWith({
         snapshotId: 7n,
         snapshotCreatedAt: POLL_START,
-        source: null,
+        source: 'LLM',
         status: 'PENDING',
       });
       expect(logger.error).toHaveBeenCalledTimes(1);

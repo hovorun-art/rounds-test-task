@@ -83,7 +83,7 @@ describe('CompetitorListSchema', () => {
   });
 
   it('accepts a competitor whose last change was written by code', () => {
-    const lastChange = aLastChange({ summaryStatus: 'DONE', changes: ['RENAMED', 'PRICE_CHANGED'] });
+    const lastChange = aLastChange({ summaryStatus: 'DONE', changes: ['PRICE_CHANGED', 'TAGLINE_REMOVED'] });
     const list = [aCompetitor({ lastChange })];
 
     expect(CompetitorListSchema.parse(list)).toEqual(list);

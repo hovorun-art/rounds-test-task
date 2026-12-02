@@ -53,6 +53,9 @@ const aSummaryRow = (snapshotId: number, overrides: Partial<ChangeSummaryRecord>
   id: snapshotId,
   snapshotId: BigInt(snapshotId),
   snapshotCreatedAt: new Date('2026-12-01T10:00:00.000Z'),
+  beforeStateId: null,
+  afterStateId: null,
+  kinds: [],
   source: 'LLM',
   status: 'PENDING',
   text: null,
@@ -291,7 +294,7 @@ describe('SnapshotServiceImpl', () => {
         earlier: [aListing('$49/mo', 49)],
       };
       history.read.mockResolvedValueOnce(new Map([[2n, aContext(classify)]]));
-      classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['RENAMED', 'PRICE_CHANGED'] });
+      classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['PRICE_CHANGED', 'TAGLINE_REMOVED'] });
 
       const [poll] = await service.list({ competitorId: 'acme-crm' });
 
@@ -299,7 +302,7 @@ describe('SnapshotServiceImpl', () => {
         changes: [{ snapshot: aPoll(2, { stateId: 6, changed: true }), stateId: 6 }],
       });
       expect(classifier.classify).toHaveBeenCalledWith(classify);
-      expect(poll).toMatchObject({ summary: null, summaryStatus: 'DONE', changes: ['RENAMED', 'PRICE_CHANGED'] });
+      expect(poll).toMatchObject({ summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED', 'TAGLINE_REMOVED'] });
     });
 
     it('reads the history of every code summary of a page at once and of no other', async () => {
@@ -320,7 +323,7 @@ describe('SnapshotServiceImpl', () => {
       const classify = { listing: null, previous: null, lastListed: null, earlier: [] };
       history.read.mockResolvedValueOnce(new Map([[4n, aContext(classify)], [2n, aContext(classify)]]));
       classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['PRICE_CHANGED'] });
-      classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['RENAMED'] });
+      classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['TAGLINE_REMOVED'] });
 
       const page = await service.list({ competitorId: 'acme-crm' });
 
@@ -331,7 +334,7 @@ describe('SnapshotServiceImpl', () => {
           { snapshot: aPoll(2, { stateId: 5, changed: true }), stateId: 5 },
         ],
       });
-      expect(page.map((poll) => poll.changes)).toEqual([['PRICE_CHANGED'], null, ['RENAMED']]);
+      expect(page.map((poll) => poll.changes)).toEqual([['PRICE_CHANGED'], null, ['TAGLINE_REMOVED']]);
     });
 
     it.each(['UNUSABLE', 'UNAVAILABLE', 'CAP_REACHED'] as const)('No summary and why: %s', async (status) => {

@@ -26,7 +26,7 @@ function aClient(answers: Answers = {}) {
   for (let table = 0; table < 3; table += 1) {
     answer([{ rows: '1', data: '1', indexes: '1' }]);
   }
-  answer([{ id: '42' }]);
+  answer([{ before: 7, after: 8 }]);
   for (let read = 0; read < 6; read += 1) {
     client.query.mockResolvedValueOnce(PLAN as never);
   }
@@ -175,5 +175,16 @@ describe('Measurements', () => {
       ['competitor-00001', '2026-09-03T00:00:00.000Z'],
     );
   });
-});
 
+  it("times the poll's lookup of a done LLM summary of a seeded pair", async () => {
+    stubFetch();
+    const client = aClient();
+
+    await aMeasurements(client).measure();
+
+    expect(client.query).toHaveBeenCalledWith(
+      expect.stringMatching(/EXPLAIN.*before_state_id = \$1.*after_state_id = \$2.*status = 'DONE'.*source = 'LLM'/s),
+      [7, 8],
+    );
+  });
+});
