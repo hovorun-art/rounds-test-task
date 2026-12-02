@@ -5,3 +5,4 @@
 - 2026-12-03 A run of one unchanged poll shows only its card, without the "0 earlier polls" fold - why: an empty fold says nothing; instead of: a fold with zero polls; by: agent (convention)
 - 2026-12-03 Build sequentially - why: a small change in one web feature; instead of: parallel groups; by: user
 - 2026-12-03 One ClampedText component for the description cut to two lines on the current listing card and the change card - why: the change-verifier found the clamp and toggle written twice; instead of: two copies; by: agent (technical)
+- 2026-12-03 Visual check with an app shot only; the design shot is skipped - why: the canvas needs a claude.ai sign-in and the user chose to skip it; instead of: signing in and comparing with the board; by: user
