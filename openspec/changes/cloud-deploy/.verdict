@@ -1,0 +1,5 @@
+PARTIAL
+commit: 56bace2e49b7511792878ca6606d9a2a97394f71
+- infra/aws/host.tf: aws_instance.host takes its AMI from the latest-AL2023 SSM parameter with no lifecycle ignore_changes = [ami]; once AWS publishes a new AMI, the next npm run deploy replaces the instance and the PostgreSQL volume on it is lost, breaking "A second npm run deploy keeps the database" (add ignore_changes on ami, and a test for it)
+- capacity:check on the host (brief Technical line; tasks.md 4.5 "capacity:check over an SSM port forward", checked) is not done: docs/deploy.md:79-83 says the check runs locally only; decisions.md logs the deviation as "by: agent (technical), told to the user" with no user approval, so either get and log the user approval of dropping it (and uncheck/reword task 4.5) or document a working procedure
+- apps/web/src/zod-config.ts + apps/web/package.json (zod as a new direct dependency of the web app, z.config jitless) is a pattern/dependency the brief Technical section does not name; decisions.md logs it as "by: agent (technical)" without the user approval the brief requires for a deviation
