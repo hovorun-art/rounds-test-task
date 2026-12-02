@@ -7,16 +7,17 @@ Kind: flow
 Goal: each change that matters gets a short plain-English summary, or a clear reason why there is none, and the list shows who changed in the last 24 hours, without ever losing a poll and under a daily LLM call cap.
 
 Behaviour:
-- A price change, a delisting or return, a rename and a text that went back to an earlier value (an A/B flip) get a summary written by the web app from `locales/`; no LLM call. A price change shows the price texts before and after unless both sides read to different amounts. A return compares with the listing before the delisting: a new tagline or description there goes to the LLM.
-- A new tagline or description goes to the LLM, one call per changed poll, with the whole change (other changed fields included): one summary per poll.
-- A price the parser cannot read goes to the LLM once per distinct price text, in the same call when its poll also needs a summary; the price chart and fields show what it read.
-- Until a summary is written the timeline says "Summary pending"; without one it shows why: LLM unavailable, LLM answer unusable, daily LLM limit reached. The field diff is always shown in full.
-- A slow or failing LLM is retried with a pause; failed calls do not count against the cap.
+- A price change, a delisting or return, a rename and a text that went back to an earlier value (an A/B flip) get a summary written by the web app from `locales/`; no LLM call. A price change shows both read prices (amount, currency, period), or the price texts before and after when a side was not read. A removed tagline or description is written by code too. A return compares with the last listing before the delisting: a new tagline or description there goes to the LLM; a first listing after polls that found none is written by code as "now listed".
+- A new tagline or description goes to the LLM, one call per changed poll, with the whole change (other changed fields included): one summary per poll. The answer is plain text, asked for in up to 200 characters.
+- Until a summary is written the timeline says "Summary pending"; without one it shows why: LLM unavailable, LLM answer unusable (empty, over 300 characters or cut off), daily LLM limit reached. The field diff is always shown in full.
+- A slow or failing LLM is retried with a growing pause; failed calls do not count against the cap. When the LLM says "too many requests" the summarizer waits as told, and after three such answers in a row it stops calling for an hour; this never ends a change.
 - Over the daily cap the changes wait, oldest first; while the cap is reached, a change whose poll is older than the configured age stops waiting with "daily LLM limit reached".
+- Changes stored before this change are summarized like new ones.
 - The competitor list marks who changed in the last 24 hours, with the time and summary of the last change and a "Changed in 24h" filter (the boards in `openspec/changes/archive/2026-12-01-listing-polling/design/`).
 - The LLM is any OpenAI-compatible endpoint by configuration: the mock by default, Gemini when its key is set in `.env`.
+- A price the strict parser cannot read is handed to a price parser fallback; for now the fallback is not implemented, so such a price stays as its text, as today.
 
-Not doing: several competitors in one call, summaries for `promoBanner` or other ignored fields, summaries for polls of removed competitors (they are taken once the id is added again), a UI to retry, the README (`readme`).
+Not doing: several competitors in one call, reading prices with the LLM, a cache of LLM answers, the previous summary as context, summaries for `promoBanner` or other ignored fields, a UI to retry, the README (`readme`). The trade-offs of the ideas for later are in `docs/roadmap/backlog.md`.
 
 ## Database
 
@@ -34,167 +35,98 @@ enum SummaryStatus {
   CAP_REACHED
 }
 
-enum PriceReadingStatus {
-  PENDING
-  DONE
-  UNUSABLE
-  UNAVAILABLE
-}
-
-enum LlmCallOutcome {
-  ANSWERED
-  UNUSABLE
-  FAILED
-}
-
-/// One per changed poll of a tracked competitor, created by the summarizer, never by the poll.
+/// One per changed poll, written by the poll with its finished snapshot; the summarizer's work queue.
 model ChangeSummary {
-  id            Int           @id @default(autoincrement())
-  snapshotId    BigInt        @unique @map("snapshot_id")
-  snapshot      Snapshot      @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
-  source        SummarySource
+  id            Int            @id @default(autoincrement())
+  snapshotId    BigInt         @unique @map("snapshot_id")
+  snapshot      Snapshot       @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  source        SummarySource?
   status        SummaryStatus
   text          String?
-  attempts      Int           @default(0)
-  nextAttemptAt DateTime?     @map("next_attempt_at")
-  createdAt     DateTime      @default(now()) @map("created_at")
-  updatedAt     DateTime      @updatedAt @map("updated_at")
-  deletedAt     DateTime?     @map("deleted_at")
+  attempts      Int            @default(0)
+  nextAttemptAt DateTime       @default(now()) @map("next_attempt_at")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+  deletedAt     DateTime?      @map("deleted_at")
 
   @@map("change_summaries")
 }
 
-/// What the LLM read from a price text the parser could not read.
-model PriceReading {
-  id            Int                @id @default(autoincrement())
-  text          String             @unique
-  status        PriceReadingStatus
-  amount        Decimal?           @db.Decimal(12, 2)
-  currency      String?
-  period        PricePeriod?
-  attempts      Int                @default(0)
-  nextAttemptAt DateTime?          @map("next_attempt_at")
-  createdAt     DateTime           @default(now()) @map("created_at")
-  updatedAt     DateTime           @updatedAt @map("updated_at")
-  deletedAt     DateTime?          @map("deleted_at")
+/// The LLM calls of one UTC day that count against the cap.
+model LlmUsage {
+  day       DateTime  @id @db.Date
+  calls     Int
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
 
-  @@map("price_readings")
-}
-
-/// Every answered or failed call to the LLM, written once its answer is in.
-model LlmCall {
-  id        Int            @id @default(autoincrement())
-  inputHash String         @map("input_hash")
-  calledAt  DateTime       @map("called_at")
-  outcome   LlmCallOutcome
-  answer    String?
-  createdAt DateTime       @default(now()) @map("created_at")
-  updatedAt DateTime       @updatedAt @map("updated_at")
-  deletedAt DateTime?      @map("deleted_at")
-
-  @@map("llm_calls")
+  @@map("llm_usage")
 }
 ```
 `Snapshot` gets the back relation `summary ChangeSummary?`.
-- `source` is the truth for who writes a summary, decided once. A `RULE` row is `DONE` with no `text` and no attempts; only for it the API works out the kind (price up, delisted, reverted...) and its values from the poll outcomes and listing states.
-- `ChangeSummary.text` is set only on an `LLM` row that is `DONE`: the summary as written, a copy on purpose of the parsed `llm_calls.answer`, which stays the cache.
-- `PriceReading` `amount`, `currency`, `period` are set only when `DONE`; `DONE` with no amount means "not a price"; a free price has amount 0 and no currency, as the parser does.
-- A price is the listing state's own when the parser read it, else the reading of its text.
-- `LlmCall.calledAt` is when the call was sent; the cap counts the calls not `FAILED` with `calledAt` since midnight UTC. `answer` is null when `FAILED`; an `ANSWERED` call is the cache for the same input hash. A call older than 90 days is soft-deleted, so it stops being a cache.
-- An `UNAVAILABLE` reading reopens once its `updatedAt` (untouched while `UNAVAILABLE`) is older than the configured pause, 24 hours by default, while a tracked competitor has its text.
-- Waiting rows of a removed competitor are skipped until it is added again; a reading waits while any tracked competitor has its text.
-Migration: new tables only; changed polls and listing states already stored are taken by the summarizer like new ones.
+- `snapshots.changed` stays the truth for a change; a changed snapshot has exactly one row. The poll writes it in the transaction of its conditional finish, only when that finish updated the snapshot: `RULE` + `DONE`, or `LLM` + `PENDING`. A late answer for a poll already swept writes nothing.
+- `source` is the truth for who writes a summary; only for a `RULE` row the API works out the kind (price up, delisted, reverted...) and its values from the poll outcomes and listing states. `source` is null only on a row of the migration until the summarizer classifies it. `text` is set only on an `LLM` row that is `DONE`.
+- `nextAttemptAt` is when a `PENDING` row may be taken; taking it sets now + lease and counts an attempt (`attempts + 1`), so a row whose work keeps throwing or crashing still ends in `UNAVAILABLE`; a `429` or a reached cap gives the attempt back; after an attempt `SummaryRetryPolicy` sets it (backoff, `Retry-After`, the next UTC midnight at the cap).
+- `LlmUsage.calls` stays between 0 and the cap: reserved before each call by one conditional upsert (only while under the cap), given back on the row of the day it was reserved on, in the transaction that records a failed attempt or a `429`. Rows are never deleted (one a day).
+- Waiting rows of a removed competitor are skipped until the id is added again.
+Migration: new tables, generated by Prisma; one `INSERT ... SELECT` added by hand at its end gives each changed snapshot already stored a `PENDING` row with no `source`, 0 attempts and `next_attempt_at`, `created_at`, `updated_at` set to now (the one hand edit, only in this migration). Listing states and their prices are untouched.
 
 ## Data flow
 
-One summarizer runs in the server process, one LLM call at a time.
-
-### The summarizer takes a changed poll that has no summary row yet
+### The poll records a changed snapshot
 
 ```mermaid
 flowchart LR
-  loop["Summarizer"] -- "every few seconds" --> p(("Decide who writes the summary"))
-  snaps[("snapshots")] -- "changed polls of tracked competitors, no row" --> p
+  poll["Poll"] -- "changed listing" --> p(("Finish the poll"))
   states[("listing_states")] -- "before, after and earlier values" --> p
-  p -- "by the changed fields" --> k{"Who writes it?"}
-  k -- "1. code (+row, RULE, DONE)" --> sums[("change_summaries")]
-  k -- "1. LLM (+row, LLM, PENDING)" --> sums
+  snaps[("snapshots")] -- "the poll before, the last listed one for a return" --> p
+  p -- "1. finish while POLLING (outcome, stateId, changed)" --> snaps
+  p -- "by the changed fields, if the finish updated it" --> k{"Who writes it?"}
+  k -- "2. code (+row, RULE, DONE)" --> sums[("change_summaries")]
+  k -- "2. LLM (+row, LLM, PENDING)" --> sums
 ```
+1 and 2 in one transaction. The listing state is written before it, as today (reused by hash).
 
-### The summarizer queues a price text the parser could not read
+### The summarizer takes a due change
 
 ```mermaid
 flowchart LR
-  loop["Summarizer"] -- "every few seconds" --> p(("Queue the unread price text"))
-  states[("listing_states")] -- "unread price text of a tracked competitor" --> p
-  p -- "by its text" --> k{"Reading of that text?"}
-  k -- "1. none (+row, PENDING)" --> prices[("price_readings")]
-  k -- "1. UNAVAILABLE a day ago: reopen (PENDING, attempts 0)" --> prices
+  loop["Summarizer"] -- "a free slot, the rate allows a call now, not paused" --> p(("Take the oldest due change"))
+  sums[("change_summaries")] -- "PENDING, nextAttemptAt passed, skip locked" --> p
+  snaps[("snapshots")] -- "poll order (oldest snapshot id first)" --> p
+  comps[("competitors")] -- "tracked (not removed)" --> p
+  p -- "1. lease it (nextAttemptAt = now + lease, attempts + 1)" --> sums
 ```
+One statement, right before the call. A crash leaves the lease to run out, and the row is taken again.
 
-### The summarizer asks the LLM for the oldest waiting change
+### The summarizer works on the leased change
 
 ```mermaid
 flowchart LR
-  loop["Summarizer"] -- "under the cap" --> p(("Ask the LLM for one change"))
-  sums[("change_summaries")] -- "oldest due PENDING of a tracked competitor" --> p
-  snaps[("snapshots")] -- "the poll and the one before" --> p
-  states[("listing_states")] -- "before and after" --> p
-  prices[("price_readings")] -- "waiting reading of the new price" --> p
-  calls[("llm_calls")] -- "calls today, cached answer" --> p
-  p -- "1. log the call, unless cached (+row)" --> calls
-  p -- "by the answer" --> k{"Answer?"}
-  k -- "2. usable (text, DONE)" --> sums
-  k -- "2. failed, attempts left (attempts, nextAttemptAt)" --> sums
-  k -- "2. last attempt failed (UNAVAILABLE)" --> sums
-  k -- "2. empty, too long or broken JSON (UNUSABLE)" --> sums
-  k -- "3. price or not a price in the JSON (amount, DONE), if its reading waits" --> prices
+  loop["Summarizer"] -- "a leased change" --> p(("Summarize it"))
+  snaps[("snapshots")] -- "the poll, the one before, the last listed one" --> p
+  states[("listing_states")] -- "before, after and earlier values" --> p
+  p -- "1. no source yet: code covers it (RULE, DONE), else LLM" --> sums[("change_summaries")]
+  p -- "2. reserve a call (calls + 1 while under the cap)" --> usage[("llm_usage")]
+  p -- "by the reservation and the answer, via SummaryRetryPolicy" --> k{"Outcome?"}
+  k -- "3. cap reached, poll older than the age (CAP_REACHED)" --> sums
+  k -- "3. cap reached (attempts - 1, nextAttemptAt = next UTC midnight)" --> sums
+  k -- "3. usable (text, DONE)" --> sums
+  k -- "3. empty, over 300 characters or cut off (UNUSABLE)" --> sums
+  k -- "3. failed or threw, attempts left (nextAttemptAt = backoff)" --> sums
+  k -- "3. last attempt failed or threw (UNAVAILABLE)" --> sums
+  k -- "3. 429 (attempts - 1, nextAttemptAt = Retry-After or backoff)" --> sums
+  k -- "3. failed or 429: give the call back (calls - 1)" --> usage
 ```
-All in one transaction after the answer. A plain-text answer, or JSON with no price field, is the summary; the reading then stays `PENDING`, as on a failed call.
+Every write to the row holds only while the row is still `PENDING` with this lease; otherwise the outcome is dropped and logged. Step 1 ends there when code covers it. The call runs between 2 and 3, outside any transaction; 3 is one transaction.
 
-### The summarizer asks the LLM for a waiting price alone
-
-```mermaid
-flowchart LR
-  loop["Summarizer"] -- "under the cap, no change waiting" --> p(("Ask the LLM to read one price"))
-  prices[("price_readings")] -- "oldest due PENDING, text of a tracked competitor" --> p
-  calls[("llm_calls")] -- "calls today, cached answer" --> p
-  p -- "1. log the call, unless cached (+row)" --> calls
-  p -- "by the answer" --> k{"Answer?"}
-  k -- "2. price or not a price (amount, DONE)" --> prices
-  k -- "2. failed, attempts left (attempts, nextAttemptAt)" --> prices
-  k -- "2. last attempt failed (UNAVAILABLE)" --> prices
-  k -- "2. not JSON or no price (UNUSABLE)" --> prices
-```
-All in one transaction after the answer.
-
-### The summarizer gives up on changes that waited too long at the cap
-
-```mermaid
-flowchart LR
-  loop["Summarizer"] -- "every few seconds" --> p(("Give up on old waiting changes"))
-  calls[("llm_calls")] -- "cap reached today" --> p
-  snaps[("snapshots")] -- "poll time" --> p
-  sums[("change_summaries")] -- "PENDING of a tracked competitor, poll older than the age" --> p
-  p -- "1. daily limit reached (CAP_REACHED)" --> sums
-```
-
-### The summarizer retires calls older than 90 days
-
-```mermaid
-flowchart LR
-  loop["Summarizer"] -- "once a day" --> p(("Retire old calls"))
-  calls[("llm_calls")] -- "calls sent over 90 days ago" --> p
-  p -- "1. soft-delete them (deletedAt)" --> calls
-```
-
-States of `change_summaries.status` (a changed poll with no row yet reads as pending):
+States of `change_summaries.status`:
 ```mermaid
 stateDiagram-v2
   [*] --> DONE: code covers it
-  [*] --> PENDING: needs the LLM
-  PENDING --> PENDING: call failed, attempts left
-  PENDING --> DONE: usable answer
+  [*] --> PENDING: needs the LLM, or stored before this change
+  PENDING --> DONE: code covers a stored one, or usable answer
+  PENDING --> PENDING: failed with attempts left, 429, or cap reached
   PENDING --> UNUSABLE: unusable answer
   PENDING --> UNAVAILABLE: last attempt failed
   PENDING --> CAP_REACHED: cap reached, poll older than the age
@@ -203,25 +135,20 @@ stateDiagram-v2
   UNAVAILABLE --> [*]
   CAP_REACHED --> [*]
 ```
-
-States of `price_readings.status`:
-```mermaid
-stateDiagram-v2
-  [*] --> PENDING: unread text first seen
-  PENDING --> PENDING: call failed, attempts left
-  PENDING --> DONE: price or not a price
-  PENDING --> UNUSABLE: unusable answer
-  PENDING --> UNAVAILABLE: last attempt failed
-  UNAVAILABLE --> PENDING: the configured pause passed
-  DONE --> [*]
-  UNUSABLE --> [*]
-```
-Lost: calls older than 90 days stop serving as a cache (soft-deleted, kept like the rest of the history; removing rows for good belongs to `production-capacity`). Polls and listing states are never touched; a change without a summary keeps its diff and its reason. Reopening a reading resets its attempts (the earlier calls stay in `llm_calls`).
+Lost: nothing is deleted. A call reserved when the server crashes is not given back, so that day's cap is one call smaller. An answer that comes back after its lease ran out is dropped (the call is counted).
 
 ## Technical
 
-New: a summarizer loop in the server, apart from polling (the queue is the rows, so a restart loses nothing); an LLM client port with an OpenAI-compatible adapter on plain `fetch` with a timeout (no library); a summary state on each snapshot (`summary` holds only LLM text, code-covered ones carry a kind with values) and the last change on each list item in the contracts.
-Risks: Gemini's free tier limits requests per minute: one call at a time, a `429` is a failed attempt retried with a pause. A call is logged once answered, so a crash during a call leaves it uncounted: at most one call over the cap. Two server processes would each run a summarizer; this change assumes one.
+New:
+- a summarizer loop in the server, apart from polling, with a few calls at once under a per-minute rate; the rate spacing and the pause after `429` are taken out of the polling loop and shared;
+- `SummaryRetryPolicy` (domain): from the outcome, attempts, `Retry-After`, the poll time and now it returns the next status, attempts and `nextAttemptAt`; how the next attempt is chosen lives only there;
+- a change classifier (domain), used by the poll and by the summarizer for migrated rows;
+- `LlmDailyBudget` (`reserve`, `release`), an `LlmClient` port with an OpenAI-compatible adapter on plain `fetch` (no library), a `ChangePromptBuilder` that sends only the changed part of long fields;
+- `PriceParserFallback`, a port whose only adapter throws "not implemented"; the normalizer catches it and keeps the price as text;
+- in the contracts, a summary state on each snapshot (`summary` holds only LLM text, code-covered ones carry a kind with values) and the last change on each list item.
+Exceptions to `.claude/rules/backend.md`: the poll's finish and the `change_summaries` row share one transaction across features; the reservation and the take are raw SQL inside their adapters; the migration has one hand-added `INSERT`.
+Limits, configurable: daily cap 2000 from midnight UTC, 3 attempts, a change waits at most 24 hours at the cap, a pause of 1 hour after 3 `429` in a row; the rest in `decisions.md`.
+Risks: the poll's finish now also classifies the change; the listing text could try to steer the model (quoted as data, the answer checked, shown as plain text); a wrong key or model ends in UNAVAILABLE; while the LLM keeps answering `429` the changes wait. The cap holds across server processes, the rate and the pause only within one. Takes that make no call (a migrated row code covers, a row at the cap) still use a rate slot, and the migrated changes, being oldest, go before new ones until they are done.
 Capabilities: `change-summary` (new), `competitor-timeline` (modified), `competitor-tracking` (modified).
 
 ## To confirm
