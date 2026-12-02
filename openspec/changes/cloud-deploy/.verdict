@@ -1,3 +1,0 @@
-PARTIAL
-commit: caf9653b324ffdb25fa9c7112b97d9e2f28b8f77
-- infra/aws/host.tf:66: user_data_replace_on_change = true makes any edit of infra/aws/user-data.sh (e.g. bumping the pinned Compose version) replace the instance on the next npm run deploy, losing the PostgreSQL volume on its disk; breaks "A second npm run deploy ships the current code and keeps the database" the same way the AMI did (drop it, or add user_data to ignore_changes, plus a test in infra/aws/tests/infra.tftest.hcl like the AMI one)
