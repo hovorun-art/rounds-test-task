@@ -1,4 +1,4 @@
-# Plans the infrastructure against a mocked AWS: no login needed, nothing is created.
+# Applies the infrastructure against a mocked AWS, so ids and ARNs are known: no login needed, nothing is created.
 mock_provider "aws" {
   override_data {
     target = data.aws_ec2_managed_prefix_list.cloudfront
@@ -32,6 +32,14 @@ run "host_accepts_only_cloudfront_on_port_80" {
   assert {
     condition     = length(coalesce(one(aws_security_group.host.ingress).cidr_blocks, [])) == 0
     error_message = "Port 80 must not be open to any CIDR."
+  }
+  assert {
+    condition     = length(coalesce(one(aws_security_group.host.ingress).ipv6_cidr_blocks, [])) == 0
+    error_message = "Port 80 must not be open to any IPv6 CIDR."
+  }
+  assert {
+    condition     = toset(aws_instance.host.vpc_security_group_ids) == toset([aws_security_group.host.id])
+    error_message = "The host must be in this security group only."
   }
 }
 
