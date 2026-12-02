@@ -6,7 +6,7 @@ Polls the listing of every tracked competitor from the listing source on an inte
 ## Requirements
 
 ### Requirement: Poll due competitors
-The server SHALL poll every tracked competitor of its share whose last poll started at least the configured interval ago and that has no poll in progress, the most overdue first and never polled ones before them, and SHALL not poll a removed competitor.
+The server SHALL poll every tracked competitor whose last poll started at least the configured interval ago and that has no poll in progress, the most overdue first and never polled ones before them, and SHALL not poll a removed competitor.
 
 #### Scenario: A tracked competitor is polled
 - **WHEN** `acme-crm` is tracked and has never been polled
@@ -37,7 +37,7 @@ The server SHALL poll every tracked competitor of its share whose last poll star
 - **THEN** no second poll of `acme-crm` starts
 
 #### Scenario: Added competitor is polled
-- **WHEN** `acme-crm` is added through the server that polls its share
+- **WHEN** `acme-crm` is added
 - **THEN** it is polled without waiting for the configured refresh period
 
 #### Scenario: Too many to fit the rate
@@ -45,15 +45,15 @@ The server SHALL poll every tracked competitor of its share whose last poll star
 - **THEN** each is polled about once per number of competitors divided by the rate, and none waits much longer than the others
 
 ### Requirement: Stay within the source rate limit
-The server SHALL send the listing source at most the configured number of requests per second divided by the configured instance count, and on a `429` answer SHALL send no request for the time in its `Retry-After`, then ask again within the same poll.
+The server SHALL send the listing source at most the configured number of requests per second, and on a `429` answer SHALL send no request for the time in its `Retry-After`, then ask again within the same poll.
 
 #### Scenario: Requests are spaced by the rate
 - **WHEN** several competitors are due at once
-- **THEN** consecutive requests to the source are at least one second divided by the instance's rate apart
+- **THEN** consecutive requests to the source are at least one second divided by the configured rate apart
 
 #### Scenario: A 429 pauses all polling
-- **WHEN** the source answers `429` with `Retry-After` for `acme-crm` while `orbit-hr` is also due on the same instance
-- **THEN** no request of that instance reaches the source until that time has passed, and then `acme-crm` is asked again
+- **WHEN** the source answers `429` with `Retry-After` for `acme-crm` while `orbit-hr` is also due
+- **THEN** no request of the server reaches the source until that time has passed, and then `acme-crm` is asked again
 
 #### Scenario: A 429 retry is the same poll
 - **WHEN** the source answers `429` once for `acme-crm` and then its listing
@@ -153,17 +153,6 @@ The server SHALL start the next due poll at the next free request of its rate wh
 #### Scenario: Polls in flight are capped
 - **WHEN** the configured number of polls wait for the source and another competitor is due
 - **THEN** no new request is sent until one of them finishes
-
-### Requirement: Split competitors between instances
-A server configured with an instance index and an instance count SHALL poll only the competitors whose id falls to its index.
-
-#### Scenario: Each instance polls its share
-- **WHEN** two instances with indexes 0 and 1 of 2 run and ten competitors are tracked
-- **THEN** each competitor is polled by exactly one of them
-
-#### Scenario: One instance polls all
-- **WHEN** the instance count is 1
-- **THEN** the instance polls every tracked competitor
 
 ### Requirement: Report the polling budget
 The server SHALL log every configured report period the requests it sent of its budget, the time it takes to poll each of its competitors once, and its most overdue competitor with how long it is overdue.

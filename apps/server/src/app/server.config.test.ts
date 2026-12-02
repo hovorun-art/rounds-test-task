@@ -95,8 +95,6 @@ describe('ServerConfigSchema', () => {
     const config = ServerConfigSchema.parse(validEnv);
 
     expect(config).toMatchObject({
-      POLL_INSTANCE_INDEX: 0,
-      POLL_INSTANCE_COUNT: 1,
       POLL_MAX_IN_FLIGHT: 50,
       POLL_REFRESH_SECONDS: 60,
       POLL_REPORT_SECONDS: 60,
@@ -112,8 +110,6 @@ describe('ServerConfigSchema', () => {
   it('reads dispatcher, retention and clock settings given as text over the defaults', () => {
     const config = ServerConfigSchema.parse({
       ...validEnv,
-      POLL_INSTANCE_INDEX: '1',
-      POLL_INSTANCE_COUNT: '2',
       POLL_MAX_IN_FLIGHT: '10',
       POLL_REFRESH_SECONDS: '30',
       POLL_REPORT_SECONDS: '5',
@@ -126,8 +122,6 @@ describe('ServerConfigSchema', () => {
     });
 
     expect(config).toMatchObject({
-      POLL_INSTANCE_INDEX: 1,
-      POLL_INSTANCE_COUNT: 2,
       POLL_MAX_IN_FLIGHT: 10,
       POLL_REFRESH_SECONDS: 30,
       POLL_REPORT_SECONDS: 5,
@@ -140,19 +134,7 @@ describe('ServerConfigSchema', () => {
     });
   });
 
-  it('an instance takes its share of the source rate: the rate divided by the instance count', () => {
-    const config = ServerConfigSchema.parse({
-      ...validEnv,
-      SOURCE_REQUESTS_PER_SECOND: '6',
-      POLL_INSTANCE_INDEX: '1',
-      POLL_INSTANCE_COUNT: '3',
-    });
-
-    expect(config.POLL_REQUESTS_PER_SECOND).toBe(2);
-  });
-
   it.each([
-    ['POLL_INSTANCE_INDEX', '-1'],
     ['POLL_MAX_IN_FLIGHT', '0'],
     ['POLL_REFRESH_SECONDS', '0'],
     ['POLL_REPORT_SECONDS', 'often'],
@@ -166,18 +148,6 @@ describe('ServerConfigSchema', () => {
     const result = ServerConfigSchema.safeParse({ ...validEnv, [variable]: value });
 
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([[variable]]);
-  });
-
-  it('refuses an instance count of 0', () => {
-    const result = ServerConfigSchema.safeParse({ ...validEnv, POLL_INSTANCE_COUNT: '0' });
-
-    expect(result.error?.issues.map((issue) => issue.path)).toContainEqual(['POLL_INSTANCE_COUNT']);
-  });
-
-  it('refuses an instance index that is not below the instance count', () => {
-    const result = ServerConfigSchema.safeParse({ ...validEnv, POLL_INSTANCE_INDEX: '2', POLL_INSTANCE_COUNT: '2' });
-
-    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['POLL_INSTANCE_INDEX']]);
   });
 
   it('refuses a poll deadline shorter than the request timeout', () => {

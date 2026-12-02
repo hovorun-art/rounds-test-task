@@ -1,4 +1,4 @@
-/** Polls every tracked competitor of this instance at its interval, within the source's rate limit. */
+/** Polls every tracked competitor at its interval, within the source's rate limit. */
 export interface PollingLoop {
   /** Starts dispatching; the schedule is loaded at once and refreshed every configured period. */
   start(): void;
