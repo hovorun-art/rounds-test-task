@@ -51,6 +51,7 @@ model Snapshot {
   stateId      Int?           @map("state_id")
   state        ListingState?  @relation(fields: [stateId], references: [id], onDelete: Restrict)
   changed      Boolean?
+  summary      ChangeSummary?
   createdAt    DateTime       @default(now()) @map("created_at")
   updatedAt    DateTime       @updatedAt @map("updated_at")
   deletedAt    DateTime?      @map("deleted_at")
@@ -85,4 +86,45 @@ enum FailureReason {
 enum PricePeriod {
   MONTH
   YEAR
+}
+
+enum SummarySource {
+  RULE
+  LLM
+}
+
+enum SummaryStatus {
+  PENDING
+  DONE
+  UNUSABLE
+  UNAVAILABLE
+  CAP_REACHED
+}
+
+/// One per changed poll, written by the poll with its finished snapshot; the summarizer's work queue.
+model ChangeSummary {
+  id            Int            @id @default(autoincrement())
+  snapshotId    BigInt         @unique @map("snapshot_id")
+  snapshot      Snapshot       @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  source        SummarySource?
+  status        SummaryStatus
+  text          String?
+  attempts      Int            @default(0)
+  nextAttemptAt DateTime       @default(now()) @map("next_attempt_at")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+  deletedAt     DateTime?      @map("deleted_at")
+
+  @@map("change_summaries")
+}
+
+/// The LLM calls of one UTC day that count against the cap.
+model LlmUsage {
+  day       DateTime  @id @db.Date
+  calls     Int
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@map("llm_usage")
 }

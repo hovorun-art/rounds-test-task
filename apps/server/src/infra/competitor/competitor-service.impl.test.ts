@@ -24,7 +24,7 @@ describe('CompetitorServiceImpl', () => {
 
     const added = await service.add({ id: 'acme-crm' });
 
-    expect(added).toEqual({ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null });
+    expect(added).toEqual({ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null, lastChange: null });
     expect(competitors.create).toHaveBeenCalledWith({ id: 'acme-crm' });
     expect(competitors.update).not.toHaveBeenCalled();
   });
@@ -48,7 +48,7 @@ describe('CompetitorServiceImpl', () => {
 
     const added = await service.add({ id: 'acme-crm' });
 
-    expect(added).toEqual({ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null });
+    expect(added).toEqual({ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null, lastChange: null });
     expect(competitors.update).toHaveBeenCalledWith({
       where: { id: 'acme-crm', deleted: true },
       data: { deletedAt: null },
@@ -77,8 +77,8 @@ describe('CompetitorServiceImpl', () => {
     expect(competitors.find).toHaveBeenCalledWith({ where: {} });
     expect(snapshots.lastPolls).toHaveBeenCalledWith({ competitorIds: ['acme-crm', 'orbit-hr'] });
     expect(listed).toEqual([
-      { id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll },
-      { id: 'orbit-hr', createdAt: '2026-12-01T11:00:00.000Z', lastPoll: null },
+      { id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll, lastChange: null },
+      { id: 'orbit-hr', createdAt: '2026-12-01T11:00:00.000Z', lastPoll: null, lastChange: null },
     ]);
   });
 

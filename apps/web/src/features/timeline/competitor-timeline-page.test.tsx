@@ -38,6 +38,9 @@ function aPoll(fetchedAt: string, overrides: Partial<Snapshot> = {}): Snapshot {
     listing: aListing(),
     failure: null,
     previous: null,
+    summary: null,
+    summaryStatus: null,
+    changes: null,
     ...overrides,
   };
 }
@@ -89,7 +92,7 @@ function serveTimeline({ current = NO_CURRENT_LISTING, polls = [], prices = [], 
   const fetchedAt = new Date(new Date(NOW).getTime() - lastPollMinutesAgo * 60_000).toISOString();
   const lastPoll = { fetchedAt, outcome: lastPollOutcome, failure: null };
   testServer.use(
-    http.get('/api/competitors', () => HttpResponse.json([{ id: 'acme-crm', createdAt: SINCE, lastPoll }])),
+    http.get('/api/competitors', () => HttpResponse.json([{ id: 'acme-crm', createdAt: SINCE, lastPoll, lastChange: null }])),
     http.get('/api/competitors/acme-crm/current', () => HttpResponse.json(current)),
     http.get('/api/competitors/acme-crm/prices', () => HttpResponse.json(prices)),
     http.get('/api/competitors/acme-crm/snapshots', ({ request }) =>

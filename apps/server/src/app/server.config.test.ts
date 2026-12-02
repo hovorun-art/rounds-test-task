@@ -28,6 +28,59 @@ describe('ServerConfigSchema', () => {
     });
   });
 
+  it('summary settings are read with defaults', () => {
+    const config = ServerConfigSchema.parse(validEnv);
+
+    expect(config).toMatchObject({
+      LLM_DAILY_CAP: 2000,
+      LLM_MAX_ATTEMPTS: 3,
+      LLM_TIMEOUT_SECONDS: 15,
+      LLM_LEASE_SECONDS: 30,
+      LLM_BACKOFF_SECONDS: 60,
+      LLM_BACKOFF_MAX_SECONDS: 900,
+      LLM_CONCURRENCY: 4,
+      LLM_CALLS_PER_MINUTE: 10,
+      LLM_RATE_LIMIT_STREAK: 3,
+      LLM_RATE_LIMIT_PAUSE_SECONDS: 3600,
+      LLM_CAP_MAX_AGE_HOURS: 24,
+      LLM_ASKED_LENGTH: 200,
+      LLM_ANSWER_MAX_LENGTH: 300,
+      LLM_FIELD_MAX_LENGTH: 300,
+      LLM_TICK_SECONDS: 5,
+    });
+  });
+
+  it('the lease is twice the call timeout unless it is set', () => {
+    const config = ServerConfigSchema.parse({ ...validEnv, LLM_TIMEOUT_SECONDS: '20' });
+
+    expect(config.LLM_LEASE_SECONDS).toBe(40);
+  });
+
+  it('reads summary settings given as text over the defaults', () => {
+    const config = ServerConfigSchema.parse({
+      ...validEnv,
+      LLM_DAILY_CAP: '50',
+      LLM_MAX_ATTEMPTS: '5',
+      LLM_LEASE_SECONDS: '90',
+      LLM_CONCURRENCY: '2',
+    });
+
+    expect(config).toMatchObject({ LLM_DAILY_CAP: 50, LLM_MAX_ATTEMPTS: 5, LLM_LEASE_SECONDS: 90, LLM_CONCURRENCY: 2 });
+  });
+
+  it.each([
+    ['LLM_DAILY_CAP', '0'],
+    ['LLM_MAX_ATTEMPTS', '2.5'],
+    ['LLM_TIMEOUT_SECONDS', '-1'],
+    ['LLM_CONCURRENCY', '0'],
+    ['LLM_CALLS_PER_MINUTE', 'many'],
+    ['LLM_ANSWER_MAX_LENGTH', '0'],
+  ])('refuses %s set to %s', (variable, value) => {
+    const result = ServerConfigSchema.safeParse({ ...validEnv, [variable]: value });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toContainEqual([variable]);
+  });
+
   it('refuses a poll deadline shorter than the request timeout', () => {
     const result = ServerConfigSchema.safeParse({
       ...validEnv,

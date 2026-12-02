@@ -4,14 +4,14 @@
 
 Owns: apps/server/prisma/**, packages/contracts/src/{snapshot,competitor}*.ts, apps/server/src/domain/summary/**, apps/server/src/domain/listing/price-parser-fallback.ts, apps/server/src/domain/database/database-transaction.ts, apps/server/src/infra/database/prisma-database-transaction*.ts, apps/server/src/app/database/**, apps/server/src/app/server.config*.ts, apps/web/src/locales/en.json · Depends on: none · Done when: npm run check
 
-- [ ] 1.1 Test the snapshot schema accepts `summary`, `summaryStatus` and `changes`, and the competitor list item accepts `lastChange` (packages/contracts/src/snapshot.test.ts, competitor.test.ts)
-- [ ] 1.2 Contracts: `SummaryStatusSchema`, `ChangeKindSchema` and the new fields on `SnapshotSchema` and the competitor list item (packages/contracts/src/snapshot.ts, competitor.ts)
-- [ ] 1.3 schema.prisma: enums `SummarySource`, `SummaryStatus`, models `ChangeSummary` and `LlmUsage`, back relation on `Snapshot`; generate the migration, then add by hand at its end the one `INSERT ... SELECT` of a PENDING row with no source for each changed snapshot (apps/server/prisma/)
-- [ ] 1.4 Test a run inside the transaction is all or nothing (apps/server/src/infra/database/prisma-database-transaction.int.test.ts)
-- [ ] 1.5 `DatabaseTransaction` port and its Prisma adapter routing repository calls to the open transaction, wired in apps/server/src/app/database/database.module.ts
-- [ ] 1.6 Domain ports with Request/Response types and tokens: `ChangeSummaryRepository`, `ChangeClassifier`, `SummaryRetryPolicy`, `LlmClient`, `LlmDailyBudget`, `ChangePromptBuilder`, `SummaryAnswerCheck`, `SummarizerLoop` (apps/server/src/domain/summary/) and `PriceParserFallback` (apps/server/src/domain/listing/price-parser-fallback.ts)
-- [ ] 1.7 Test and add the summary config: cap, attempts, backoff, lease, timeout, concurrency, rate per minute, 429 pause, age at the cap, answer and field lengths, with the defaults in decisions.md (apps/server/src/app/server.config.ts, server.config.test.ts)
-- [ ] 1.8 Locale keys for the summary line (each change kind, pending, the three reasons, AI mark) and the 24-hour parts (changed mark, "Changed in 24h") (apps/web/src/locales/en.json)
+- [x] 1.1 Test the snapshot schema accepts `summary`, `summaryStatus` and `changes`, and the competitor list item accepts `lastChange` (packages/contracts/src/snapshot.test.ts, competitor.test.ts)
+- [x] 1.2 Contracts: `SummaryStatusSchema`, `ChangeKindSchema` and the new fields on `SnapshotSchema` and the competitor list item (packages/contracts/src/snapshot.ts, competitor.ts)
+- [x] 1.3 schema.prisma: enums `SummarySource`, `SummaryStatus`, models `ChangeSummary` and `LlmUsage`, back relation on `Snapshot`; generate the migration, then add by hand at its end the one `INSERT ... SELECT` of a PENDING row with no source for each changed snapshot (apps/server/prisma/)
+- [x] 1.4 Test a run inside the transaction is all or nothing (apps/server/src/infra/database/prisma-database-transaction.int.test.ts)
+- [x] 1.5 `DatabaseTransaction` port and its Prisma adapter routing repository calls to the open transaction, wired in apps/server/src/app/database/database.module.ts
+- [x] 1.6 Domain ports with Request/Response types and tokens: `ChangeSummaryRepository`, `ChangeClassifier`, `SummaryRetryPolicy`, `LlmClient`, `LlmDailyBudget`, `ChangePromptBuilder`, `SummaryAnswerCheck`, `SummarizerLoop` (apps/server/src/domain/summary/) and `PriceParserFallback` (apps/server/src/domain/listing/price-parser-fallback.ts)
+- [x] 1.7 Test and add the summary config: cap, attempts, backoff, lease, timeout, concurrency, rate per minute, 429 pause, age at the cap, answer and field lengths, with the defaults in decisions.md (apps/server/src/app/server.config.ts, server.config.test.ts)
+- [x] 1.8 Locale keys for the summary line (each change kind, pending, the three reasons, AI mark) and the 24-hour parts (changed mark, "Changed in 24h") (apps/web/src/locales/en.json)
 
 ## 2. Classification and the poll's row
 

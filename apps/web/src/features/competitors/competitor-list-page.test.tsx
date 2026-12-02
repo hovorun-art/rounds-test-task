@@ -14,7 +14,7 @@ const NOW = '2026-12-01T12:00:00.000Z';
 const CREATED_AT = '2026-12-01T10:00:00.000Z';
 
 function aCompetitor(id: string, lastPoll: LastPoll | null = null): Competitor {
-  return { id, createdAt: CREATED_AT, lastPoll };
+  return { id, createdAt: CREATED_AT, lastPoll, lastChange: null };
 }
 
 function aPoll(minutesAgo: number, outcome: LastPoll['outcome'], failure: LastPoll['failure'] = null): LastPoll {

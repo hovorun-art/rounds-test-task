@@ -55,9 +55,31 @@ describe('AddCompetitorRequestSchema', () => {
 
 describe('CompetitorListSchema', () => {
   it('accepts a list of competitors', () => {
-    const list = [{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null }];
+    const list = [{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null, lastChange: null }];
 
     expect(CompetitorListSchema.parse(list)).toEqual(list);
+  });
+
+  it('accepts a competitor with the last change and its summary state', () => {
+    const lastChange = {
+      fetchedAt: '2026-12-01T10:15:00.000Z',
+      summary: 'The tagline now stresses speed.',
+      summaryStatus: 'DONE',
+      changes: null,
+    };
+    const list = [{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null, lastChange }];
+
+    expect(CompetitorListSchema.parse(list)).toEqual(list);
+  });
+
+  it('rejects a last change without a summary status', () => {
+    const lastChange = { fetchedAt: '2026-12-01T10:15:00.000Z', summary: null, changes: null };
+
+    const result = CompetitorListSchema.safeParse([
+      { id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null, lastChange },
+    ]);
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([[0, 'lastChange', 'summaryStatus']]);
   });
 
   it('accepts an empty list', () => {
@@ -66,7 +88,7 @@ describe('CompetitorListSchema', () => {
 
   it('accepts a competitor whose last poll was listed', () => {
     const lastPoll = { fetchedAt: '2026-12-01T10:15:00.000Z', outcome: 'LISTED', failure: null };
-    const list = [{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll }];
+    const list = [{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll, lastChange: null }];
 
     expect(CompetitorListSchema.parse(list)).toEqual(list);
   });
@@ -77,7 +99,7 @@ describe('CompetitorListSchema', () => {
       outcome: 'FAILED',
       failure: 'TIMEOUT',
     };
-    const list = [{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll }];
+    const list = [{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll, lastChange: null }];
 
     expect(CompetitorListSchema.parse(list)).toEqual(list);
   });
@@ -95,7 +117,7 @@ describe('CompetitorListSchema', () => {
     ['no last poll at all', undefined],
   ])('rejects %s', (_case, lastPoll) => {
     const result = CompetitorListSchema.safeParse([
-      { id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll },
+      { id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll, lastChange: null },
     ]);
 
     expect(result.error?.issues.map((issue) => issue.path[1])).toEqual(['lastPoll']);
@@ -105,7 +127,7 @@ describe('CompetitorListSchema', () => {
     ['not an ISO time', 'yesterday'],
     ['not in UTC', '2026-12-01T12:00:00+02:00'],
   ])('rejects a createdAt that is %s', (_case, createdAt) => {
-    const result = CompetitorListSchema.safeParse([{ id: 'acme-crm', createdAt, lastPoll: null }]);
+    const result = CompetitorListSchema.safeParse([{ id: 'acme-crm', createdAt, lastPoll: null, lastChange: null }]);
 
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([[0, 'createdAt']]);
   });

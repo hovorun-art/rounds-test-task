@@ -15,7 +15,7 @@ function aListing(overrides: Partial<Listing> = {}): Listing {
 }
 
 function aPoll(id: string, overrides: Partial<Snapshot> = {}): Snapshot {
-  return { id, fetchedAt: '2026-03-05T10:00:00.000Z', outcome: 'LISTED', changed: false, listing: aListing(), failure: null, previous: null, ...overrides };
+  return { id, fetchedAt: '2026-03-05T10:00:00.000Z', outcome: 'LISTED', changed: false, listing: aListing(), failure: null, previous: null, summary: null, summaryStatus: null, changes: null, ...overrides };
 }
 
 const aChangedPoll = (id: string) => aPoll(id, { changed: true });

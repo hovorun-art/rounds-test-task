@@ -59,6 +59,9 @@ export class SnapshotServiceImpl implements SnapshotService {
           outcome: before.outcome as 'LISTED' | 'NOT_LISTED',
           listing: this.listingOf(before, listings),
         },
+        summary: null,
+        summaryStatus: null,
+        changes: null,
       };
     });
   }

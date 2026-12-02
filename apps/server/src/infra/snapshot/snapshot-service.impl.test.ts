@@ -87,6 +87,9 @@ describe('SnapshotServiceImpl', () => {
           listing: aListing('$49/mo', 49),
           failure: null,
           previous: null,
+          summary: null,
+          summaryStatus: null,
+          changes: null,
         },
       ]);
     });

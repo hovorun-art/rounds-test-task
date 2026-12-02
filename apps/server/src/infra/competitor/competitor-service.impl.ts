@@ -45,6 +45,6 @@ export class CompetitorServiceImpl implements CompetitorService {
   }
 
   private toContract(competitor: CompetitorRecord, lastPoll: LastPoll | null): Competitor {
-    return { id: competitor.id, createdAt: competitor.createdAt.toISOString(), lastPoll };
+    return { id: competitor.id, createdAt: competitor.createdAt.toISOString(), lastPoll, lastChange: null };
   }
 }
