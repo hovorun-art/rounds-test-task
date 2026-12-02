@@ -1,5 +1,4 @@
 import { DAY_MS } from '@competitor-pulse/kernel';
-import { createHash } from 'node:crypto';
 import type { Clock, Sleeper } from '@competitor-pulse/kernel';
 import type { Logger } from '@competitor-pulse/service-kit';
 import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
@@ -30,14 +29,11 @@ export interface PollingLoopImplParams {
   intervalSeconds: number;
   deadlineSeconds: number;
   stuckMarginSeconds: number;
-  /** This instance polls the ids that hash to `instanceIndex` of `instanceCount`. */
-  instanceIndex: number;
-  instanceCount: number;
   maxInFlight: number;
   /** How often the schedule is loaded again, with the sweep of the stuck polls. */
   refreshSeconds: number;
   reportSeconds: number;
-  /** The rate of this instance: the source's rate divided by the instance count. */
+  /** The source's rate. */
   requestsPerSecond: number;
 }
 
@@ -98,7 +94,7 @@ export class PollingLoopImpl implements PollingLoop, PollingSchedule {
   }
 
   add(req: AddPollingScheduleRequest): AddPollingScheduleResponse {
-    if (this.isOwn(req.competitorId) && !this.schedule.has(req.competitorId)) {
+    if (!this.schedule.has(req.competitorId)) {
       this.schedule.set(req.competitorId, { startedAt: 0, inProgress: false });
     }
   }
@@ -193,15 +189,14 @@ export class PollingLoopImpl implements PollingLoop, PollingSchedule {
   }
 
   /**
-   * Finishes the stuck polls, then loads the competitors of this share with the start of their newest poll within the
+   * Finishes the stuck polls, then loads the tracked competitors with the start of their newest poll within the
    * recent days (none there: never polled, the most overdue). A start made meanwhile is kept, so a read taken before a
    * poll started does not make its competitor due again.
    */
   private async refresh(): Promise<void> {
     this.nextRefreshAt = this.now() + this.p.refreshSeconds * 1000;
     await this.finishStuckPolls();
-    const tracked = (await this.d.competitors.find({ where: {} })).map((competitor) => competitor.id);
-    const ids = tracked.filter((competitorId) => this.isOwn(competitorId));
+    const ids = (await this.d.competitors.find({ where: {} })).map((competitor) => competitor.id);
     const newest =
       ids.length === 0
         ? []
@@ -280,11 +275,6 @@ export class PollingLoopImpl implements PollingLoop, PollingSchedule {
       competitorId: found.competitorId,
       overdueSeconds: found.startedAt === 0 ? null : Math.max(0, Math.round(waitedSeconds - this.p.intervalSeconds)),
     };
-  }
-
-  private isOwn(competitorId: string): boolean {
-    const share = createHash('sha1').update(competitorId).digest().readUInt32BE(0) % this.p.instanceCount;
-    return share === this.p.instanceIndex;
   }
 
   private now(): number {
