@@ -27,7 +27,8 @@ The infrastructure is in `infra/aws/` (Terraform), the cloud Compose override in
 ## What you need
 
 - An AWS login in the shell: `aws login` or `aws configure sso`. The account needs rights to create EC2, IAM,
-  ECR, SSM parameters and CloudFront.
+  ECR, SSM parameters and CloudFront. With an SSO profile, name it for every command:
+  `AWS_PROFILE=<profile> npm run deploy`.
 - Docker, Terraform 1.17 or later, and the AWS CLI with the
   [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
   (only for an interactive session on the host).
@@ -40,7 +41,8 @@ npm run deploy
 
 It applies the Terraform, builds and pushes the four images, sends the Compose files to the host over SSM, starts
 the stack there and waits until `GET /api/health` answers through CloudFront. The first run takes about 10-15
-minutes, most of it the new CloudFront distribution; later runs take a few minutes. Run it again to ship new code.
+minutes, most of it the new CloudFront distribution; later runs take a few minutes. Run it again to ship new code;
+the stack restarts on its one host, so the API answers 502 for a few seconds during a redeploy.
 
 The server uses the bundled listing source and mock LLM. To point it elsewhere, set the variables in the shell, as
 for the local Compose:

@@ -48,6 +48,6 @@ Owns: scripts/deploy.sh, scripts/deploy-destroy.sh, package.json, package-lock.j
 - [x] 4.3 scripts/deploy.sh: login check, `terraform apply`, ECR login, `docker buildx build --platform linux/arm64 --push` of the four images, SSM command on the host (compose files, `.env` with registry, tag, password and the shell's overrides, `compose pull` and `up -d --no-build`), wait for `/api/health` on the CloudFront address and print it
 - [x] 4.4 scripts/deploy-destroy.sh and the root scripts `deploy` and `deploy:destroy` in package.json
 - [x] 4.5 docs/deploy.md: prerequisites (AWS login, Docker, Terraform), deploy, address, overrides, cost, `capacity:check` over an SSM port forward, destroy
-- [ ] 4.6 Check "Deploy ends with a healthy HTTPS address": `npm run deploy` with the user's AWS login; then check "Deployed host has no key pair" with `aws ec2 describe-instances`
-- [ ] 4.7 Check "Redeploy keeps the tracked competitors": add a competitor at the CloudFront address, `npm run deploy` again, the competitor is listed
+- [x] 4.6 Check "Deploy ends with a healthy HTTPS address": `npm run deploy` with the user's AWS login; then check "Deployed host has no key pair" with `aws ec2 describe-instances`
+- [x] 4.7 Check "Redeploy keeps the tracked competitors": add a competitor at the CloudFront address, `npm run deploy` again, the competitor is listed
 - [ ] 4.8 Check "Destroy removes the deployment": only after the user agrees, `npm run deploy:destroy`, then `terraform state list` is empty
