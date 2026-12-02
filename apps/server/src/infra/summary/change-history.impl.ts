@@ -17,34 +17,47 @@ export interface ChangeHistoryImplDeps {
   states: ListingStateRepository;
 }
 
+export interface ChangeHistoryImplParams {
+  /** The days of polls kept: a change is compared only with polls started that many days before it or later. */
+  retentionDays: number;
+}
+
 type Change = ReadChangeHistoryRequest['changes'][number];
 
 /** The changed polls read per competitor; older changes are not earlier values for the classifier. */
 const CHANGE_WINDOW = 50;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Reads for all the changes: the last changed polls before each change plus each competitor's first poll, then
  * the states those polls had. An unchanged poll has the state of the change before it, so these polls carry every
  * distinct state, the previous poll and the last listed one. Each change gets its own window, whatever the
- * distance to the other changes of its competitor.
+ * distance to the other changes of its competitor. Only polls within the retention before the change are read: the
+ * older ones were deleted, and a value seen only in them counts as new.
  */
 export class ChangeHistoryImpl implements ChangeHistory {
-  constructor(private readonly d: ChangeHistoryImplDeps) {}
+  constructor(
+    private readonly d: ChangeHistoryImplDeps,
+    private readonly p: ChangeHistoryImplParams,
+  ) {}
 
   async read(req: ReadChangeHistoryRequest): Promise<ReadChangeHistoryResponse> {
     const competitorIds = [...new Set(req.changes.map((change) => change.snapshot.competitorId))];
+    const oldestStart = Math.min(...req.changes.map((change) => change.snapshot.createdAt.getTime()));
+    const createdAt = { gte: new Date(oldestStart - this.p.retentionDays * DAY_MS) };
     const [changed, first] = await Promise.all([
       this.d.snapshots.find({
         where: {
           ...COMPARABLE_POLL,
           changed: true,
+          createdAt,
           anchors: req.changes.map(({ snapshot }) => ({ competitorId: snapshot.competitorId, idLt: snapshot.id })),
         },
         newestPerCompetitor: true,
         limit: CHANGE_WINDOW,
       }),
       this.d.snapshots.find({
-        where: { ...COMPARABLE_POLL, competitorId: { in: competitorIds } },
+        where: { ...COMPARABLE_POLL, competitorId: { in: competitorIds }, createdAt },
         newestPerCompetitor: true,
         limit: 1,
         direction: 'asc',

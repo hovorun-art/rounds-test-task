@@ -33,6 +33,7 @@ export class PrismaChangeSummaryRepository implements ChangeSummaryRepository {
       const row = await this.d.prisma.changeSummary.create({
         data: {
           snapshotId: req.snapshotId,
+          snapshotCreatedAt: req.snapshotCreatedAt,
           source: req.source,
           status: req.status,
         },
@@ -70,14 +71,14 @@ export class PrismaChangeSummaryRepository implements ChangeSummaryRepository {
       WHERE cs.id IN (
         SELECT c.id
         FROM change_summaries c
-        JOIN snapshots s ON s.id = c.snapshot_id AND s.deleted_at IS NULL
+        JOIN snapshots s ON s.id = c.snapshot_id AND s.created_at = c.snapshot_created_at AND s.deleted_at IS NULL
         JOIN competitors k ON k.id = s.competitor_id AND k.deleted_at IS NULL
         WHERE c.status = 'PENDING' AND c.deleted_at IS NULL AND c.next_attempt_at <= ${this.utc(req.now)}
         ORDER BY c.snapshot_id
         LIMIT ${req.limit}
         FOR UPDATE OF c SKIP LOCKED
       )
-      RETURNING cs.id, cs.snapshot_id AS "snapshotId", cs.source::text AS source, cs.status::text AS status,
+      RETURNING cs.id, cs.snapshot_id AS "snapshotId", cs.snapshot_created_at AS "snapshotCreatedAt", cs.source::text AS source, cs.status::text AS status,
         cs.text, cs.attempts, cs.next_attempt_at AS "nextAttemptAt"`;
     return rows.sort((a, b) => (a.snapshotId < b.snapshotId ? -1 : 1));
   }
@@ -98,7 +99,7 @@ export class PrismaChangeSummaryRepository implements ChangeSummaryRepository {
 
   /** The rows to park: due (so not leased), written by the LLM, of a tracked competitor. */
   private parkable(now: Date): Prisma.Sql {
-    return Prisma.sql`s.id = c.snapshot_id AND k.id = s.competitor_id
+    return Prisma.sql`s.id = c.snapshot_id AND s.created_at = c.snapshot_created_at AND k.id = s.competitor_id
       AND c.status = 'PENDING' AND c.source = 'LLM' AND c.next_attempt_at <= ${this.utc(now)}
       AND c.deleted_at IS NULL AND s.deleted_at IS NULL AND k.deleted_at IS NULL`;
   }
@@ -112,6 +113,7 @@ export class PrismaChangeSummaryRepository implements ChangeSummaryRepository {
     return {
       id: row.id,
       snapshotId: row.snapshotId,
+      snapshotCreatedAt: row.snapshotCreatedAt,
       source: row.source,
       status: row.status,
       text: row.text,

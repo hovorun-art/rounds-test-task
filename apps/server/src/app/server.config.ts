@@ -17,6 +17,19 @@ export const ServerConfigSchema = z
     SOURCE_REQUEST_TIMEOUT_SECONDS: positiveNumber(10),
     POLL_DEADLINE_SECONDS: positiveNumber(120),
     POLL_STUCK_MARGIN_SECONDS: positiveNumber(30),
+    /** This instance polls the ids that hash to this index of `POLL_INSTANCE_COUNT` and takes its share of the rate. */
+    POLL_INSTANCE_INDEX: z.coerce.number().int().min(0).default(0),
+    POLL_INSTANCE_COUNT: positiveInteger(1),
+    POLL_MAX_IN_FLIGHT: positiveInteger(50),
+    POLL_REFRESH_SECONDS: positiveNumber(60),
+    POLL_REPORT_SECONDS: positiveNumber(60),
+    HISTORY_RETENTION_DAYS: positiveInteger(90),
+    PARTITION_DAYS_AHEAD: positiveInteger(7),
+    PARTITION_MAX_ATTEMPTS: positiveInteger(5),
+    PARTITION_BACKOFF_SECONDS: positiveNumber(60),
+    /** Off by default: the server's clock starts at this time and runs `CLOCK_SPEED` times faster than real time. */
+    CLOCK_START: z.coerce.date().optional(),
+    CLOCK_SPEED: positiveNumber(1),
     LLM_DAILY_CAP: positiveInteger(2000),
     LLM_MAX_ATTEMPTS: positiveInteger(3),
     LLM_TIMEOUT_SECONDS: positiveNumber(15),
@@ -37,6 +50,10 @@ export const ServerConfigSchema = z
   .refine((config) => config.POLL_DEADLINE_SECONDS >= config.SOURCE_REQUEST_TIMEOUT_SECONDS, {
     path: ['POLL_DEADLINE_SECONDS'],
     message: 'The poll deadline cannot be shorter than the request timeout',
+  })
+  .refine((config) => config.POLL_INSTANCE_INDEX < config.POLL_INSTANCE_COUNT, {
+    path: ['POLL_INSTANCE_INDEX'],
+    message: 'The instance index must be below the instance count',
   })
   .transform((config) => ({ ...config, LLM_LEASE_SECONDS: config.LLM_LEASE_SECONDS ?? 2 * config.LLM_TIMEOUT_SECONDS }));
 

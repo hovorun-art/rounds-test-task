@@ -152,10 +152,9 @@ export class ServerUnderTest {
     failure?: FailureReason;
   }): Promise<void> {
     const snapshots = this.provider<SnapshotRepository>(SNAPSHOT_REPOSITORY);
-    const poll = await snapshots.create({
-      competitorId: req.competitorId,
-      startedAt: this.pollingNow(),
-    });
+    // The poll started when it finished: the timeline pages by finish time and bounds its read by start time.
+    await this.database.addDays([req.fetchedAt.toISOString().slice(0, 10)]);
+    const poll = (await snapshots.create({ competitorId: req.competitorId, startedAt: req.fetchedAt }))!;
     await snapshots.update({
       where: { id: poll.id, status: 'POLLING' },
       data: {

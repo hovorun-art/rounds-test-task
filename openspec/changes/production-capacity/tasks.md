@@ -4,16 +4,16 @@
 
 Owns: apps/server/prisma/**, apps/server/src/{domain,infra}/snapshot/{snapshot-repository,listing-state-repository,snapshot-service,prisma-snapshot-repository,prisma-listing-state-repository,snapshot-service.impl}*, apps/server/src/{domain,infra}/summary/{change-summary-repository,change-history,prisma-change-summary-repository,change-history.impl}*, apps/server/src/infra/polling/competitor-poll.impl*, apps/server/src/app/server.config*, .claude/rules/backend.md · Depends on: none · Done when: npm run check:full
 
-- [ ] 1.1 Prisma schema per the brief (Snapshot `@@id([id, createdAt])`, `@@index([stateId])`, ChangeSummary `snapshotCreatedAt` and composite relation) and a migration made with `--create-only` and finished by hand: daily range partitions of `snapshots` for every day with polls and the next 7, rows copied with ids, sequence continued, `snapshot_created_at` filled, in one transaction
-- [ ] 1.2 Test "Polls are stored on any day" (apps/server/src/infra/snapshot/prisma-snapshot-repository.int.test.ts)
-- [ ] 1.3 Test "Removed while due" (prisma-snapshot-repository.int.test.ts): `create` inserts the poll row only while the competitor is tracked, holding its row FOR SHARE, and returns null otherwise; CompetitorPollImpl skips a null start
-- [ ] 1.4 Test "Expired polls are not listed", "Since starts at the oldest kept poll", "Price history starts at the oldest kept poll", "Previous across a long gap" (snapshot-service.impl.test.ts and prisma-snapshot-repository.int.test.ts): every history read bounded by `created_at` (retention for the list and "the poll before", the timeline keeps its `fetchedAt` order and cursor with `created_at < before`)
-- [ ] 1.5 Bounded reads in PrismaSnapshotRepository and SnapshotServiceImpl; newest-per-competitor read takes a `createdAt` lower bound
-- [ ] 1.6 Test "Revert to a kept value by code", "Revert to an expired value goes to the LLM" (change-history.impl.test.ts)
-- [ ] 1.7 Test "A used listing state is kept" (prisma-listing-state-repository.int.test.ts): a poll finishing on a state deleted under it finds or creates the state again (CompetitorPollImpl, PrismaListingStateRepository)
-- [ ] 1.8 ChangeSummary rows written and read with `snapshotCreatedAt` (PrismaChangeSummaryRepository, CompetitorPollImpl)
-- [ ] 1.9 Config keys in server.config.ts: `POLL_INSTANCE_INDEX`, `POLL_INSTANCE_COUNT`, `POLL_MAX_IN_FLIGHT`, `POLL_REFRESH_SECONDS`, `POLL_REPORT_SECONDS`, `HISTORY_RETENTION_DAYS`, `PARTITION_DAYS_AHEAD`, `PARTITION_MAX_ATTEMPTS`, `PARTITION_BACKOFF_SECONDS`, `CLOCK_START`, `CLOCK_SPEED`, with server.config.test.ts cases
-- [ ] 1.10 backend.md: the exceptions of the brief (conditional poll insert; partition migration, DDL, deletes under an advisory lock; `created_at` as the partition clock)
+- [x] 1.1 Prisma schema per the brief (Snapshot `@@id([id, createdAt])`, `@@index([stateId])`, ChangeSummary `snapshotCreatedAt` and composite relation) and a migration made with `--create-only` and finished by hand: daily range partitions of `snapshots` for every day with polls and the next 7, rows copied with ids, sequence continued, `snapshot_created_at` filled, in one transaction
+- [x] 1.2 Test "Polls are stored on any day" (apps/server/src/infra/snapshot/prisma-snapshot-repository.int.test.ts)
+- [x] 1.3 Test "Removed while due" (prisma-snapshot-repository.int.test.ts): `create` inserts the poll row only while the competitor is tracked, holding its row FOR SHARE, and returns null otherwise; CompetitorPollImpl skips a null start
+- [x] 1.4 Test "Expired polls are not listed", "Since starts at the oldest kept poll", "Price history starts at the oldest kept poll", "Previous across a long gap" (snapshot-service.impl.test.ts and prisma-snapshot-repository.int.test.ts): every history read bounded by `created_at` (retention for the list and "the poll before", the timeline keeps its `fetchedAt` order and cursor with `created_at < before`)
+- [x] 1.5 Bounded reads in PrismaSnapshotRepository and SnapshotServiceImpl; newest-per-competitor read takes a `createdAt` lower bound
+- [x] 1.6 Test "Revert to a kept value by code", "Revert to an expired value goes to the LLM" (change-history.impl.test.ts)
+- [x] 1.7 Test "A used listing state is kept" (prisma-listing-state-repository.int.test.ts): a poll finishing on a state deleted under it finds or creates the state again (CompetitorPollImpl, PrismaListingStateRepository)
+- [x] 1.8 ChangeSummary rows written and read with `snapshotCreatedAt` (PrismaChangeSummaryRepository, CompetitorPollImpl)
+- [x] 1.9 Config keys in server.config.ts: `POLL_INSTANCE_INDEX`, `POLL_INSTANCE_COUNT`, `POLL_MAX_IN_FLIGHT`, `POLL_REFRESH_SECONDS`, `POLL_REPORT_SECONDS`, `HISTORY_RETENTION_DAYS`, `PARTITION_DAYS_AHEAD`, `PARTITION_MAX_ATTEMPTS`, `PARTITION_BACKOFF_SECONDS`, `CLOCK_START`, `CLOCK_SPEED`, with server.config.test.ts cases
+- [x] 1.10 backend.md: the exceptions of the brief (conditional poll insert; partition migration, DDL, deletes under an advisory lock; `created_at` as the partition clock)
 
 ## 2. Partition job: make days, expire days, clean states
 

@@ -40,6 +40,7 @@ const AFTER = aListing({ tagline: 'The CRM that closes deals' });
 const aRow = (fields: Partial<ChangeSummaryRecord> = {}): ChangeSummaryRecord => ({
   id: 1,
   snapshotId: 10n,
+  snapshotCreatedAt: POLLED_AT,
   source: 'LLM',
   status: 'PENDING',
   text: null,

@@ -173,4 +173,38 @@ describe('PrismaListingStateRepository', () => {
       expect(await repository.find({ where: { competitorId: 'acme-crm', hash: 'h1' } })).toEqual([]);
     });
   });
+
+  describe('a state used by a poll', () => {
+    const deleteState = (id: number) => raw.$executeRaw`DELETE FROM listing_states WHERE id = ${id}`;
+
+    it('A used listing state is kept: the database refuses to delete it and the poll still shows its listing', async () => {
+      const state = await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+      await raw.snapshot.create({ data: { competitorId: 'acme-crm', status: 'POLLED', stateId: state!.id } });
+
+      await expect(deleteState(state!.id)).rejects.toThrow();
+
+      expect(await repository.find({ where: { id: { in: [state!.id] } } })).toEqual([state]);
+    });
+
+    it('lets an unused state be deleted, so a poll that saves on it fails and finds or creates the state again', async () => {
+      const state = await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+
+      await deleteState(state!.id);
+
+      expect(await repository.find({ where: { id: { in: [state!.id] } } })).toEqual([]);
+      expect(await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} })).toEqual({
+        ...state,
+        id: expect.any(Number),
+      });
+    });
+
+    it('refuses a poll that saves on a state deleted under it', async () => {
+      const state = await repository.create({ competitorId: 'acme-crm', hash: 'h1', listing: LISTING, raw: {} });
+      await deleteState(state!.id);
+
+      const save = raw.snapshot.create({ data: { competitorId: 'acme-crm', status: 'POLLED', stateId: state!.id } });
+
+      await expect(save).rejects.toThrow();
+    });
+  });
 });

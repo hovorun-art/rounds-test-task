@@ -91,6 +91,80 @@ describe('ServerConfigSchema', () => {
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([[variable]]);
   });
 
+  it('dispatcher, retention and clock settings are read with defaults', () => {
+    const config = ServerConfigSchema.parse(validEnv);
+
+    expect(config).toMatchObject({
+      POLL_INSTANCE_INDEX: 0,
+      POLL_INSTANCE_COUNT: 1,
+      POLL_MAX_IN_FLIGHT: 50,
+      POLL_REFRESH_SECONDS: 60,
+      POLL_REPORT_SECONDS: 60,
+      HISTORY_RETENTION_DAYS: 90,
+      PARTITION_DAYS_AHEAD: 7,
+      PARTITION_MAX_ATTEMPTS: 5,
+      PARTITION_BACKOFF_SECONDS: 60,
+      CLOCK_SPEED: 1,
+    });
+    expect(config.CLOCK_START).toBeUndefined();
+  });
+
+  it('reads dispatcher, retention and clock settings given as text over the defaults', () => {
+    const config = ServerConfigSchema.parse({
+      ...validEnv,
+      POLL_INSTANCE_INDEX: '1',
+      POLL_INSTANCE_COUNT: '2',
+      POLL_MAX_IN_FLIGHT: '10',
+      HISTORY_RETENTION_DAYS: '30',
+      PARTITION_DAYS_AHEAD: '3',
+      PARTITION_MAX_ATTEMPTS: '2',
+      PARTITION_BACKOFF_SECONDS: '0.5',
+      CLOCK_START: '2026-12-01T23:55:00Z',
+      CLOCK_SPEED: '10',
+    });
+
+    expect(config).toMatchObject({
+      POLL_INSTANCE_INDEX: 1,
+      POLL_INSTANCE_COUNT: 2,
+      POLL_MAX_IN_FLIGHT: 10,
+      HISTORY_RETENTION_DAYS: 30,
+      PARTITION_DAYS_AHEAD: 3,
+      PARTITION_MAX_ATTEMPTS: 2,
+      PARTITION_BACKOFF_SECONDS: 0.5,
+      CLOCK_START: new Date('2026-12-01T23:55:00Z'),
+      CLOCK_SPEED: 10,
+    });
+  });
+
+  it.each([
+    ['POLL_INSTANCE_INDEX', '-1'],
+    ['POLL_MAX_IN_FLIGHT', '0'],
+    ['POLL_REFRESH_SECONDS', '0'],
+    ['POLL_REPORT_SECONDS', 'often'],
+    ['HISTORY_RETENTION_DAYS', '2.5'],
+    ['PARTITION_DAYS_AHEAD', '0'],
+    ['PARTITION_MAX_ATTEMPTS', '0'],
+    ['PARTITION_BACKOFF_SECONDS', '-1'],
+    ['CLOCK_START', 'tomorrow'],
+    ['CLOCK_SPEED', '0'],
+  ])('refuses %s set to %s', (variable, value) => {
+    const result = ServerConfigSchema.safeParse({ ...validEnv, [variable]: value });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([[variable]]);
+  });
+
+  it('refuses an instance count of 0', () => {
+    const result = ServerConfigSchema.safeParse({ ...validEnv, POLL_INSTANCE_COUNT: '0' });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toContainEqual(['POLL_INSTANCE_COUNT']);
+  });
+
+  it('refuses an instance index that is not below the instance count', () => {
+    const result = ServerConfigSchema.safeParse({ ...validEnv, POLL_INSTANCE_INDEX: '2', POLL_INSTANCE_COUNT: '2' });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['POLL_INSTANCE_INDEX']]);
+  });
+
   it('refuses a poll deadline shorter than the request timeout', () => {
     const result = ServerConfigSchema.safeParse({
       ...validEnv,

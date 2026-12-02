@@ -40,7 +40,11 @@ export interface CompetitorPollImplParams {
   requestTimeoutSeconds: number;
   /** From the poll's start; no request starts later than the deadline minus the request timeout. */
   deadlineSeconds: number;
+  /** The days of polls kept: the poll before is looked for no further back. */
+  retentionDays: number;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Answer = Omit<SnapshotFinish, 'status' | 'fetchedAt'>;
 
@@ -48,6 +52,8 @@ type Answer = Omit<SnapshotFinish, 'status' | 'fetchedAt'>;
 interface Asked {
   answer: Answer;
   summarySource: SummarySource | null;
+  /** The listing the source gave, kept to find its state again if that is deleted before the poll finishes. */
+  raw?: Record<string, unknown>;
 }
 
 
@@ -63,10 +69,11 @@ export class CompetitorPollImpl implements CompetitorPoll {
         competitorId: req.competitorId,
         startedAt: this.d.clock.now(),
       });
+      if (snapshot === null) {
+        return;
+      }
       const asked = await this.ask(req, snapshot);
-      const finished = await this.d.transaction.run({
-        work: () => this.finish(snapshot, asked),
-      });
+      const finished = await this.finishOnLiveState(snapshot, asked);
       if (finished === 0) {
         this.d.logger.info({
           message: 'Poll was already finished',
@@ -79,6 +86,27 @@ export class CompetitorPollImpl implements CompetitorPoll {
         details: { competitorId: req.competitorId, error: String(error) },
       });
     }
+  }
+
+  /**
+   * Finishes the poll. A listing state is deleted when it is old and no kept poll uses it, so a state found a moment ago
+   * can be gone when the poll is saved: then the state is found or created again and the poll finishes on that.
+   */
+  private async finishOnLiveState(snapshot: SnapshotRecord, asked: Asked): Promise<number> {
+    try {
+      return await this.d.transaction.run({ work: () => this.finish(snapshot, asked) });
+    } catch (error) {
+      const { stateId } = asked.answer;
+      if (asked.raw === undefined || stateId === null || (await this.stateExists(stateId))) {
+        throw error;
+      }
+      const again = await this.listed(snapshot, asked.raw);
+      return this.d.transaction.run({ work: () => this.finish(snapshot, again) });
+    }
+  }
+
+  private async stateExists(stateId: number): Promise<boolean> {
+    return (await this.d.states.find({ where: { id: { in: [stateId] } } })).length > 0;
   }
 
   /** Finishes the poll while it is POLLING and, only then, writes the row of its summary. */
@@ -95,6 +123,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
       const { summarySource } = asked;
       await this.d.summaries.create({
         snapshotId: snapshot.id,
+        snapshotCreatedAt: snapshot.createdAt,
         source: summarySource,
         status: summarySource === 'RULE' ? 'DONE' : 'PENDING',
       });
@@ -170,7 +199,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
     const summarySource = changed
       ? await this.summarySource(snapshot, state.id)
       : null;
-    return { answer, summarySource };
+    return { answer, summarySource, raw };
   }
 
   /** A poll of the same listing at the same time finds the state its competitor already has by the hash. */
@@ -201,6 +230,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
         ...COMPARABLE_POLL,
         competitorId: snapshot.competitorId,
         id: { lt: snapshot.id },
+        createdAt: { gte: new Date(snapshot.createdAt.getTime() - this.p.retentionDays * DAY_MS) },
       },
       order: { by: 'id', direction: 'desc' },
       limit: 1,

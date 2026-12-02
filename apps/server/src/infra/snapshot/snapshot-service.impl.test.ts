@@ -1,4 +1,5 @@
 import type { Listing } from '@competitor-pulse/contracts';
+import type { Clock } from '@competitor-pulse/kernel';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { mockDeep, mockReset } from 'vitest-mock-extended';
 import { CompetitorNotTrackedError } from '../../domain/competitor/competitor-errors.js';
@@ -9,6 +10,11 @@ import type { ClassifyChangeClassifierRequest, ChangeClassifier } from '../../do
 import type { ChangeHistory } from '../../domain/summary/change-history.js';
 import type { ChangeSummaryRecord, ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
 import { SnapshotServiceImpl } from './snapshot-service.impl.js';
+
+const NOW = new Date('2026-12-02T12:00:00.000Z');
+const RETENTION_DAYS = 90;
+/** The oldest start of a poll still kept. */
+const KEPT_SINCE = new Date('2026-09-03T12:00:00.000Z');
 
 const aListing = (priceText: string, amount: number): Listing => ({
   title: 'Acme CRM',
@@ -46,6 +52,7 @@ const aPoll = (n: number, overrides: Partial<SnapshotRecord> = {}): SnapshotReco
 const aSummaryRow = (snapshotId: number, overrides: Partial<ChangeSummaryRecord> = {}): ChangeSummaryRecord => ({
   id: snapshotId,
   snapshotId: BigInt(snapshotId),
+  snapshotCreatedAt: new Date('2026-12-01T10:00:00.000Z'),
   source: 'LLM',
   status: 'PENDING',
   text: null,
@@ -64,11 +71,16 @@ describe('SnapshotServiceImpl', () => {
   const summaries = mockDeep<ChangeSummaryRepository>();
   const classifier = mockDeep<ChangeClassifier>();
   const history = mockDeep<ChangeHistory>();
+  const clock = mockDeep<Clock>();
   let service: SnapshotServiceImpl;
 
   beforeEach(() => {
-    [competitors, snapshots, states, summaries, classifier, history].forEach((mock) => mockReset(mock));
-    service = new SnapshotServiceImpl({ competitors, snapshots, states, summaries, classifier, history });
+    [competitors, snapshots, states, summaries, classifier, history, clock].forEach((mock) => mockReset(mock));
+    clock.now.mockReturnValue(NOW);
+    service = new SnapshotServiceImpl(
+      { competitors, snapshots, states, summaries, classifier, history, clock },
+      { retentionDays: RETENTION_DAYS },
+    );
   });
 
   function track(id: string) {
@@ -93,7 +105,12 @@ describe('SnapshotServiceImpl', () => {
       const page = await service.list({ competitorId: 'acme-crm', before });
 
       expect(snapshots.find).toHaveBeenCalledWith({
-        where: { competitorId: 'acme-crm', status: 'POLLED', fetchedAt: { lt: before } },
+        where: {
+          competitorId: 'acme-crm',
+          status: 'POLLED',
+          createdAt: { gte: KEPT_SINCE, lt: before },
+          fetchedAt: { lt: before },
+        },
         order: { by: 'fetchedAt', direction: 'desc' },
         limit: 100,
       });
@@ -163,7 +180,7 @@ describe('SnapshotServiceImpl', () => {
       await service.list({ competitorId: 'acme-crm', changed: true });
 
       expect(snapshots.find).toHaveBeenCalledWith({
-        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true },
+        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true, createdAt: { gte: KEPT_SINCE } },
         order: { by: 'fetchedAt', direction: 'desc' },
         limit: 100,
       });
@@ -183,12 +200,12 @@ describe('SnapshotServiceImpl', () => {
       });
 
       expect(snapshots.find).toHaveBeenNthCalledWith(2, {
-        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true, id: { lt: 2n } },
+        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true, id: { lt: 2n }, createdAt: { gte: KEPT_SINCE } },
         order: { by: 'id', direction: 'desc' },
         limit: 1,
       });
       expect(snapshots.find).toHaveBeenNthCalledWith(3, {
-        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' } },
+        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' }, createdAt: { gte: KEPT_SINCE } },
         order: { by: 'id', direction: 'asc' },
         limit: 1,
       });
@@ -220,7 +237,7 @@ describe('SnapshotServiceImpl', () => {
       expect(states.find).toHaveBeenCalledTimes(1);
       expect(states.find).toHaveBeenCalledWith({ where: { id: { in: [8, 7] } } });
       expect(snapshots.find).toHaveBeenNthCalledWith(2, {
-        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true, id: { lt: 2n } },
+        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true, id: { lt: 2n }, createdAt: { gte: KEPT_SINCE } },
         order: { by: 'id', direction: 'desc' },
         limit: 1,
       });
@@ -359,12 +376,12 @@ describe('SnapshotServiceImpl', () => {
       const points = await service.prices({ competitorId: 'acme-crm' });
 
       expect(snapshots.find).toHaveBeenNthCalledWith(1, {
-        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' } },
+        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' }, createdAt: { gte: KEPT_SINCE } },
         order: { by: 'id', direction: 'asc' },
         limit: 1,
       });
       expect(snapshots.find).toHaveBeenNthCalledWith(2, {
-        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true },
+        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true, createdAt: { gte: KEPT_SINCE } },
         order: { by: 'fetchedAt', direction: 'asc' },
       });
       expect(points.map((point) => [point.fetchedAt, point.price?.text ?? null])).toEqual([
@@ -478,16 +495,16 @@ describe('SnapshotServiceImpl', () => {
       const current = await service.current({ competitorId: 'acme-crm' });
 
       expect(snapshots.find).toHaveBeenNthCalledWith(1, {
-        where: { competitorId: 'acme-crm', status: 'POLLED' },
+        where: { competitorId: 'acme-crm', status: 'POLLED', createdAt: { gte: KEPT_SINCE } },
         order: { by: 'id', direction: 'desc' },
         limit: 1,
       });
       expect(snapshots.find).toHaveBeenNthCalledWith(2, {
-        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true },
+        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true, createdAt: { gte: KEPT_SINCE } },
         order: { by: 'fetchedAt', direction: 'desc' },
       });
       expect(snapshots.find).toHaveBeenNthCalledWith(3, {
-        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' } },
+        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' }, createdAt: { gte: KEPT_SINCE } },
         order: { by: 'id', direction: 'asc' },
         limit: 1,
       });
@@ -568,12 +585,12 @@ describe('SnapshotServiceImpl', () => {
       const current = await service.current({ competitorId: 'acme-crm' });
 
       expect(snapshots.find).toHaveBeenNthCalledWith(4, {
-        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' }, id: { lt: 3n } },
+        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' }, id: { lt: 3n }, createdAt: { gte: KEPT_SINCE } },
         order: { by: 'id', direction: 'desc' },
         limit: 1,
       });
       expect(snapshots.count).toHaveBeenCalledWith({
-        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: 'NOT_LISTED', id: { gte: 3n } },
+        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: 'NOT_LISTED', id: { gte: 3n }, createdAt: { gte: KEPT_SINCE } },
       });
       expect(current).toMatchObject({
         listing: acme.listing,
@@ -595,7 +612,7 @@ describe('SnapshotServiceImpl', () => {
       const current = await service.current({ competitorId: 'acme-crm' });
 
       expect(snapshots.find).toHaveBeenNthCalledWith(4, {
-        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' } },
+        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' }, createdAt: { gte: KEPT_SINCE } },
         order: { by: 'id', direction: 'desc' },
         limit: 1,
       });
@@ -708,6 +725,71 @@ describe('SnapshotServiceImpl', () => {
     });
   });
 
+  describe('history of the kept polls only', () => {
+    const acme = aState(5, aListing('$39/mo', 39));
+    const acmeDearer = aState(6, aListing('$49/mo', 49));
+
+    it('Expired polls are not listed', async () => {
+      track('acme-crm');
+      snapshots.find.mockResolvedValueOnce([aPoll(3, { stateId: 5 }), aPoll(2, { stateId: 5 })]);
+      states.find.mockResolvedValueOnce([acme]);
+
+      const page = await service.list({ competitorId: 'acme-crm' });
+
+      expect(snapshots.find).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ createdAt: { gte: KEPT_SINCE } }) }),
+      );
+      expect(page.map((poll) => poll.id)).toEqual(['3', '2']);
+    });
+
+    it('Since starts at the oldest kept poll', async () => {
+      track('acme-crm');
+      snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 5 })]);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 5 })]);
+      states.find.mockResolvedValueOnce([acme]);
+
+      const current = await service.current({ competitorId: 'acme-crm' });
+
+      expect(snapshots.find).toHaveBeenNthCalledWith(3, {
+        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' }, createdAt: { gte: KEPT_SINCE } },
+        order: { by: 'id', direction: 'asc' },
+        limit: 1,
+      });
+      expect(current.since.title).toBe('2026-12-01T10:02:00.000Z');
+    });
+
+    it('Price history starts at the oldest kept poll', async () => {
+      track('acme-crm');
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 5 })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 6, changed: true })]);
+      states.find.mockResolvedValueOnce([acme, acmeDearer]);
+
+      const points = await service.prices({ competitorId: 'acme-crm' });
+
+      expect(points.map((point) => point.fetchedAt)).toEqual(['2026-12-01T10:02:00.000Z', '2026-12-01T10:04:00.000Z']);
+      expect(snapshots.find).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: expect.objectContaining({ createdAt: { gte: KEPT_SINCE } }) }));
+    });
+
+    it('Previous across a long gap', async () => {
+      track('acme-crm');
+      snapshots.find.mockResolvedValueOnce([aPoll(9, { stateId: 6, changed: true })]);
+      summaries.find.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
+      states.find.mockResolvedValueOnce([acme, acmeDearer]);
+
+      const [changed] = await service.list({ competitorId: 'acme-crm', changed: true });
+
+      expect(snapshots.find).toHaveBeenNthCalledWith(2, {
+        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true, id: { lt: 9n }, createdAt: { gte: KEPT_SINCE } },
+        order: { by: 'id', direction: 'desc' },
+        limit: 1,
+      });
+      expect(changed?.previous?.listing).toEqual(acme.listing);
+    });
+  });
+
   describe('lastPolls', () => {
     it('gives nothing for no competitors, without reading polls', async () => {
       const lastPolls = await service.lastPolls({ competitorIds: [] });
@@ -725,7 +807,7 @@ describe('SnapshotServiceImpl', () => {
 
       expect(snapshots.find).toHaveBeenCalledTimes(1);
       expect(snapshots.find).toHaveBeenCalledWith({
-        where: { competitorId: { in: ['acme-crm', 'orbit-hr'] }, status: 'POLLED' },
+        where: { competitorId: { in: ['acme-crm', 'orbit-hr'] }, status: 'POLLED', createdAt: { gte: KEPT_SINCE } },
         newestPerCompetitor: true,
         limit: 1,
       });
@@ -757,7 +839,7 @@ describe('SnapshotServiceImpl', () => {
       const lastChanges = await service.lastChanges({ competitorIds: ['acme-crm', 'orbit-hr'] });
 
       expect(snapshots.find).toHaveBeenCalledWith({
-        where: { competitorId: { in: ['acme-crm', 'orbit-hr'] }, status: 'POLLED', changed: true },
+        where: { competitorId: { in: ['acme-crm', 'orbit-hr'] }, status: 'POLLED', changed: true, createdAt: { gte: KEPT_SINCE } },
         newestPerCompetitor: true,
         limit: 1,
       });

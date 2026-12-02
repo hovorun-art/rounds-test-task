@@ -20,7 +20,7 @@ export interface SnapshotWhere {
   status?: SnapshotRecord['status'];
   outcome?: PollOutcome | { not: PollOutcome };
   changed?: boolean;
-  createdAt?: { lt?: Date; gt?: Date };
+  createdAt?: { lt?: Date; gt?: Date; gte?: Date };
   fetchedAt?: { lt?: Date };
 }
 
@@ -29,8 +29,8 @@ export interface CreateSnapshotRepositoryRequest {
   /** The poll's start by the poller's clock, stored as its `createdAt`. */
   startedAt: Date;
 }
-/** The new poll, POLLING. */
-export type CreateSnapshotRepositoryResponse = SnapshotRecord;
+/** The new poll, POLLING; null when the competitor is not tracked: a removed one is never polled. */
+export type CreateSnapshotRepositoryResponse = SnapshotRecord | null;
 
 export type FindSnapshotRepositoryRequest =
   | {
@@ -46,6 +46,8 @@ export type FindSnapshotRepositoryRequest =
         /** One read per anchor: the competitor's polls older than `idLt`; two anchors of a competitor are read apart. */
         | { anchors: { competitorId: string; idLt: bigint }[] }
       ) & {
+        /** Left out, every kept poll; named, only the polls started at or after it, so the read touches only those days. */
+        createdAt?: { gte: Date };
         status?: SnapshotRecord['status'];
         changed?: true;
         outcome?: { not: PollOutcome };
@@ -82,7 +84,10 @@ export interface CountSnapshotRepositoryRequest {
 }
 export type CountSnapshotRepositoryResponse = number;
 
-/** The snapshots table (one row per poll): plain CRUD; polls are never deleted. */
+/**
+ * The snapshots table (one row per poll), partitioned by the day of `createdAt`: plain CRUD; polls are deleted only
+ * with their day. A read of many polls names a `createdAt` bound so it touches only the days that can hold them.
+ */
 export interface SnapshotRepository {
   create(req: CreateSnapshotRepositoryRequest): Promise<CreateSnapshotRepositoryResponse>;
   find(req: FindSnapshotRepositoryRequest): Promise<FindSnapshotRepositoryResponse>;

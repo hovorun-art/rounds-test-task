@@ -6,6 +6,9 @@ import type { SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/s
 import { ChangeHistoryImpl } from './change-history.impl.js';
 
 const AT = new Date('2026-12-02T09:00:00.000Z');
+const RETENTION_DAYS = 90;
+/** The oldest start of a poll the change at `AT` is compared with. */
+const KEPT_SINCE = new Date('2026-09-03T09:00:00.000Z');
 
 const aListing = (title: string): Listing => ({
   title,
@@ -36,7 +39,7 @@ describe('ChangeHistoryImpl', () => {
   beforeEach(() => {
     mockReset(snapshots);
     mockReset(states);
-    history = new ChangeHistoryImpl({ snapshots, states });
+    history = new ChangeHistoryImpl({ snapshots, states }, { retentionDays: RETENTION_DAYS });
   });
 
   it('compares a change with the poll before it and counts the listed polls before as earlier', async () => {
@@ -124,6 +127,7 @@ describe('ChangeHistoryImpl', () => {
       where: {
         ...polled,
         changed: true,
+        createdAt: { gte: KEPT_SINCE },
         anchors: [
           { competitorId: 'acme-crm', idLt: 10n },
           { competitorId: 'orbit-hr', idLt: 11n },
@@ -133,7 +137,7 @@ describe('ChangeHistoryImpl', () => {
       limit: 50,
     });
     expect(snapshots.find).toHaveBeenCalledWith({
-      where: { ...polled, competitorId: { in: ['acme-crm', 'orbit-hr'] } },
+      where: { ...polled, competitorId: { in: ['acme-crm', 'orbit-hr'] }, createdAt: { gte: KEPT_SINCE } },
       newestPerCompetitor: true,
       limit: 1,
       direction: 'asc',
@@ -178,6 +182,38 @@ describe('ChangeHistoryImpl', () => {
     const result = await history.read({ changes: [{ snapshot: change, stateId: 2 }] });
 
     expect(result.get(10n)!.classify.earlier).toEqual([aListing('Acme')]);
+  });
+
+  it('Revert to a kept value by code: a value of a kept earlier poll is an earlier value', async () => {
+    const change = aPoll({ id: 10n, stateId: 1, changed: true });
+    snapshots.find
+      .mockResolvedValueOnce([aPoll({ id: 9n, stateId: 2, changed: true })])
+      .mockResolvedValueOnce([aPoll({ id: 1n, stateId: 1 })]);
+    states.find.mockResolvedValueOnce([aState(1, 'Acme'), aState(2, 'Acme CRM')]);
+
+    const result = await history.read({ changes: [{ snapshot: change, stateId: 1 }] });
+
+    expect(result.get(10n)!.classify.earlier).toContainEqual(aListing('Acme'));
+  });
+
+  it('Revert to an expired value goes to the LLM: a value seen only in deleted polls is not an earlier value', async () => {
+    const change = aPoll({ id: 10n, stateId: 1, changed: true });
+    snapshots.find.mockResolvedValueOnce([aPoll({ id: 9n, stateId: 2 })]).mockResolvedValueOnce([aPoll({ id: 9n, stateId: 2 })]);
+    states.find.mockResolvedValueOnce([aState(1, 'Acme'), aState(2, 'Acme CRM')]);
+
+    const result = await history.read({ changes: [{ snapshot: change, stateId: 1 }] });
+
+    expect(result.get(10n)!.classify.earlier).not.toContainEqual(aListing('Acme'));
+  });
+
+  it('reads back from the oldest change by the retention', async () => {
+    const [old, fresh] = [aPoll({ id: 10n, changed: true }), aPoll({ id: 11n, createdAt: new Date('2026-12-03T09:00:00.000Z'), changed: true })];
+    snapshots.find.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    states.find.mockResolvedValueOnce([]);
+
+    await history.read({ changes: [{ snapshot: fresh, stateId: 1 }, { snapshot: old, stateId: 1 }] });
+
+    expect(snapshots.find).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ createdAt: { gte: KEPT_SINCE } }) }));
   });
 
   it('does not take a text older than the window as an earlier value', async () => {

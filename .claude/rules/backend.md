@@ -106,7 +106,9 @@ The business rules live in the server, not in the database.
   No `CHECK` constraints, triggers, row-level security or database functions.
 - Every model ends with the same three fields:
   `createdAt DateTime @default(now()) @map("created_at")`, `updatedAt DateTime @updatedAt @map("updated_at")` and
-  `deletedAt DateTime? @map("deleted_at")`. A domain time is a field of its own, never one of these.
+  `deletedAt DateTime? @map("deleted_at")`. A domain time is a field of its own, never one of these. One exception:
+  `snapshots.created_at` is the poll's start and the partition clock (see the exceptions for the `snapshots`
+  partitions below).
 - Soft delete is the only delete. The shared Prisma client extension (`infra/database/soft-delete-extension.ts`)
   adds "not deleted" to the filter of every read and write unless the filter names `deletedAt` itself, and turns
   `delete` into setting `deletedAt`. Code never filters `deletedAt: null` by hand and never deletes a row.
@@ -119,6 +121,23 @@ The business rules live in the server, not in the database.
 - Two writes at once are decided by the database without hand-written SQL: a unique or primary key, or a
   conditional write through the repository (`updateMany` with the expected state in `where`, the number of changed
   rows deciding the answer); never a read before the write.
+
+### Exceptions for the `snapshots` partitions
+
+`snapshots` is `PARTITION BY RANGE (created_at)`, one partition per UTC day (`snapshots_YYYY_MM_DD`); Prisma cannot
+express that. Only for it, and for the summaries tied to it, these rules give way:
+- The migration that rebuilds the table is made with `prisma migrate dev --create-only` and finished by hand (the
+  partitions, the copy of every row with its id, the keys and indexes).
+- A poll row is inserted by raw SQL (`PrismaSnapshotRepository.create`, one statement) only while its competitor is
+  tracked, holding the competitor row `FOR SHARE` meanwhile, and answers null otherwise: a removal committing at the
+  same moment is never missed, and no extra query or transaction is spent on it. One more exception to "no hand-written
+  SQL" and to plain `create`.
+- A partitions adapter (`SnapshotPartitions`, `infra/snapshot/`) runs the partition DDL (make a day, detach and drop
+  an expired day) and hard-deletes an expired day's summaries, polls and the listing states no kept poll uses, by raw SQL
+  under a Postgres advisory lock that only one server process holds. Nothing else deletes a row.
+- `snapshots.created_at` is the poll's start and the partition clock: retention is by the age of the row, and every
+  read of many polls names a `created_at` bound so it touches only the days it needs. `change_summaries` keeps a copy
+  of it (`snapshot_created_at`) because a foreign key to a partitioned table holds the partition key.
 
 ## Services and shared code
 

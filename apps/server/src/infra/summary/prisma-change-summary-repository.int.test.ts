@@ -22,6 +22,7 @@ describe('PrismaChangeSummaryRepository', () => {
     repository = new PrismaChangeSummaryRepository({
       prisma: raw.$extends(softDelete) as unknown as PrismaClient,
     });
+    await database.addDays(['2026-12-01', '2026-12-02', '2026-12-03']);
   });
 
   afterAll(async () => {
@@ -55,10 +56,11 @@ describe('PrismaChangeSummaryRepository', () => {
   }
 
   /** The pending summary row of a poll that exists already, due before NOW unless told otherwise. */
-  const aRowOf = (poll: { id: bigint }, row: RowFields = {}) =>
+  const aRowOf = (poll: { id: bigint; createdAt: Date }, row: RowFields = {}) =>
     raw.changeSummary.create({
       data: {
         snapshotId: poll.id,
+        snapshotCreatedAt: poll.createdAt,
         source: row.source ?? null,
         status: 'PENDING',
         nextAttemptAt: row.nextAttemptAt ?? at('2026-12-02T11:30:00Z'),
@@ -85,6 +87,7 @@ describe('PrismaChangeSummaryRepository', () => {
 
       const row = await repository.create({
         snapshotId: poll.id,
+        snapshotCreatedAt: poll.createdAt,
         source: 'LLM',
         status: 'PENDING',
       });
@@ -92,6 +95,7 @@ describe('PrismaChangeSummaryRepository', () => {
       expect(row).toEqual({
         id: expect.any(Number),
         snapshotId: poll.id,
+        snapshotCreatedAt: poll.createdAt,
         source: 'LLM',
         status: 'PENDING',
         text: null,
@@ -104,12 +108,14 @@ describe('PrismaChangeSummaryRepository', () => {
       const poll = await aChangedPoll('acme-crm');
       await repository.create({
         snapshotId: poll.id,
+        snapshotCreatedAt: poll.createdAt,
         source: 'LLM',
         status: 'PENDING',
       });
 
       const row = await repository.create({
         snapshotId: poll.id,
+        snapshotCreatedAt: poll.createdAt,
         source: null,
         status: 'PENDING',
       });
@@ -118,7 +124,12 @@ describe('PrismaChangeSummaryRepository', () => {
     });
 
     it('rethrows when the poll does not exist', async () => {
-      const create = repository.create({ snapshotId: 999_999n, source: 'LLM', status: 'PENDING' });
+      const create = repository.create({
+        snapshotId: 999_999n,
+        snapshotCreatedAt: at('2026-12-02T11:00:00Z'),
+        source: 'LLM',
+        status: 'PENDING',
+      });
 
       await expect(create).rejects.toThrow();
     });
@@ -203,6 +214,7 @@ describe('PrismaChangeSummaryRepository', () => {
         {
           id: row.id,
           snapshotId: row.snapshotId,
+          snapshotCreatedAt: row.snapshotCreatedAt,
           source: 'LLM',
           status: 'PENDING',
           text: null,
@@ -302,7 +314,7 @@ describe('PrismaChangeSummaryRepository', () => {
 
     it('does not take a row of a deleted poll', async () => {
       const row = await aRow('acme-crm');
-      await raw.snapshot.update({ where: { id: row.snapshotId }, data: { deletedAt: NOW } });
+      await raw.snapshot.updateMany({ where: { id: row.snapshotId }, data: { deletedAt: NOW } });
 
       const taken = await takeMany();
 
@@ -412,7 +424,7 @@ describe('PrismaChangeSummaryRepository', () => {
 
     it('leaves the row of a deleted poll', async () => {
       const row = await aRow('acme-crm', { source: 'LLM', startedAt: '2026-12-01T10:00:00Z' });
-      await raw.snapshot.update({ where: { id: row.snapshotId }, data: { deletedAt: NOW } });
+      await raw.snapshot.updateMany({ where: { id: row.snapshotId }, data: { deletedAt: NOW } });
 
       const parked = await parkAll();
 
