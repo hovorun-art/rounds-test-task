@@ -618,12 +618,19 @@ describe('SummarizerLoopImpl', () => {
       rows.forEach(() => anyDecision());
       let releaseCalls: () => void = () => undefined;
       const callsHeld = new Promise<void>((resolve) => (releaseCalls = resolve));
-      budget.reserve.mockResolvedValue({ reserved: true, day: DAY });
-      promptBuilder.build.mockReturnValue({ system: 'system', user: 'user' });
-      llm.complete.mockImplementation(async () => {
+      const heldCall = async () => {
         await callsHeld;
-        return { kind: 'FAILED' };
-      });
+        return { kind: 'FAILED' } as const;
+      };
+      budget.reserve
+        .mockResolvedValueOnce({ reserved: true, day: DAY })
+        .mockResolvedValueOnce({ reserved: true, day: DAY })
+        .mockResolvedValueOnce({ reserved: true, day: DAY });
+      promptBuilder.build
+        .mockReturnValueOnce({ system: 'system', user: 'user' })
+        .mockReturnValueOnce({ system: 'system', user: 'user' })
+        .mockReturnValueOnce({ system: 'system', user: 'user' });
+      llm.complete.mockImplementationOnce(heldCall).mockImplementationOnce(heldCall).mockImplementationOnce(heldCall);
 
       const ticking = realLoop.tick();
       await vi.waitFor(() => expect(llm.complete).toHaveBeenCalledTimes(3));
@@ -631,9 +638,6 @@ describe('SummarizerLoopImpl', () => {
       await ticking;
 
       expect(summaries.take).toHaveBeenCalledWith({ now: NOW, limit: 4, leaseUntil: LEASE_UNTIL });
-      llm.complete.mockReset();
-      budget.reserve.mockReset();
-      promptBuilder.build.mockReset();
     });
 
     it('makes no take while the calls of an earlier tick hold every slot', async () => {
@@ -644,11 +648,16 @@ describe('SummarizerLoopImpl', () => {
       rows.forEach(() => anyDecision());
       let releaseCalls: () => void = () => undefined;
       const callsHeld = new Promise<void>((resolve) => (releaseCalls = resolve));
-      llm.complete.mockReset();
-      llm.complete.mockImplementation(async () => {
+      const heldCall = async () => {
         await callsHeld;
-        return { kind: 'FAILED' };
-      });
+        return { kind: 'FAILED' } as const;
+      };
+      llm.complete
+        .mockReset()
+        .mockImplementationOnce(heldCall)
+        .mockImplementationOnce(heldCall)
+        .mockImplementationOnce(heldCall)
+        .mockImplementationOnce(heldCall);
       const first = loop.tick();
       limiter.available.mockReturnValueOnce(4);
       await vi.waitFor(() => expect(llm.complete).toHaveBeenCalledTimes(4));
