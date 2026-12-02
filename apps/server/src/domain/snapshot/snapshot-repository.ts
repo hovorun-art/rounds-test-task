@@ -32,13 +32,19 @@ export interface CreateSnapshotRepositoryRequest {
 /** The new poll, POLLING. */
 export type CreateSnapshotRepositoryResponse = SnapshotRecord;
 
-export interface FindSnapshotRepositoryRequest {
-  where: SnapshotWhere;
-  /** Left out, by id ascending. Ordering by `fetchedAt` or `createdAt` breaks ties by id in the same direction. */
-  order?: { by: 'id' | 'fetchedAt' | 'createdAt'; direction: 'asc' | 'desc' };
-  /** Left out, every match. */
-  limit?: number;
-}
+export type FindSnapshotRepositoryRequest =
+  | {
+      where: SnapshotWhere;
+      /** Left out, by id ascending. Ordering by `fetchedAt` or `createdAt` breaks ties by id in the same direction. */
+      order?: { by: 'id' | 'fetchedAt' | 'createdAt'; direction: 'asc' | 'desc' };
+      /** Left out, every match. */
+      limit?: number;
+    }
+  | {
+      where: { competitorId: { in: string[] }; status?: SnapshotRecord['status'] };
+      /** The newest match by id of each competitor, in one query whatever the number of competitors. */
+      newestPerCompetitor: true;
+    };
 /** The polls that are not deleted and match. */
 export type FindSnapshotRepositoryResponse = SnapshotRecord[];
 

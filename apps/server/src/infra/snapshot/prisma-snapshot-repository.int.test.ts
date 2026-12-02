@@ -354,6 +354,82 @@ describe('PrismaSnapshotRepository', () => {
     });
   });
 
+  describe('newest per competitor', () => {
+    const newest = (competitorIds: string[], status?: SnapshotRecord['status']) =>
+      repository.find({
+        where: { competitorId: { in: competitorIds }, ...(status && { status }) },
+        newestPerCompetitor: true,
+      });
+
+    it('finds the newest poll of each given competitor, with every field', async () => {
+      await finished('acme-crm', failedAt('2026-12-01T10:00:00Z'));
+      const acme = await finished('acme-crm', notListedAt('2026-12-01T10:15:00Z'));
+      const orbit = await polling('orbit-hr', at('2026-12-01T10:20:00Z'));
+
+      const polls = await newest(['acme-crm', 'orbit-hr']);
+
+      expect(polls).toHaveLength(2);
+      expect(polls).toEqual(
+        expect.arrayContaining([
+          {
+            id: acme.id,
+            competitorId: 'acme-crm',
+            status: 'POLLED',
+            createdAt: STARTED,
+            fetchedAt: at('2026-12-01T10:15:00Z'),
+            outcome: 'NOT_LISTED',
+            failure: null,
+            stateId: null,
+            changed: true,
+          },
+          orbit,
+        ]),
+      );
+    });
+
+    it('reads a listed poll with its state and a failed poll with its reason whole', async () => {
+      const state = await raw.listingState.create({ data: { competitorId: 'orbit-hr', hash: 'h1', raw: {} } });
+      const listed = await finished('orbit-hr', listedAt('2026-12-01T10:15:00Z', { changed: true, stateId: state.id }));
+      const failed = await finished('acme-crm', failedAt('2026-12-01T10:15:00Z'));
+
+      expect(await newest(['acme-crm', 'orbit-hr'])).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: listed.id, outcome: 'LISTED', stateId: state.id, failure: null }),
+          expect.objectContaining({ id: failed.id, outcome: 'FAILED', stateId: null, failure: 'TIMEOUT' }),
+        ]),
+      );
+    });
+
+    it('finds the newest poll by id, even when an older one started and finished later', async () => {
+      await finished('acme-crm', failedAt('2026-12-01T10:15:00Z'), at('2026-12-01T10:14:00Z'));
+      const newer = await finished('acme-crm', failedAt('2026-12-01T10:05:00Z'), at('2026-12-01T10:04:00Z'));
+
+      expect(ids(await newest(['acme-crm']))).toEqual([newer.id]);
+    });
+
+    it('finds the newest poll of the given status, passing over a newer one of another', async () => {
+      const done = await finished('acme-crm', failedAt('2026-12-01T10:00:00Z'));
+      await polling('acme-crm');
+
+      expect(ids(await newest(['acme-crm'], 'POLLED'))).toEqual([done.id]);
+    });
+
+    it('leaves out a competitor with no poll and a competitor not given', async () => {
+      await finished('orbit-hr', failedAt('2026-12-01T10:00:00Z'));
+
+      expect(await newest(['acme-crm'])).toEqual([]);
+      expect(await newest([])).toEqual([]);
+    });
+
+    it('passes over a deleted poll', async () => {
+      const kept = await finished('acme-crm', failedAt('2026-12-01T10:00:00Z'));
+      const deleted = await finished('acme-crm', failedAt('2026-12-01T10:15:00Z'));
+      await softDeleted(deleted.id);
+
+      expect(ids(await newest(['acme-crm']))).toEqual([kept.id]);
+    });
+  });
+
   describe('count', () => {
     it('counts the polls that match the filter', async () => {
       await finished('acme-crm', notListedAt('2026-12-01T10:00:00Z'));
