@@ -135,7 +135,4 @@ Every question carries its full context, because the user may not have followed 
 being done and why, what was found, what the choice changes. Programming terms (repository,
 partition key, migration, endpoint, port, test level...) and the project's entities (`Snapshot`,
 `Competitor`...) stay in English, never translated; concrete classes, files and approaches are named
-exactly as they are in the code. Everything else is in the language of the chat. In a Ukrainian
-chat, for example:
-"`SnapshotRepository` читається по partition key" <!-- allow-non-english -->
-rather than "репозиторій знімків читається по ключу розділу". <!-- allow-non-english -->
+exactly as they are in the code. Everything else is in the language of the chat.
