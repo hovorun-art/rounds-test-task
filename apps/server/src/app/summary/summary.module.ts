@@ -31,8 +31,6 @@ import { PrismaLlmDailyBudget } from '../../infra/summary/prisma-llm-daily-budge
 import { SummarizerLoopImpl } from '../../infra/summary/summarizer-loop.impl.js';
 import { SummaryAnswerCheckImpl } from '../../infra/summary/summary-answer-check.impl.js';
 import { SummaryRetryPolicyImpl } from '../../infra/summary/summary-retry-policy.impl.js';
-import { SystemClock } from '../../infra/time/system-clock.js';
-import { TimerSleeper } from '../../infra/time/timer-sleeper.js';
 import { PRISMA_CLIENT } from '../database/database.module.js';
 import { SERVER_CONFIG, type ServerConfig } from '../server.config.js';
 import { SnapshotModule } from '../snapshot/snapshot.module.js';
@@ -76,8 +74,8 @@ export class SummaryModule {
       imports: [ChangeSummaryRepositoryModule, SnapshotModule],
       providers: [
         { provide: SUMMARY_AUTO_START, useValue: req.autoStart ?? true },
-        { provide: CLOCK, useValue: req.clock ?? new SystemClock() },
-        { provide: SLEEPER, useValue: new TimerSleeper() },
+        // The e2e tests drive the loop by their own clock; otherwise it is the server's one (TimeModule).
+        ...(req.clock ? [{ provide: CLOCK, useValue: req.clock }] : []),
         { provide: RANDOM, useValue: new SystemRandom() },
         {
           provide: LLM_CLIENT,

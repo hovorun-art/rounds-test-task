@@ -130,6 +130,20 @@ describe('PollingLoopImpl', () => {
       expect(poll.poll).toHaveBeenCalledWith(expect.objectContaining({ competitorId: 'acme-crm' }));
     });
 
+    it('logs a poll that fails and still polls the others', async () => {
+      competitors.find.mockResolvedValueOnce(tracked('acme-crm', 'orbit-hr'));
+      stubNewest();
+      poll.poll.mockRejectedValueOnce(new Error('database down'));
+
+      await expect(loop.tick()).resolves.toBeUndefined();
+
+      expect(poll.poll).toHaveBeenCalledTimes(2);
+      expect(logger.error).toHaveBeenCalledWith({
+        message: 'Poll failed',
+        details: { competitorId: expect.any(String), error: 'Error: database down' },
+      });
+    });
+
     it('does not poll a competitor with a poll in progress', async () => {
       competitors.find.mockResolvedValueOnce(tracked('acme-crm'));
       stubNewest(aPollInProgress('acme-crm', 5000));

@@ -153,6 +153,8 @@ export class PollingLoopImpl implements PollingLoop, PollingSchedule {
   private async pollAndForget(competitorId: string): Promise<void> {
     try {
       await this.d.poll.poll({ competitorId, onRateLimited: (req) => this.pause(req.retryAfterSeconds) });
+    } catch (error) {
+      this.d.logger.error({ message: 'Poll failed', details: { competitorId, error: String(error) } });
     } finally {
       this.inFlight.delete(competitorId);
     }

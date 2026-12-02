@@ -33,8 +33,6 @@ import { CompetitorPollImpl } from '../../infra/polling/competitor-poll.impl.js'
 import { PollingLoopImpl } from '../../infra/polling/polling-loop.impl.js';
 import { NotImplementedPriceParserFallback } from '../../infra/summary/not-implemented-price-parser-fallback.js';
 import { SpacedRateLimiter } from '../../infra/rate/spaced-rate-limiter.js';
-import { SystemClock } from '../../infra/time/system-clock.js';
-import { TimerSleeper } from '../../infra/time/timer-sleeper.js';
 import { CompetitorRepositoryModule } from '../competitor/competitor-repository.module.js';
 import { SERVER_CONFIG, type ServerConfig } from '../server.config.js';
 import { SnapshotModule } from '../snapshot/snapshot.module.js';
@@ -80,17 +78,8 @@ export class PollingModule {
       imports: [CompetitorRepositoryModule, SnapshotModule, ChangeSummaryRepositoryModule],
       providers: [
         { provide: POLLING_AUTO_START, useValue: req.autoStart ?? true },
-        {
-          provide: CLOCK,
-          inject: [SERVER_CONFIG],
-          useFactory: (config: ServerConfig) =>
-            req.clock ?? new SystemClock({ start: config.CLOCK_START, speed: config.CLOCK_SPEED }),
-        },
-        {
-          provide: SLEEPER,
-          inject: [SERVER_CONFIG],
-          useFactory: (config: ServerConfig) => new TimerSleeper({ speed: config.CLOCK_SPEED }),
-        },
+        // The e2e tests drive the loop by their own clock; otherwise it is the server's one (TimeModule).
+        ...(req.clock ? [{ provide: CLOCK, useValue: req.clock }] : []),
         {
           provide: PRICE_PARSER_FALLBACK,
           useFactory: () => new NotImplementedPriceParserFallback(),

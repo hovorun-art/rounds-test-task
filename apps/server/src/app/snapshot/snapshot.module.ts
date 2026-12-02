@@ -27,8 +27,6 @@ import {
   type ChangeSummaryRepository,
 } from '../../domain/summary/change-summary-repository.js';
 import { CompetitorRepositoryModule } from '../competitor/competitor-repository.module.js';
-import { SystemClock } from '../../infra/time/system-clock.js';
-import { TimerSleeper } from '../../infra/time/timer-sleeper.js';
 import { PRISMA_CLIENT } from '../database/database.module.js';
 import { SERVER_CONFIG, type ServerConfig } from '../server.config.js';
 import { ChangeSummaryRepositoryModule } from '../summary/change-summary-repository.module.js';
@@ -62,8 +60,6 @@ export class PartitionLifecycle implements OnApplicationBootstrap, BeforeApplica
       inject: [PRISMA_CLIENT],
       useFactory: (prisma: PrismaClient) => new PrismaListingStateRepository({ prisma }),
     },
-    { provide: CLOCK, useValue: new SystemClock() },
-    { provide: SLEEPER, useValue: new TimerSleeper() },
     {
       provide: SNAPSHOT_PARTITIONS,
       inject: [PRISMA_CLIENT],

@@ -5,6 +5,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { PollingModule, type RegisterPollingModuleRequest } from './polling/polling.module.js';
 import { SERVER_CONFIG, type ServerConfig } from './server.config.js';
 import { SummaryModule, type RegisterSummaryModuleRequest } from './summary/summary.module.js';
+import { TimeModule } from './time/time.module.js';
 
 export interface RegisterAppModuleRequest {
   config: ServerConfig;
@@ -21,6 +22,7 @@ export class AppModule {
       imports: [
         HealthModule,
         DatabaseModule,
+        TimeModule,
         CompetitorModule,
         PollingModule.register(req.polling ?? {}),
         SummaryModule.register(req.summary ?? {}),
