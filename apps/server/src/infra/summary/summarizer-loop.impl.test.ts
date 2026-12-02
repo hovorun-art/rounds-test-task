@@ -55,12 +55,7 @@ const aRow = (fields: Partial<ChangeSummaryRecord> = {}): ChangeSummaryRecord =>
 const CHANGE: ChangeContext = {
   listing: AFTER,
   before: BEFORE,
-  classify: {
-    listing: AFTER,
-    previous: { outcome: 'LISTED', listing: BEFORE },
-    lastListed: BEFORE,
-    earlier: [BEFORE],
-  },
+  classify: { listing: AFTER, before: BEFORE, returned: false },
 };
 
 const aPoll = (fields: Partial<SnapshotRecord>): SnapshotRecord => ({
@@ -521,12 +516,7 @@ describe('SummarizerLoopImpl', () => {
 
       await loop.tick();
 
-      expect(classifier.classify).toHaveBeenCalledWith({
-        listing: AFTER,
-        previous: { outcome: 'LISTED', listing: BEFORE },
-        lastListed: BEFORE,
-        earlier: [BEFORE],
-      });
+      expect(classifier.classify).toHaveBeenCalledWith({ listing: AFTER, before: BEFORE, returned: false });
     });
   });
 

@@ -26,13 +26,13 @@ Owns: apps/server/src/infra/snapshot/postgres-snapshot-partitions{,.int.test}.ts
 
 Owns: apps/server/src/domain/summary/change-classifier.ts, apps/server/src/infra/summary/change-classifier.impl{,.test}.ts, apps/server/src/infra/polling/competitor-poll.impl{,.test}.ts, apps/server/src/app/polling/polling.module.ts · Depends on: 1 · Done when: npm run check
 
-- [ ] 3.1 Test "Price change by code", "Delisting by code", "Return by code", "Return with a new price by code", "First listing by code", "Removed text by code", "Several code changes in one poll" (change-classifier.impl.test.ts)
-- [ ] 3.2 Test "Rename goes to the LLM", "New tagline goes to the LLM", "One call covers the whole change" (change-classifier.impl.test.ts)
-- [ ] 3.3 ChangeClassifier takes the listing, the before listing and whether the poll before was a delisting; no earlier states; title and changed non-empty text go to the LLM
-- [ ] 3.4 Test "Return with a new tagline", "A/B flip goes to the LLM once per pair", "Code-covered change is not given up" (competitor-poll.impl.test.ts)
-- [ ] 3.5 Test "Reuse lookup fails in the poll"; the poll marks its listing and its before listing used (competitor-poll.impl.test.ts)
-- [ ] 3.6 CompetitorPollImpl: before listing from the poll before or the last listed poll, marks by update then create, classification, reuse lookup of a DONE LLM row of the pair, summary row with pair, kinds and source; no ChangeHistory, no finishOnLiveState
-- [ ] 3.7 polling.module.ts: the poll's deps without the history
+- [x] 3.1 Test "Price change by code", "Delisting by code", "Return by code", "Return with a new price by code", "First listing by code", "Removed text by code", "Several code changes in one poll" (change-classifier.impl.test.ts)
+- [x] 3.2 Test "Rename goes to the LLM", "New tagline goes to the LLM", "One call covers the whole change" (change-classifier.impl.test.ts)
+- [x] 3.3 ChangeClassifier takes the listing, the before listing and whether the poll before was a delisting; no earlier states; title and changed non-empty text go to the LLM
+- [x] 3.4 Test "Return with a new tagline", "A/B flip goes to the LLM once per pair", "Code-covered change is not given up" (competitor-poll.impl.test.ts)
+- [x] 3.5 Test "Reuse lookup fails in the poll"; the poll marks its listing and its before listing used (competitor-poll.impl.test.ts)
+- [x] 3.6 CompetitorPollImpl: before listing from the poll before or the last listed poll, marks by update then create, classification, reuse lookup of a DONE LLM row of the pair, summary row with pair, kinds and source; no ChangeHistory, no finishOnLiveState
+- [x] 3.7 polling.module.ts: the poll's deps without the history
 
 ## 4. Summarizer, reads and the history removed
 

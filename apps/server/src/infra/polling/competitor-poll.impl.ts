@@ -19,16 +19,17 @@ import {
   type SnapshotRecord,
   type SnapshotRepository,
 } from '../../domain/snapshot/snapshot-repository.js';
-import type { ChangeHistory } from '../../domain/summary/change-history.js';
 import type { ChangeClassifier } from '../../domain/summary/change-classifier.js';
-import type { ChangeSummaryRepository, SummarySource } from '../../domain/summary/change-summary-repository.js';
+import type {
+  ChangeSummaryRepository,
+  CreateChangeSummaryRepositoryRequest,
+} from '../../domain/summary/change-summary-repository.js';
 
 export interface CompetitorPollImplDeps {
   snapshots: SnapshotRepository;
   states: ListingStateRepository;
   summaries: ChangeSummaryRepository;
   classifier: ChangeClassifier;
-  history: ChangeHistory;
   transaction: DatabaseTransaction;
   source: ListingSource;
   normalizer: ListingNormalizer;
@@ -47,12 +48,20 @@ export interface CompetitorPollImplParams {
 
 type Answer = Omit<SnapshotFinish, 'status' | 'fetchedAt'>;
 
-/** What the source said, and for a changed poll who writes its summary (null: not changed, or classification threw). */
+/** The summary row of a changed poll, without the poll it belongs to. */
+type Summary = Omit<CreateChangeSummaryRepositoryRequest, 'snapshotId' | 'snapshotCreatedAt'>;
+
+/** What the source said and, for a changed poll, its summary row. */
 interface Asked {
   answer: Answer;
-  summarySource: SummarySource | null;
-  /** The listing the source gave, kept to find its state again if that is deleted before the poll finishes. */
-  raw?: Record<string, unknown>;
+  summary: Summary | null;
+}
+
+/** A changed poll: the listing it found (null when not listed), and what it is compared with. */
+interface Change {
+  after: ListingStateRecord | null;
+  beforeStateId: number | null;
+  returned: boolean;
 }
 
 
@@ -73,7 +82,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
         return;
       }
       const asked = await this.ask(req, snapshot);
-      const finished = await this.finishOnLiveState(snapshot, asked);
+      const finished = await this.d.transaction.run({ work: () => this.finish(snapshot, asked) });
       if (finished === 0) {
         this.d.logger.info({
           message: 'Poll was already finished',
@@ -88,27 +97,6 @@ export class CompetitorPollImpl implements CompetitorPoll {
     }
   }
 
-  /**
-   * Finishes the poll. A listing state is deleted when it is old and no kept poll uses it, so a state found a moment ago
-   * can be gone when the poll is saved: then the state is found or created again and the poll finishes on that.
-   */
-  private async finishOnLiveState(snapshot: SnapshotRecord, asked: Asked): Promise<number> {
-    try {
-      return await this.d.transaction.run({ work: () => this.finish(snapshot, asked) });
-    } catch (error) {
-      const { stateId } = asked.answer;
-      if (asked.raw === undefined || stateId === null || (await this.stateExists(stateId))) {
-        throw error;
-      }
-      const again = await this.listed(snapshot, asked.raw);
-      return this.d.transaction.run({ work: () => this.finish(snapshot, again) });
-    }
-  }
-
-  private async stateExists(stateId: number): Promise<boolean> {
-    return (await this.d.states.find({ where: { id: { in: [stateId] } } })).length > 0;
-  }
-
   /** Finishes the poll while it is POLLING and, only then, writes the row of its summary. */
   private async finish(snapshot: SnapshotRecord, asked: Asked): Promise<number> {
     const finished = await this.d.snapshots.update({
@@ -120,14 +108,8 @@ export class CompetitorPollImpl implements CompetitorPoll {
         ...asked.answer,
       },
     });
-    if (finished > 0 && asked.answer.changed) {
-      const { summarySource } = asked;
-      await this.d.summaries.create({
-        snapshotId: snapshot.id,
-        snapshotCreatedAt: snapshot.createdAt,
-        source: summarySource ?? 'LLM',
-        status: summarySource === 'RULE' ? 'DONE' : 'PENDING',
-      });
+    if (finished > 0 && asked.summary !== null) {
+      await this.d.summaries.create({ snapshotId: snapshot.id, snapshotCreatedAt: snapshot.createdAt, ...asked.summary });
     }
     return finished;
   }
@@ -140,16 +122,12 @@ export class CompetitorPollImpl implements CompetitorPoll {
       });
       if (answer.kind === 'NOT_LISTED') {
         const previous = await this.findPrevious(snapshot);
-        const answer: Answer = {
-          outcome: 'NOT_LISTED',
-          failure: null,
-          stateId: null,
-          changed: previous?.outcome === 'LISTED',
-        };
-        const summarySource = answer.changed
-          ? await this.summarySource(snapshot, null)
+        const changed = previous?.outcome === 'LISTED';
+        const answer: Answer = { outcome: 'NOT_LISTED', failure: null, stateId: null, changed };
+        const summary = changed
+          ? await this.summary(snapshot, { after: null, beforeStateId: previous.stateId, returned: false })
           : null;
-        return { answer, summarySource };
+        return { answer, summary };
       }
       if (answer.kind === 'LISTED') {
         return this.listed(snapshot, answer.raw);
@@ -162,7 +140,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
             stateId: null,
             changed: false,
           },
-          summarySource: null,
+          summary: null,
         };
       }
       await req.onRateLimited({ retryAfterSeconds: answer.retryAfterSeconds });
@@ -174,7 +152,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
             stateId: null,
             changed: false,
           },
-          summarySource: null,
+          summary: null,
         };
       }
     }
@@ -182,42 +160,65 @@ export class CompetitorPollImpl implements CompetitorPoll {
 
   private async listed(snapshot: SnapshotRecord, raw: Record<string, unknown>): Promise<Asked> {
     const { listing, hash } = this.d.normalizer.normalize({ raw });
-    const competitorId = snapshot.competitorId;
-    const state = await this.findOrCreateState({
-      competitorId,
-      hash,
-      listing,
-      raw,
-    });
+    const state = await this.markOrCreateState(snapshot, { competitorId: snapshot.competitorId, hash, listing, raw });
     const previous = await this.findPrevious(snapshot);
     const changed = previous !== null && (previous.outcome !== 'LISTED' || previous.stateId !== state.id);
-    const answer: Answer = {
-      outcome: 'LISTED',
-      failure: null,
-      stateId: state.id,
-      changed,
-    };
-    const summarySource = changed
-      ? await this.summarySource(snapshot, state.id)
-      : null;
-    return { answer, summarySource, raw };
+    const answer: Answer = { outcome: 'LISTED', failure: null, stateId: state.id, changed };
+    if (!changed) {
+      return { answer, summary: null };
+    }
+    const returned = previous.outcome === 'NOT_LISTED';
+    const beforeStateId = returned ? ((await this.findLastListed(snapshot))?.stateId ?? null) : previous.stateId;
+    return { answer, summary: await this.summary(snapshot, { after: state, beforeStateId, returned }) };
   }
 
-  /** A poll of the same listing at the same time finds the state its competitor already has by the hash. */
-  private async findOrCreateState(state: CreateListingStateRepositoryRequest): Promise<ListingStateRecord> {
-    const where = { competitorId: state.competitorId, hash: state.hash };
-    const [found] = await this.d.states.find({ where });
-    return found ?? (await this.d.states.create(state)) ?? (await this.d.states.find({ where }))[0]!;
+  /** Marks the state the competitor has for the hash, or adds it; a poll adding it at the same time leaves it to mark. */
+  private async markOrCreateState(
+    snapshot: SnapshotRecord,
+    state: CreateListingStateRepositoryRequest,
+  ): Promise<ListingStateRecord> {
+    const marked = { where: { competitorId: state.competitorId, hash: state.hash }, data: { usedAt: snapshot.createdAt } };
+    return (await this.d.states.update(marked)) ?? (await this.d.states.create(state)) ?? (await this.d.states.update(marked))!;
   }
 
-  /** Who writes the summary of a changed poll; null when the classification throws, the summarizer retries it later. */
-  private async summarySource(snapshot: SnapshotRecord, stateId: number | null): Promise<SummarySource | null> {
+  /**
+   * Marks the listing before used, classifies the change from the two listings and, when the LLM writes it, takes the
+   * text of a done LLM summary of the same pair. The listing before deleted under the poll fails it: nothing is stored.
+   */
+  private async summary(snapshot: SnapshotRecord, change: Change): Promise<Summary> {
+    const before = change.beforeStateId === null ? null : await this.markBefore(snapshot, change.beforeStateId);
+    const classified = this.d.classifier.classify({
+      listing: change.after?.listing ?? null,
+      before: before?.listing ?? null,
+      returned: change.returned,
+    });
+    const pair = { beforeStateId: change.beforeStateId, afterStateId: change.after?.id ?? null };
+    if (classified.source === 'RULE') {
+      return { ...pair, kinds: classified.kinds, source: 'RULE', status: 'DONE' };
+    }
+    const text = await this.reusedText(snapshot, pair);
+    return text === null ? { ...pair, source: 'LLM', status: 'PENDING' } : { ...pair, source: 'LLM', status: 'DONE', text };
+  }
+
+  private async markBefore(snapshot: SnapshotRecord, stateId: number): Promise<ListingStateRecord> {
+    const before = await this.d.states.update({ where: { id: stateId }, data: { usedAt: snapshot.createdAt } });
+    if (before === null) {
+      throw new Error(`The listing state ${stateId} was deleted before the poll could compare with it`);
+    }
+    return before;
+  }
+
+  /** The text of a done LLM summary of the pair; null when there is none or it cannot be looked up. */
+  private async reusedText(
+    snapshot: SnapshotRecord,
+    pair: { beforeStateId: number | null; afterStateId: number | null },
+  ): Promise<string | null> {
     try {
-      const contexts = await this.d.history.read({ changes: [{ snapshot, stateId }] });
-      return this.d.classifier.classify(contexts.get(snapshot.id)!.classify).source;
+      const [done] = await this.d.summaries.find({ where: { ...pair, status: 'DONE', source: 'LLM' }, limit: 1 });
+      return done?.text ?? null;
     } catch (error) {
       this.d.logger.error({
-        message: 'Change could not be classified',
+        message: 'Summary to reuse could not be looked up',
         details: { competitorId: snapshot.competitorId, error: String(error) },
       });
       return null;
@@ -237,6 +238,22 @@ export class CompetitorPollImpl implements CompetitorPoll {
       limit: 1,
     });
     return previous ?? null;
+  }
+
+  /** The last listed poll before this one, within the retention. */
+  private async findLastListed(snapshot: SnapshotRecord): Promise<SnapshotRecord | null> {
+    const [listed] = await this.d.snapshots.find({
+      where: {
+        competitorId: snapshot.competitorId,
+        status: 'POLLED',
+        outcome: 'LISTED',
+        id: { lt: snapshot.id },
+        createdAt: { gte: this.days.before({ time: snapshot.createdAt, days: this.p.retentionDays }) },
+      },
+      order: { by: 'id', direction: 'desc' },
+      limit: 1,
+    });
+    return listed ?? null;
   }
 
   private canRequestAgain(snapshot: SnapshotRecord): boolean {

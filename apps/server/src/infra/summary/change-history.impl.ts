@@ -104,12 +104,7 @@ export class ChangeHistoryImpl implements ChangeHistory {
     return {
       listing,
       before: returned ? lastListed : listingOf(previous?.stateId),
-      classify: {
-        listing,
-        previous: previous ? { outcome: returned ? 'NOT_LISTED' : 'LISTED', listing: listingOf(previous.stateId) } : null,
-        lastListed,
-        earlier: [...new Set(listed.map((poll) => poll.stateId))].map((stateId) => listingOf(stateId)!),
-      },
+      classify: { listing, before: returned ? lastListed : listingOf(previous?.stateId), returned },
     };
   }
 }

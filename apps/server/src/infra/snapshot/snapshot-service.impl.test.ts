@@ -287,12 +287,7 @@ describe('SnapshotServiceImpl', () => {
 
     it('A code summary', async () => {
       aChangedPage(aSummaryRow(2, { source: 'RULE', status: 'DONE' }));
-      const classify = {
-        listing: aListing('$59/mo', 59),
-        previous: { outcome: 'LISTED' as const, listing: aListing('$49/mo', 49) },
-        lastListed: aListing('$49/mo', 49),
-        earlier: [aListing('$49/mo', 49)],
-      };
+      const classify = { listing: aListing('$59/mo', 59), before: aListing('$49/mo', 49), returned: false };
       history.read.mockResolvedValueOnce(new Map([[2n, aContext(classify)]]));
       classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['PRICE_CHANGED', 'TAGLINE_REMOVED'] });
 
@@ -320,7 +315,7 @@ describe('SnapshotServiceImpl', () => {
         aSummaryRow(2, { source: 'RULE', status: 'DONE' }),
       ]);
       states.find.mockResolvedValueOnce([aState(5, aListing('$49/mo', 49)), aState(6, aListing('$59/mo', 59))]);
-      const classify = { listing: null, previous: null, lastListed: null, earlier: [] };
+      const classify = { listing: null, before: null, returned: false };
       history.read.mockResolvedValueOnce(new Map([[4n, aContext(classify)], [2n, aContext(classify)]]));
       classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['PRICE_CHANGED'] });
       classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['TAGLINE_REMOVED'] });
@@ -837,12 +832,7 @@ describe('SnapshotServiceImpl', () => {
     it('works out the kinds of a code summary from the history of its change', async () => {
       snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 6, changed: true })]);
       summaries.find.mockResolvedValueOnce([aSummaryRow(4, { source: 'RULE', status: 'DONE' })]);
-      const classify = {
-        listing: aListing('$59/mo', 59),
-        previous: { outcome: 'LISTED' as const, listing: aListing('$49/mo', 49) },
-        lastListed: aListing('$49/mo', 49),
-        earlier: [aListing('$49/mo', 49)],
-      };
+      const classify = { listing: aListing('$59/mo', 59), before: aListing('$49/mo', 49), returned: false };
       history.read.mockResolvedValueOnce(new Map([[4n, aContext(classify)]]));
       classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['PRICE_CHANGED'] });
 
@@ -866,7 +856,7 @@ describe('SnapshotServiceImpl', () => {
         aSummaryRow(5, { source: 'RULE', status: 'DONE' }),
       ]);
       history.read.mockResolvedValueOnce(
-        new Map([[5n, aContext({ listing: null, previous: null, lastListed: null, earlier: [] })]]),
+        new Map([[5n, aContext({ listing: null, before: null, returned: false })]]),
       );
       classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['PRICE_CHANGED'] });
 

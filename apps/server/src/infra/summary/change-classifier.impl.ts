@@ -12,25 +12,23 @@ const REMOVED_KINDS: Record<'tagline' | 'description', ChangeKind> = {
 
 export class ChangeClassifierImpl implements ChangeClassifier {
   classify(req: ClassifyChangeClassifierRequest): ClassifyChangeClassifierResponse {
-    const { listing, previous, lastListed } = req;
+    const { listing, before, returned } = req;
     if (listing === null) {
       return { source: 'RULE', kinds: ['DELISTED'] };
     }
-    const returned = previous?.outcome === 'NOT_LISTED';
-    const base = returned ? lastListed : (previous?.listing ?? null);
-    if (base === null) {
+    if (before === null) {
       return { source: 'RULE', kinds: ['NOW_LISTED'] };
     }
 
     const kinds: ChangeKind[] = returned ? ['BACK'] : [];
-    if (listing.title !== base.title) {
+    if (listing.title !== before.title) {
       return { source: 'LLM' };
     }
-    if (!this.samePrice(listing, base)) {
+    if (!this.samePrice(listing, before)) {
       kinds.push('PRICE_CHANGED');
     }
     for (const field of ['tagline', 'description'] as const) {
-      if (listing[field] === base[field]) {
+      if (listing[field] === before[field]) {
         continue;
       }
       if (listing[field] !== null) {
@@ -38,7 +36,8 @@ export class ChangeClassifierImpl implements ChangeClassifier {
       }
       kinds.push(REMOVED_KINDS[field]);
     }
-    return { source: 'RULE', kinds };
+    // A change code has no line for (a reworded price text with the same amount) is the LLM's to describe.
+    return kinds.length === 0 ? { source: 'LLM' } : { source: 'RULE', kinds };
   }
 
   /** Prices are the same by their read parts, or by their text when neither was read. */

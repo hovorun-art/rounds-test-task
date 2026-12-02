@@ -52,12 +52,7 @@ describe('ChangeHistoryImpl', () => {
     expect(result.get(10n)).toEqual({
       listing: aListing('Acme CRM'),
       before: aListing('Acme'),
-      classify: {
-        listing: aListing('Acme CRM'),
-        previous: { outcome: 'LISTED', listing: aListing('Acme') },
-        lastListed: aListing('Acme'),
-        earlier: [aListing('Acme')],
-      },
+      classify: { listing: aListing('Acme CRM'), before: aListing('Acme'), returned: false },
     });
   });
 
@@ -72,7 +67,7 @@ describe('ChangeHistoryImpl', () => {
 
     expect(result.get(10n)).toMatchObject({
       before: aListing('Acme'),
-      classify: { previous: { outcome: 'NOT_LISTED', listing: null }, lastListed: aListing('Acme') },
+      classify: { before: aListing('Acme'), returned: true },
     });
   });
 
@@ -83,7 +78,7 @@ describe('ChangeHistoryImpl', () => {
 
     const result = await history.read({ changes: [{ snapshot: change, stateId: null }] });
 
-    expect(result.get(10n)).toMatchObject({ listing: null, classify: { listing: null, earlier: [aListing('Acme')] } });
+    expect(result.get(10n)).toMatchObject({ listing: null, classify: { listing: null, before: aListing('Acme') } });
   });
 
   it('uses the state it is given for a poll that does not carry it yet', async () => {
@@ -110,7 +105,7 @@ describe('ChangeHistoryImpl', () => {
       ],
     });
 
-    expect(result.get(11n)).toMatchObject({ before: aListing('Orbit'), classify: { earlier: [aListing('Orbit')] } });
+    expect(result.get(11n)).toMatchObject({ before: aListing('Orbit'), classify: { before: aListing('Orbit') } });
     expect(snapshots.find).toHaveBeenCalledTimes(2);
     expect(states.find).toHaveBeenCalledTimes(1);
   });
@@ -158,30 +153,7 @@ describe('ChangeHistoryImpl', () => {
       ],
     });
 
-    expect(result.get(10n)).toMatchObject({ before: aListing('Acme'), classify: { earlier: [aListing('Acme')] } });
-  });
-
-  it('takes only the 50 changes before a change as its window', async () => {
-    const change = aPoll({ id: 100n, stateId: 3, changed: true });
-    const window = Array.from({ length: 50 }, (_, index) => aPoll({ id: BigInt(index + 2), stateId: 2, changed: true }));
-    snapshots.find.mockResolvedValueOnce([aPoll({ id: 1n, stateId: 1, changed: true }), ...window]).mockResolvedValueOnce([]);
-    states.find.mockResolvedValueOnce([aState(2, 'Acme CRM'), aState(3, 'Acme Cloud')]);
-
-    const result = await history.read({ changes: [{ snapshot: change, stateId: 3 }] });
-
-    expect(result.get(100n)!.classify.earlier).toEqual([aListing('Acme CRM')]);
-  });
-
-  it('counts the first poll once when it is also among the changes', async () => {
-    const change = aPoll({ id: 10n, stateId: 2, changed: true });
-    snapshots.find
-      .mockResolvedValueOnce([aPoll({ id: 8n, stateId: 1, changed: true })])
-      .mockResolvedValueOnce([aPoll({ id: 8n, stateId: 1 })]);
-    states.find.mockResolvedValueOnce([aState(1, 'Acme'), aState(2, 'Acme CRM')]);
-
-    const result = await history.read({ changes: [{ snapshot: change, stateId: 2 }] });
-
-    expect(result.get(10n)!.classify.earlier).toEqual([aListing('Acme')]);
+    expect(result.get(10n)).toMatchObject({ before: aListing('Acme'), classify: { before: aListing('Acme') } });
   });
 
   it('reads back from the oldest change by the retention', async () => {
@@ -194,16 +166,4 @@ describe('ChangeHistoryImpl', () => {
     expect(snapshots.find).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ createdAt: { gte: KEPT_SINCE } }) }));
   });
 
-  it('does not take a text older than the window as an earlier value', async () => {
-    const change = aPoll({ id: 90n, stateId: 3, changed: true });
-    snapshots.find
-      .mockResolvedValueOnce([aPoll({ id: 80n, stateId: 2, changed: true })])
-      .mockResolvedValueOnce([aPoll({ id: 1n, stateId: 1 })]);
-    states.find.mockResolvedValueOnce([aState(1, 'Acme'), aState(2, 'Acme CRM'), aState(3, 'Acme Cloud')]);
-
-    const result = await history.read({ changes: [{ snapshot: change, stateId: 3 }] });
-
-    expect(result.get(90n)!.classify.earlier).toEqual([aListing('Acme'), aListing('Acme CRM')]);
-    expect(states.find).toHaveBeenCalledWith({ where: { id: { in: [3, 1, 2] } } });
-  });
 });
