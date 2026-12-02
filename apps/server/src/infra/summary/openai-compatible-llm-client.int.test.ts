@@ -12,12 +12,13 @@ describe('OpenAiCompatibleLlmClient', () => {
   let server: Server;
   let handle: Handler;
   let client: OpenAiCompatibleLlmClient;
+  let baseUrl: string;
   let quickClient: OpenAiCompatibleLlmClient;
 
   beforeAll(async () => {
     server = createServer((req, res) => handle(req, res));
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
     client = new OpenAiCompatibleLlmClient({ baseUrl, apiKey: 'secret-key', model: 'mock-model', timeoutSeconds: 2 });
     quickClient = new OpenAiCompatibleLlmClient({ baseUrl, apiKey: 'secret-key', model: 'mock-model', timeoutSeconds: 0.2 });
   });
@@ -80,15 +81,56 @@ describe('OpenAiCompatibleLlmClient', () => {
     expect(await client.complete({ system: 's', user: 'u' })).toEqual({ kind: 'RATE_LIMITED', retryAfterSeconds: null });
   });
 
+  it.each([['0'], ['-5'], ['abc'], ['Wed, 21 Oct 2026 07:28:00 GMT']])(
+    'answers rate limited with no seconds for a 429 with the Retry-After %s',
+    async (retryAfter) => {
+      handle = (_req, res) => res.writeHead(429, { 'retry-after': retryAfter }).end('{}');
+
+      expect(await client.complete({ system: 's', user: 'u' })).toEqual({ kind: 'RATE_LIMITED', retryAfterSeconds: null });
+    },
+  );
+
   it.each([500, 401, 404])('answers failed for a %i', async (status) => {
     handle = (_req, res) => res.writeHead(status).end('{}');
 
     expect(await client.complete({ system: 's', user: 'u' })).toEqual({ kind: 'FAILED' });
   });
 
+  it('answers an empty text for a 200 whose content is null', async () => {
+    handle = (_req, res) => res.writeHead(200).end(answerOf(null));
+
+    expect(await client.complete({ system: 's', user: 'u' })).toEqual({ kind: 'ANSWER', text: '', cutOff: false });
+  });
+
+  it('posts to the same endpoint when the base URL ends with a slash', async () => {
+    let url = '';
+    handle = (req, res) => {
+      url = req.url ?? '';
+      res.writeHead(200).end(answerOf('ok'));
+    };
+    const slashClient = new OpenAiCompatibleLlmClient({ baseUrl: `${baseUrl}/`, apiKey: 'k', model: 'm', timeoutSeconds: 2 });
+
+    await slashClient.complete({ system: 's', user: 'u' });
+
+    expect(url).toBe('/v1/chat/completions');
+  });
+
+  it('answers failed when nothing listens at the address', async () => {
+    const refusedClient = new OpenAiCompatibleLlmClient({
+      baseUrl: 'http://127.0.0.1:1/v1',
+      apiKey: 'k',
+      model: 'm',
+      timeoutSeconds: 2,
+    });
+
+    expect(await refusedClient.complete({ system: 's', user: 'u' })).toEqual({ kind: 'FAILED' });
+  });
+
   it.each([
     ['not JSON', 'oops'],
     ['JSON with no choices', '{"choices":[]}'],
+    ['JSON of another shape', '{"result":"ok"}'],
+    ['JSON with a message without content', '{"choices":[{"message":{"role":"assistant"}}]}'],
   ])('answers failed for a 200 with a body that is %s', async (_name, body) => {
     handle = (_req, res) => res.writeHead(200).end(body);
 

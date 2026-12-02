@@ -12,6 +12,10 @@ describe('SummaryAnswerCheckImpl', () => {
     expect(check.check({ text: '1234567890', cutOff: false })).toEqual({ kind: 'USABLE', text: '1234567890' });
   });
 
+  it('measures the length of the trimmed answer, not the padded one', () => {
+    expect(check.check({ text: '  1234567890  ', cutOff: false })).toEqual({ kind: 'USABLE', text: '1234567890' });
+  });
+
   it('rejects an empty answer', () => {
     expect(check.check({ text: '   ', cutOff: false })).toEqual({ kind: 'UNUSABLE' });
   });
@@ -22,5 +26,9 @@ describe('SummaryAnswerCheckImpl', () => {
 
   it('rejects a cut off answer', () => {
     expect(check.check({ text: 'New pri', cutOff: true })).toEqual({ kind: 'UNUSABLE' });
+  });
+
+  it('rejects an empty answer that was cut off', () => {
+    expect(check.check({ text: '', cutOff: true })).toEqual({ kind: 'UNUSABLE' });
   });
 });

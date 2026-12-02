@@ -49,13 +49,52 @@ describe('PrismaLlmDailyBudget', () => {
     expect(nextDay).toEqual({ reserved: true, day: new Date('2026-12-03T00:00:00Z') });
   });
 
-  it('holds the cap with two summarizers when one call is left', async () => {
-    const [first, second] = [budgetWithCap(1), budgetWithCap(1)];
+  it('counts a call just before midnight on the earlier day', async () => {
+    const budget = budgetWithCap(1);
 
-    const answers = await Promise.all([first.reserve({ now: NOW }), second.reserve({ now: NOW })]);
+    const lateCall = await budget.reserve({ now: new Date('2026-12-02T23:59:59Z') });
+    const nextDay = await budget.reserve({ now: new Date('2026-12-03T00:00:00Z') });
 
-    expect(answers.filter((answer) => answer.reserved)).toHaveLength(1);
+    expect(lateCall).toEqual({ reserved: true, day: DAY });
+    expect(nextDay).toEqual({ reserved: true, day: new Date('2026-12-03T00:00:00Z') });
     expect(await callsOf(DAY)).toBe(1);
+  });
+
+  it('holds the cap with several callers at once', async () => {
+    const budget = budgetWithCap(2);
+
+    const answers = await Promise.all(Array.from({ length: 6 }, () => budget.reserve({ now: NOW })));
+
+    expect(answers.filter((answer) => answer.reserved)).toHaveLength(2);
+    expect(await callsOf(DAY)).toBe(2);
+  });
+
+  it('reserves again at the cap after a call was given back', async () => {
+    const budget = budgetWithCap(1);
+    await budget.reserve({ now: NOW });
+    await budget.release({ day: DAY });
+
+    const again = await budget.reserve({ now: NOW });
+
+    expect(again.reserved).toBe(true);
+  });
+
+  it('does nothing when a call is given back on a day with no count', async () => {
+    const budget = budgetWithCap(5);
+
+    await expect(budget.release({ day: DAY })).resolves.toBeUndefined();
+    expect(await callsOf(DAY)).toBeUndefined();
+  });
+
+  it('leaves another day alone when a call is given back', async () => {
+    const budget = budgetWithCap(5);
+    const nextDay = new Date('2026-12-03T00:00:00Z');
+    await budget.reserve({ now: NOW });
+    await budget.reserve({ now: nextDay });
+
+    await budget.release({ day: DAY });
+
+    expect(await callsOf(nextDay)).toBe(1);
   });
 
   it('gives a call back on the day it was reserved on', async () => {
