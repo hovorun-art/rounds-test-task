@@ -206,6 +206,19 @@ describe('PrismaChangeSummaryRepository', () => {
       expect(taken).toEqual([]);
     });
 
+    it('Taken again after a crash', async () => {
+      const row = await aRow('acme-crm');
+      await takeOne();
+
+      const taken = await repository.take({
+        now: at('2026-12-02T12:03:00Z'),
+        limit: 1,
+        leaseUntil: at('2026-12-02T12:05:00Z'),
+      });
+
+      expect(taken).toEqual([expect.objectContaining({ id: row.id, attempts: 2 })]);
+    });
+
     it('does not take a row that is not due yet', async () => {
       await aRow('acme-crm', { nextAttemptAt: at('2026-12-02T12:30:00Z') });
 

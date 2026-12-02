@@ -1,65 +1,85 @@
 import type { Clock, Sleeper } from '@competitor-pulse/kernel';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mockDeep, mockReset } from 'vitest-mock-extended';
 import { SpacedRateLimiter } from './spaced-rate-limiter.js';
 
-const START = new Date('2026-12-01T10:00:00.000Z').getTime();
-
-/** Time passes only when something sleeps. */
-class FakeClock implements Clock {
-  ms = START;
-  now = () => new Date(this.ms);
-}
-
-class FakeSleeper implements Sleeper {
-  constructor(private readonly clock: FakeClock) {}
-  async sleep(req: { ms: number }) {
-    this.clock.ms += req.ms;
-  }
-}
-
 describe('SpacedRateLimiter', () => {
-  const clock = new FakeClock();
-  const aLimiter = (requestsPerSecond: number) => {
-    clock.ms = START;
-    return new SpacedRateLimiter({ clock, sleeper: new FakeSleeper(clock) }, { requestsPerSecond });
+  const sleeper = mockDeep<Sleeper>();
+  const clock: Clock = { now: () => new Date() };
+  let limiter: SpacedRateLimiter;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-01T10:00:00.000Z'));
+    mockReset(sleeper);
+    limiter = new SpacedRateLimiter({ clock, sleeper }, { requestsPerSecond: 4 });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The next sleep lets the time pass. */
+  const sleepOnce = () => {
+    sleeper.sleep.mockImplementationOnce(async (req) => {
+      vi.advanceTimersByTime(req.ms);
+    });
   };
 
   it('gives the first slot at once and the next one after the spacing', () => {
-    const limiter = aLimiter(4);
+    const first = limiter.tryAcquire();
+    const second = limiter.tryAcquire();
+    vi.advanceTimersByTime(250);
 
-    const slots = [limiter.tryAcquire(), limiter.tryAcquire()];
-    clock.ms += 250;
-
-    expect(slots).toEqual([true, false]);
+    expect(first).toBe(true);
+    expect(second).toBe(false);
     expect(limiter.tryAcquire()).toBe(true);
   });
 
   it('acquire waits for the spacing', async () => {
-    const limiter = aLimiter(4);
     await limiter.acquire();
+    sleepOnce();
 
     await limiter.acquire();
 
-    expect(clock.ms - START).toBe(250);
+    expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 250 });
   });
 
-  it('gives no slot while paused and waits for the pause in acquire', async () => {
-    const limiter = aLimiter(4);
-
+  it('gives no slot while paused and acquire waits for the pause', async () => {
     limiter.pause({ seconds: 30 });
+    sleepOnce();
 
     expect(limiter.tryAcquire()).toBe(false);
     await limiter.acquire();
-    expect(clock.ms - START).toBe(30_000);
+
+    expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 30_000 });
+  });
+
+  it('gives a slot again once the pause ends', () => {
+    limiter.pause({ seconds: 30 });
+
+    vi.advanceTimersByTime(30_000);
+
+    expect(limiter.tryAcquire()).toBe(true);
   });
 
   it('keeps the longer pause when a shorter one follows', async () => {
-    const limiter = aLimiter(4);
-
     limiter.pause({ seconds: 10 });
     limiter.pause({ seconds: 2 });
+    sleepOnce();
+
     await limiter.acquire();
 
-    expect(clock.ms - START).toBe(10_000);
+    expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 10_000 });
+  });
+
+  it('waits for the spacing when the pause ends sooner', async () => {
+    await limiter.acquire();
+    limiter.pause({ seconds: 0.1 });
+    sleepOnce();
+
+    await limiter.acquire();
+
+    expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 250 });
   });
 });

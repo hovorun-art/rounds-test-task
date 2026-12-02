@@ -96,13 +96,18 @@ describe('LLM change summary', () => {
   });
 
   describe('removed competitors wait', () => {
-    it('Removed competitor waits and a re-added one resumes', async () => {
+    it('Removed competitor waits', async () => {
       await trackWithNewTagline();
       await server.delete('/api/competitors/acme-crm');
 
       await server.summarize();
-      expect(server.llm.complete).not.toHaveBeenCalled();
 
+      expect(server.llm.complete).not.toHaveBeenCalled();
+    });
+
+    it('A re-added competitor resumes', async () => {
+      await trackWithNewTagline();
+      await server.delete('/api/competitors/acme-crm');
       await server.track('acme-crm');
       server.llm.complete.mockResolvedValueOnce({ kind: 'ANSWER', text: 'A bolder tagline.', cutOff: false });
       await server.summarize();

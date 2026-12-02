@@ -120,17 +120,22 @@ describe('SummarizerLoopImpl', () => {
     }
     limiter.tryAcquire.mockReturnValueOnce(false);
     summaries.take.mockResolvedValueOnce(rows);
+    readPolls({ id: 9n, stateId: 1, changed: false });
+    states.find.mockImplementation(async () => [
+      { id: 1, competitorId: 'acme-crm', hash: 'a', listing: BEFORE },
+      { id: 2, competitorId: 'acme-crm', hash: 'b', listing: AFTER },
+    ]);
+  };
+
+  /** The poll behind a row is the change; the polls before it are a listed one (8) and `previous` (9). */
+  const readPolls = (previous: Partial<SnapshotRecord>) => {
     snapshots.find.mockImplementation(async (req) => {
       const { id, outcome } = req.where as { id?: bigint | { lt: bigint }; outcome?: string };
       if (typeof id === 'bigint') {
         return [aPoll({ id })];
       }
-      return [aPoll({ id: outcome === 'LISTED' ? 8n : 9n, stateId: 1, changed: false })];
+      return [outcome === 'LISTED' ? aPoll({ id: 8n, stateId: 1, changed: false }) : aPoll(previous)];
     });
-    states.find.mockImplementation(async () => [
-      { id: 1, competitorId: 'acme-crm', hash: 'a', listing: BEFORE },
-      { id: 2, competitorId: 'acme-crm', hash: 'b', listing: AFTER },
-    ]);
   };
 
   /** What the policy decides for the next outcome, and the write of it going through. */
@@ -161,6 +166,18 @@ describe('SummarizerLoopImpl', () => {
         where: THE_LEASE,
         data: { status: 'DONE', attempts: 1, source: 'LLM', text: 'A new tagline.' },
       });
+      expect(summaries.park).not.toHaveBeenCalled();
+    });
+
+    it('A cut-off answer is checked as cut off', async () => {
+      takeRows(aRow());
+      answer({ kind: 'ANSWER', text: ' A new tag', cutOff: true });
+      answerCheck.check.mockReturnValueOnce({ kind: 'UNUSABLE' });
+      decide({ status: 'UNUSABLE', attempts: 1, nextAttemptAt: null });
+
+      await loop.tick();
+
+      expect(answerCheck.check).toHaveBeenCalledWith({ text: ' A new tag', cutOff: true });
     });
 
     it('One call covers the whole change', async () => {
@@ -212,6 +229,23 @@ describe('SummarizerLoopImpl', () => {
         data: { status: 'PENDING', attempts: 1, nextAttemptAt: retryAt, source: 'LLM' },
       });
       expect(budget.release).toHaveBeenCalledWith({ day: DAY });
+      expect(summaries.park).not.toHaveBeenCalled();
+    });
+
+    it('Timeout is a failure', async () => {
+      const retryAt = new Date('2026-12-02T10:01:00.000Z');
+      takeRows(aRow());
+      answer({ kind: 'FAILED' });
+      decide({ status: 'PENDING', attempts: 1, nextAttemptAt: retryAt });
+
+      await loop.tick();
+
+      expect(retryPolicy.decide).toHaveBeenCalledWith(expect.objectContaining({ outcome: { kind: 'FAILED' } }));
+      expect(summaries.update).toHaveBeenCalledWith({
+        where: THE_LEASE,
+        data: { status: 'PENDING', attempts: 1, nextAttemptAt: retryAt, source: 'LLM' },
+      });
+      expect(budget.release).toHaveBeenCalledWith({ day: DAY });
     });
 
     it('Unavailable after the last attempt', async () => {
@@ -236,6 +270,12 @@ describe('SummarizerLoopImpl', () => {
       await loop.tick();
 
       expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ message: 'LLM call failed' }));
+      expect(retryPolicy.decide).toHaveBeenCalledWith(expect.objectContaining({ outcome: { kind: 'FAILED' } }));
+      expect(summaries.update).toHaveBeenCalledWith({
+        where: THE_LEASE,
+        data: { status: 'PENDING', attempts: 1, nextAttemptAt: MIDNIGHT, source: 'LLM' },
+      });
+      expect(budget.release).toHaveBeenCalledWith({ day: DAY });
     });
 
     it('An error thrown while working is a failed attempt', async () => {
@@ -277,10 +317,12 @@ describe('SummarizerLoopImpl', () => {
 
     it('429 in a row pauses all calls', async () => {
       takeRows(aRow({ id: 1, snapshotId: 10n }), aRow({ id: 2, snapshotId: 11n }), aRow({ id: 3, snapshotId: 12n }));
-      for (let row = 0; row < 3; row += 1) {
-        answer({ kind: 'RATE_LIMITED', retryAfterSeconds: null });
-        decide({ status: 'PENDING', attempts: 0, nextAttemptAt: MIDNIGHT });
-      }
+      answer({ kind: 'RATE_LIMITED', retryAfterSeconds: null });
+      answer({ kind: 'RATE_LIMITED', retryAfterSeconds: null });
+      answer({ kind: 'RATE_LIMITED', retryAfterSeconds: null });
+      decide({ status: 'PENDING', attempts: 0, nextAttemptAt: MIDNIGHT });
+      decide({ status: 'PENDING', attempts: 0, nextAttemptAt: MIDNIGHT });
+      decide({ status: 'PENDING', attempts: 0, nextAttemptAt: MIDNIGHT });
 
       await loop.tick();
 
@@ -293,9 +335,9 @@ describe('SummarizerLoopImpl', () => {
       answer({ kind: 'RATE_LIMITED', retryAfterSeconds: null });
       answer({ kind: 'FAILED' });
       answer({ kind: 'RATE_LIMITED', retryAfterSeconds: null });
-      for (let row = 0; row < 3; row += 1) {
-        decide({ status: 'PENDING', attempts: 0, nextAttemptAt: MIDNIGHT });
-      }
+      decide({ status: 'PENDING', attempts: 0, nextAttemptAt: MIDNIGHT });
+      decide({ status: 'PENDING', attempts: 0, nextAttemptAt: MIDNIGHT });
+      decide({ status: 'PENDING', attempts: 0, nextAttemptAt: MIDNIGHT });
 
       await loop.tick();
 
@@ -375,23 +417,23 @@ describe('SummarizerLoopImpl', () => {
       });
     });
 
-    it('Oldest first', async () => {
-      takeRows(aRow({ id: 1, snapshotId: 10n }), aRow({ id: 2, snapshotId: 11n }));
-      const asked: string[] = [];
-      for (const user of ['older', 'newer']) {
-        promptBuilder.build.mockReturnValueOnce({ system: 'system', user });
-        budget.reserve.mockResolvedValueOnce({ reserved: true, day: DAY });
-        llm.complete.mockImplementationOnce(async (req) => {
-          asked.push(req.user);
-          return { kind: 'FAILED' };
-        });
-        decide({ status: 'PENDING', attempts: 1, nextAttemptAt: MIDNIGHT });
-      }
+    it('Return from a delisting is compared with the last listing before it', async () => {
+      takeRows(aRow({ source: null }));
+      readPolls({ id: 9n, outcome: 'NOT_LISTED', stateId: null, changed: true });
+      classifier.classify.mockReturnValueOnce({ source: 'LLM' });
+      answer({ kind: 'ANSWER', text: 'x', cutOff: false });
+      answerCheck.check.mockReturnValueOnce({ kind: 'USABLE', text: 'x' });
+      decide({ status: 'DONE', attempts: 1, nextAttemptAt: null });
 
       await loop.tick();
 
-      expect(summaries.take).toHaveBeenCalledWith({ now: NOW, limit: 2, leaseUntil: LEASE_UNTIL });
-      expect(asked).toEqual(['older', 'newer']);
+      expect(classifier.classify).toHaveBeenCalledWith({
+        listing: AFTER,
+        previous: { outcome: 'NOT_LISTED', listing: null },
+        lastListed: BEFORE,
+        earlier: [BEFORE],
+      });
+      expect(promptBuilder.build).toHaveBeenCalledWith({ before: BEFORE, after: AFTER });
     });
   });
 
@@ -427,13 +469,106 @@ describe('SummarizerLoopImpl', () => {
     });
   });
 
+  describe('a row that cannot be recorded', () => {
+    it('does not stop the write of the other rows', async () => {
+      takeRows(aRow({ id: 1 }), aRow({ id: 2, snapshotId: 11n }));
+      answer({ kind: 'FAILED' });
+      answer({ kind: 'FAILED' });
+      retryPolicy.decide.mockReturnValueOnce({ status: 'PENDING', attempts: 1, nextAttemptAt: MIDNIGHT });
+      transaction.run.mockRejectedValueOnce(new Error('database down'));
+      decide({ status: 'PENDING', attempts: 1, nextAttemptAt: MIDNIGHT });
+
+      await loop.tick();
+
+      expect(logger.error).toHaveBeenCalledWith({
+        message: 'Summary could not be recorded',
+        details: { error: 'Error: database down' },
+      });
+      expect(summaries.update).toHaveBeenCalledTimes(1);
+      expect(summaries.update).toHaveBeenCalledWith(expect.objectContaining({ where: { ...THE_LEASE, id: 2 } }));
+    });
+  });
+
   describe('free slots', () => {
+    it('takes no more rows than the concurrency', async () => {
+      limiter.tryAcquire
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true);
+      summaries.take.mockResolvedValueOnce([]);
+
+      await loop.tick();
+
+      expect(summaries.take).toHaveBeenCalledWith({ now: NOW, limit: 4, leaseUntil: LEASE_UNTIL });
+      expect(limiter.tryAcquire).toHaveBeenCalledTimes(4);
+    });
+
     it('makes no take when the rate gives no slot', async () => {
       limiter.tryAcquire.mockReturnValueOnce(false);
 
       await loop.tick();
 
       expect(summaries.take).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('start and stop', () => {
+    /** The next sleep of the loop never ends until `release` is called; `reached` resolves when it starts. */
+    const holdNextSleep = () => {
+      let release: () => void = () => undefined;
+      let reached: () => void = () => undefined;
+      const sleepStarted = new Promise<void>((resolve) => (reached = resolve));
+      sleeper.sleep.mockImplementationOnce(() => {
+        reached();
+        return new Promise<void>((resolve) => (release = resolve));
+      });
+      return { sleepStarted, release: () => release() };
+    };
+
+    it('logs a tick that throws, sleeps the tick time and goes on', async () => {
+      limiter.tryAcquire.mockImplementationOnce(() => {
+        throw new Error('limiter broke');
+      });
+      const sleep = holdNextSleep();
+
+      loop.start();
+      await sleep.sleepStarted;
+      const stopping = loop.stop();
+      sleep.release();
+      await stopping;
+
+      expect(logger.error).toHaveBeenCalledWith({
+        message: 'Summarizer tick failed',
+        details: { error: 'Error: limiter broke' },
+      });
+      expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 5000 });
+    });
+
+    it('waits for the running tick when stopped', async () => {
+      const events: string[] = [];
+      let finishTake: () => void = () => undefined;
+      let takeStarted: () => void = () => undefined;
+      const takeWasStarted = new Promise<void>((resolve) => (takeStarted = resolve));
+      limiter.tryAcquire.mockReturnValueOnce(true).mockReturnValueOnce(false);
+      summaries.take.mockImplementationOnce(async () => {
+        takeStarted();
+        await new Promise<void>((resolve) => (finishTake = resolve));
+        events.push('take finished');
+        return [];
+      });
+      sleeper.sleep.mockResolvedValueOnce(undefined);
+
+      loop.start();
+      await takeWasStarted;
+      const stopping = loop.stop();
+      finishTake();
+      await stopping;
+      events.push('stopped');
+
+      expect(events).toEqual(['take finished', 'stopped']);
+      expect(summaries.take).toHaveBeenCalledTimes(1);
     });
   });
 });

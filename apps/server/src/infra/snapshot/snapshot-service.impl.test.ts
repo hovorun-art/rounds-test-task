@@ -785,5 +785,58 @@ describe('SnapshotServiceImpl', () => {
       );
       expect(last?.lastChange).toMatchObject({ summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED'] });
     });
+
+    it('compares a return with the last listing before the delisting', async () => {
+      snapshots.find.mockResolvedValueOnce([
+        aPoll(4, { stateId: 6, changed: true }),
+        aPoll(3, { outcome: 'NOT_LISTED', changed: true }),
+        aPoll(2, { stateId: 5, changed: true }),
+      ]);
+      summaries.find.mockResolvedValueOnce([aSummaryRow(4, { source: 'RULE', status: 'DONE' })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 4 })]);
+      states.find.mockResolvedValueOnce([
+        aState(4, aListing('$39/mo', 39)),
+        aState(5, aListing('$49/mo', 49)),
+        aState(6, aListing('$59/mo', 59)),
+      ]);
+      classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['BACK'] });
+
+      const [last] = await service.lastChanges({ competitorIds: ['acme-crm'] });
+
+      expect(classifier.classify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          previous: { outcome: 'NOT_LISTED', listing: null },
+          lastListed: aListing('$49/mo', 49),
+        }),
+      );
+      expect(last?.lastChange).toMatchObject({ changes: ['BACK'] });
+    });
+
+    it('compares the only changed poll of a competitor with its first poll', async () => {
+      snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 6, changed: true })]);
+      summaries.find.mockResolvedValueOnce([aSummaryRow(4, { source: 'RULE', status: 'DONE' })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 4 })]);
+      states.find.mockResolvedValueOnce([aState(4, aListing('$39/mo', 39)), aState(6, aListing('$59/mo', 59))]);
+      classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['PRICE_CHANGED'] });
+
+      await service.lastChanges({ competitorIds: ['acme-crm'] });
+
+      expect(classifier.classify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          listing: aListing('$59/mo', 59),
+          previous: { outcome: 'LISTED', listing: aListing('$39/mo', 39) },
+        }),
+      );
+    });
+
+    it.each(['PENDING', 'UNAVAILABLE'] as const)('gives the %s status of a summary that is not done', async (status) => {
+      snapshots.find.mockResolvedValueOnce([aPoll(4, { changed: true })]);
+      summaries.find.mockResolvedValueOnce([aSummaryRow(4, { status })]);
+      states.find.mockResolvedValueOnce([]);
+
+      const [last] = await service.lastChanges({ competitorIds: ['acme-crm'] });
+
+      expect(last?.lastChange).toMatchObject({ summary: null, summaryStatus: status, changes: null });
+    });
   });
 });

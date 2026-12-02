@@ -437,6 +437,28 @@ describe('PrismaSnapshotRepository', () => {
       expect(ids(oldest)).toEqual([first.id]);
     });
 
+    it('limits the changed polls of each competitor on its own and leaves out a deleted one', async () => {
+      await finished('acme-crm', notListedAt('2026-12-01T10:00:00Z'));
+      const acmeSecond = await finished('acme-crm', notListedAt('2026-12-01T10:15:00Z'));
+      const acmeThird = await finished('acme-crm', notListedAt('2026-12-01T10:30:00Z'));
+      const acmeDeleted = await finished('acme-crm', notListedAt('2026-12-01T10:45:00Z'));
+      await softDeleted(acmeDeleted.id);
+      await finished('orbit-hr', notListedAt('2026-12-01T10:05:00Z'));
+      const orbitSecond = await finished('orbit-hr', notListedAt('2026-12-01T10:20:00Z'));
+      const orbitThird = await finished('orbit-hr', notListedAt('2026-12-01T10:35:00Z'));
+
+      const changed = await repository.find({
+        where: { competitorId: { in: ['acme-crm', 'orbit-hr'] }, status: 'POLLED', changed: true },
+        newestPerCompetitor: true,
+        limit: 2,
+      });
+
+      expect(ids(changed)).toHaveLength(4);
+      expect(ids(changed)).toEqual(
+        expect.arrayContaining([acmeThird.id, acmeSecond.id, orbitThird.id, orbitSecond.id]),
+      );
+    });
+
     it('leaves out a competitor with no poll and a competitor not given', async () => {
       await finished('orbit-hr', failedAt('2026-12-01T10:00:00Z'));
 
