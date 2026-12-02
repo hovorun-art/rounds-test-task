@@ -19,7 +19,7 @@ export interface ExpireDaysSnapshotPartitionsResponse {
 }
 
 export interface DeleteUnusedStatesSnapshotPartitionsRequest {
-  /** Only the listing states made before this time are candidates. */
+  /** Only the listing states last used before this time are candidates. */
   before: Date;
 }
 export interface DeleteUnusedStatesSnapshotPartitionsResponse {
@@ -35,7 +35,7 @@ export interface SnapshotPartitions {
   makeDays(req: MakeDaysSnapshotPartitionsRequest): Promise<MakeDaysSnapshotPartitionsResponse>;
   /** One transaction per day: its summaries are deleted, then its partition is detached and dropped. */
   expireDays(req: ExpireDaysSnapshotPartitionsRequest): Promise<ExpireDaysSnapshotPartitionsResponse>;
-  /** Deletes, in batches, the listing states made before `before` that no poll still kept uses. */
+  /** Deletes, in batches, the listing states last used before `before` that no kept poll or summary uses. */
   deleteUnusedStates(
     req: DeleteUnusedStatesSnapshotPartitionsRequest,
   ): Promise<DeleteUnusedStatesSnapshotPartitionsResponse>;

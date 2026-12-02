@@ -68,13 +68,17 @@ export class PostgresSnapshotPartitions implements SnapshotPartitions {
     let deleted = 0;
     let batch: number;
     do {
+      // The used_at test sits on the deleted row too: Postgres rechecks it there against a poll's mark made meanwhile.
       batch = await this.locked((transaction) =>
         transaction.$executeRaw`
-          DELETE FROM listing_states WHERE id IN (
-            SELECT ls.id FROM listing_states ls
-            WHERE ls.created_at < (${before}::timestamptz AT TIME ZONE 'UTC')
-              AND NOT EXISTS (SELECT 1 FROM snapshots s WHERE s.state_id = ls.id)
-            LIMIT ${STATE_BATCH_SIZE})`,
+          DELETE FROM listing_states ls
+          WHERE ls.used_at < (${before}::timestamptz AT TIME ZONE 'UTC')
+            AND ls.id IN (
+              SELECT u.id FROM listing_states u
+              WHERE u.used_at < (${before}::timestamptz AT TIME ZONE 'UTC')
+                AND NOT EXISTS (SELECT 1 FROM snapshots s WHERE s.state_id = u.id)
+                AND NOT EXISTS (SELECT 1 FROM change_summaries c WHERE c.before_state_id = u.id OR c.after_state_id = u.id)
+              LIMIT ${STATE_BATCH_SIZE})`,
       );
       deleted += batch;
     } while (batch === STATE_BATCH_SIZE);

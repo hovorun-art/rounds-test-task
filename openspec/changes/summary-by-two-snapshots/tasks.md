@@ -17,10 +17,10 @@ Owns: apps/server/prisma/**, packages/contracts/src/{snapshot,snapshot.test,comp
 
 Owns: apps/server/src/infra/snapshot/postgres-snapshot-partitions{,.int.test}.ts · Depends on: 1 · Done when: npm run check
 
-- [ ] 2.1 Test "Unused listing states are deleted" and "A used listing state is kept" (postgres-snapshot-partitions.int.test.ts)
-- [ ] 2.2 Test "A listing state found again is kept" and "A listing a summary compares with is kept" (postgres-snapshot-partitions.int.test.ts)
-- [ ] 2.3 The other scenarios of "Keep polls for the retention" keep their existing tests green (postgres-snapshot-partitions.int.test.ts, listing-polling.e2e.test.ts)
-- [ ] 2.4 PostgresSnapshotPartitions: delete states with used_at before the retention on the deleted row itself, and none a kept poll or summary (before or after) uses
+- [x] 2.1 Test "Unused listing states are deleted" and "A used listing state is kept" (postgres-snapshot-partitions.int.test.ts)
+- [x] 2.2 Test "A listing state found again is kept" and "A listing a summary compares with is kept" (postgres-snapshot-partitions.int.test.ts)
+- [x] 2.3 The other scenarios of "Keep polls for the retention" keep their existing tests green (postgres-snapshot-partitions.int.test.ts, listing-polling.e2e.test.ts)
+- [x] 2.4 PostgresSnapshotPartitions: delete states with used_at before the retention on the deleted row itself, and none a kept poll or summary (before or after) uses
 
 ## 3. Classification and the poll
 
