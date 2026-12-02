@@ -144,4 +144,13 @@ describe('SummaryRetryPolicyImpl', () => {
 
     expect(random.next).not.toHaveBeenCalled();
   });
+
+  it('gives the park the cut-off for old changes and the next UTC midnight as the wake-up time', () => {
+    const { policy } = aPolicy(1);
+
+    expect(policy.atCap({ now: NOW })).toEqual({
+      olderThan: new Date('2026-12-01T10:00:00.000Z'),
+      waitUntil: new Date('2026-12-03T00:00:00.000Z'),
+    });
+  });
 });

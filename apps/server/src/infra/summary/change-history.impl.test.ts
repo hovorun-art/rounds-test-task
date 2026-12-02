@@ -1,0 +1,130 @@
+import type { Listing } from '@competitor-pulse/contracts';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { mockDeep, mockReset } from 'vitest-mock-extended';
+import type { ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
+import type { SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
+import { ChangeHistoryImpl } from './change-history.impl.js';
+
+const AT = new Date('2026-12-02T09:00:00.000Z');
+
+const aListing = (title: string): Listing => ({
+  title,
+  tagline: null,
+  description: null,
+  price: { text: null, amount: null, currency: null, period: null },
+});
+const aState = (id: number, title: string) => ({ id, competitorId: 'any', hash: `h${id}`, listing: aListing(title) });
+
+const aPoll = (fields: Partial<SnapshotRecord>): SnapshotRecord => ({
+  id: 10n,
+  competitorId: 'acme-crm',
+  status: 'POLLED',
+  createdAt: AT,
+  fetchedAt: AT,
+  outcome: 'LISTED',
+  failure: null,
+  stateId: 1,
+  changed: false,
+  ...fields,
+});
+
+describe('ChangeHistoryImpl', () => {
+  const snapshots = mockDeep<SnapshotRepository>();
+  const states = mockDeep<ListingStateRepository>();
+  let history: ChangeHistoryImpl;
+
+  beforeEach(() => {
+    mockReset(snapshots);
+    mockReset(states);
+    history = new ChangeHistoryImpl({ snapshots, states });
+  });
+
+  it('compares a change with the poll before it and counts the listed polls before as earlier', async () => {
+    const change = aPoll({ id: 10n, stateId: 2, changed: true });
+    snapshots.find.mockResolvedValueOnce([aPoll({ id: 8n, stateId: 1 }), aPoll({ id: 9n, stateId: 1 }), change]);
+    states.find.mockResolvedValueOnce([aState(1, 'Acme'), aState(2, 'Acme CRM')]);
+
+    const result = await history.read({ changes: [{ snapshot: change, stateId: 2 }] });
+
+    expect(result.get(10n)).toEqual({
+      listing: aListing('Acme CRM'),
+      before: aListing('Acme'),
+      classify: {
+        listing: aListing('Acme CRM'),
+        previous: { outcome: 'LISTED', listing: aListing('Acme') },
+        lastListed: aListing('Acme'),
+        earlier: [aListing('Acme')],
+      },
+    });
+  });
+
+  it('compares a return from a delisting with the last listing before it', async () => {
+    const change = aPoll({ id: 10n, stateId: 2, changed: true });
+    snapshots.find.mockResolvedValueOnce([
+      aPoll({ id: 8n, stateId: 1 }),
+      aPoll({ id: 9n, outcome: 'NOT_LISTED', stateId: null }),
+      change,
+    ]);
+    states.find.mockResolvedValueOnce([aState(1, 'Acme'), aState(2, 'Acme CRM')]);
+
+    const result = await history.read({ changes: [{ snapshot: change, stateId: 2 }] });
+
+    expect(result.get(10n)).toMatchObject({
+      before: aListing('Acme'),
+      classify: { previous: { outcome: 'NOT_LISTED', listing: null }, lastListed: aListing('Acme') },
+    });
+  });
+
+  it('reads a delisting as a change with no listing', async () => {
+    const change = aPoll({ id: 10n, outcome: 'NOT_LISTED', stateId: null, changed: true });
+    snapshots.find.mockResolvedValueOnce([aPoll({ id: 9n, stateId: 1 }), change]);
+    states.find.mockResolvedValueOnce([aState(1, 'Acme')]);
+
+    const result = await history.read({ changes: [{ snapshot: change, stateId: null }] });
+
+    expect(result.get(10n)).toMatchObject({ listing: null, classify: { listing: null, earlier: [aListing('Acme')] } });
+  });
+
+  it('uses the state it is given for a poll that does not carry it yet', async () => {
+    const change = aPoll({ id: 10n, status: 'POLLING', outcome: null, stateId: null });
+    snapshots.find.mockResolvedValueOnce([aPoll({ id: 9n, stateId: 1 })]);
+    states.find.mockResolvedValueOnce([aState(1, 'Acme'), aState(2, 'Acme CRM')]);
+
+    const result = await history.read({ changes: [{ snapshot: change, stateId: 2 }] });
+
+    expect(result.get(10n)).toMatchObject({ listing: aListing('Acme CRM') });
+  });
+
+  it('keeps each competitor\'s polls apart and reads for all changes at once', async () => {
+    const [acme, orbit] = [aPoll({ id: 10n, stateId: 2 }), aPoll({ id: 11n, competitorId: 'orbit-hr', stateId: 4 })];
+    snapshots.find.mockResolvedValueOnce([
+      aPoll({ id: 8n, stateId: 1 }),
+      aPoll({ id: 9n, competitorId: 'orbit-hr', stateId: 3 }),
+      acme,
+      orbit,
+    ]);
+    states.find.mockResolvedValueOnce([aState(1, 'Acme'), aState(2, 'Acme CRM'), aState(3, 'Orbit'), aState(4, 'Orbit HR')]);
+
+    const result = await history.read({
+      changes: [
+        { snapshot: acme, stateId: 2 },
+        { snapshot: orbit, stateId: 4 },
+      ],
+    });
+
+    expect(result.get(11n)).toMatchObject({ before: aListing('Orbit'), classify: { earlier: [aListing('Orbit')] } });
+    expect(snapshots.find).toHaveBeenCalledTimes(1);
+    expect(states.find).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the polls of every competitor in one query', async () => {
+    snapshots.find.mockResolvedValueOnce([]);
+    states.find.mockResolvedValueOnce([]);
+
+    await history.read({ changes: [{ snapshot: aPoll({}), stateId: 1 }, { snapshot: aPoll({ id: 11n, competitorId: 'orbit-hr' }), stateId: 1 }] });
+
+    expect(snapshots.find).toHaveBeenCalledWith({
+      where: { status: 'POLLED', outcome: { not: 'FAILED' }, competitorId: { in: ['acme-crm', 'orbit-hr'] } },
+    });
+  });
+});

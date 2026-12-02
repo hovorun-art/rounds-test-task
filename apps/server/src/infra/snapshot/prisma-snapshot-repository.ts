@@ -73,7 +73,7 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
         FROM snapshots s
         WHERE s.competitor_id = competitor.id AND s.deleted_at IS NULL ${status} ${changed} ${outcome}
         ORDER BY s.id ${direction}
-        LIMIT ${req.limit ?? 1}
+        LIMIT ${req.limit}
       ) AS newest`;
   }
 

@@ -36,7 +36,7 @@ describe('PrismaChangeSummaryRepository', () => {
     });
   });
 
-  /** A changed poll of the competitor, started at the given time. */
+  /** A changed poll of the competitor, finished at the given time. */
   const aChangedPoll = (competitorId: string, startedAt = '2026-12-02T11:00:00Z') =>
     raw.snapshot.create({
       data: {
@@ -44,6 +44,7 @@ describe('PrismaChangeSummaryRepository', () => {
         status: 'POLLED',
         changed: true,
         createdAt: at(startedAt),
+        fetchedAt: at(startedAt),
       },
     });
 

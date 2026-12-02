@@ -1,5 +1,6 @@
 import type { Clock, Sleeper } from '@competitor-pulse/kernel';
 import type {
+  AvailableRateLimiterResponse,
   AcquireRateLimiterResponse,
   PauseRateLimiterRequest,
   PauseRateLimiterResponse,
@@ -34,11 +35,15 @@ export class SpacedRateLimiter implements RateLimiter {
     }
   }
 
+  available(): AvailableRateLimiterResponse {
+    return Math.max(this.nextRequestAt, this.pausedUntil) > this.d.clock.now().getTime() ? 0 : 1;
+  }
+
   tryAcquire(): TryAcquireRateLimiterResponse {
-    const now = this.d.clock.now().getTime();
-    if (Math.max(this.nextRequestAt, this.pausedUntil) > now) {
+    if (this.available() === 0) {
       return false;
     }
+    const now = this.d.clock.now().getTime();
     this.nextRequestAt = now + 1000 / this.p.requestsPerSecond;
     return true;
   }

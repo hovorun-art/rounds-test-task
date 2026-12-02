@@ -1,4 +1,3 @@
-import type { Listing } from '@competitor-pulse/contracts';
 import type { Clock } from '@competitor-pulse/kernel';
 import type { Logger } from '@competitor-pulse/service-kit';
 import type { DatabaseTransaction } from '../../domain/database/database-transaction.js';
@@ -20,6 +19,7 @@ import {
   type SnapshotRecord,
   type SnapshotRepository,
 } from '../../domain/snapshot/snapshot-repository.js';
+import type { ChangeHistory } from '../../domain/summary/change-history.js';
 import type { ChangeClassifier } from '../../domain/summary/change-classifier.js';
 import type { ChangeSummaryRepository, SummarySource } from '../../domain/summary/change-summary-repository.js';
 
@@ -28,6 +28,7 @@ export interface CompetitorPollImplDeps {
   states: ListingStateRepository;
   summaries: ChangeSummaryRepository;
   classifier: ChangeClassifier;
+  history: ChangeHistory;
   transaction: DatabaseTransaction;
   source: ListingSource;
   normalizer: ListingNormalizer;
@@ -49,12 +50,6 @@ interface Asked {
   summarySource: SummarySource | null;
 }
 
-interface SummarySourceRequest {
-  snapshot: SnapshotRecord;
-  /** The poll's listing; null when it was not listed. */
-  listing: Listing | null;
-  previous: SnapshotRecord;
-}
 
 export class CompetitorPollImpl implements CompetitorPoll {
   constructor(
@@ -122,11 +117,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
           changed: previous?.outcome === 'LISTED',
         };
         const summarySource = answer.changed
-          ? await this.summarySource({
-              snapshot,
-              listing: null,
-              previous: previous!,
-            })
+          ? await this.summarySource(snapshot, null)
           : null;
         return { answer, summarySource };
       }
@@ -177,11 +168,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
       changed,
     };
     const summarySource = changed
-      ? await this.summarySource({
-          snapshot,
-          listing,
-          previous,
-        })
+      ? await this.summarySource(snapshot, state.id)
       : null;
     return { answer, summarySource };
   }
@@ -194,27 +181,10 @@ export class CompetitorPollImpl implements CompetitorPoll {
   }
 
   /** Who writes the summary of a changed poll; null when the classification throws, the summarizer retries it later. */
-  private async summarySource(req: SummarySourceRequest): Promise<SummarySource | null> {
-    const { snapshot, listing, previous } = req;
+  private async summarySource(snapshot: SnapshotRecord, stateId: number | null): Promise<SummarySource | null> {
     try {
-      const returned = previous.outcome === 'NOT_LISTED';
-      const [states, listedBefore] = await Promise.all([
-        this.d.states.find({ where: { competitorId: snapshot.competitorId } }),
-        this.findListedBefore(snapshot),
-      ]);
-      const lastListed = returned ? listedBefore.at(-1) : undefined;
-      const earlierIds = new Set(listedBefore.map((poll) => poll.stateId));
-      const listingOf = new Map(states.map((known) => [known.id, known.listing]));
-      const { source } = this.d.classifier.classify({
-        listing,
-        previous: {
-          outcome: returned ? 'NOT_LISTED' : 'LISTED',
-          listing: listingOf.get(previous.stateId ?? 0) ?? null,
-        },
-        lastListed: listingOf.get(lastListed?.stateId ?? 0) ?? null,
-        earlier: states.filter((known) => earlierIds.has(known.id)).map((known) => known.listing),
-      });
-      return source;
+      const contexts = await this.d.history.read({ changes: [{ snapshot, stateId }] });
+      return this.d.classifier.classify(contexts.get(snapshot.id)!.classify).source;
     } catch (error) {
       this.d.logger.error({
         message: 'Change could not be classified',
@@ -222,13 +192,6 @@ export class CompetitorPollImpl implements CompetitorPoll {
       });
       return null;
     }
-  }
-
-  /** The listed polls before this one, oldest first: the states they had are the earlier values, the last is what a return is compared with. */
-  private findListedBefore(snapshot: SnapshotRecord): Promise<SnapshotRecord[]> {
-    return this.d.snapshots.find({
-      where: { competitorId: snapshot.competitorId, status: 'POLLED', outcome: 'LISTED', id: { lt: snapshot.id } },
-    });
   }
 
   /** The last finished poll before this one that is not FAILED. */

@@ -21,6 +21,7 @@ import {
 } from '../../domain/snapshot/listing-state-repository.js';
 import { SNAPSHOT_REPOSITORY, type SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
 import { CHANGE_CLASSIFIER, type ChangeClassifier } from '../../domain/summary/change-classifier.js';
+import { CHANGE_HISTORY, type ChangeHistory } from '../../domain/summary/change-history.js';
 import {
   CHANGE_SUMMARY_REPOSITORY,
   type ChangeSummaryRepository,
@@ -104,6 +105,7 @@ export class PollingModule {
             LISTING_STATE_REPOSITORY,
             CHANGE_SUMMARY_REPOSITORY,
             CHANGE_CLASSIFIER,
+            CHANGE_HISTORY,
             DATABASE_TRANSACTION,
             LISTING_SOURCE,
             LISTING_NORMALIZER,
@@ -116,6 +118,7 @@ export class PollingModule {
             states: ListingStateRepository,
             summaries: ChangeSummaryRepository,
             classifier: ChangeClassifier,
+            history: ChangeHistory,
             transaction: DatabaseTransaction,
             source: ListingSource,
             normalizer: ListingNormalizer,
@@ -129,6 +132,7 @@ export class PollingModule {
                 states,
                 summaries,
                 classifier,
+                history,
                 transaction,
                 source,
                 normalizer,

@@ -25,9 +25,22 @@ export interface DecideSummaryRetryPolicyResponse {
   nextAttemptAt: Date | null;
 }
 
+export interface AtCapSummaryRetryPolicyRequest {
+  now: Date;
+}
+
+export interface AtCapSummaryRetryPolicyResponse {
+  /** A waiting change whose poll finished before this ends at the cap. */
+  olderThan: Date;
+  /** The other waiting changes may be taken again at this time. */
+  waitUntil: Date;
+}
+
 /** The only place that decides what happens to a row after an attempt: its next status, attempts and time. */
 export interface SummaryRetryPolicy {
   decide(req: DecideSummaryRetryPolicyRequest): DecideSummaryRetryPolicyResponse;
+  /** What the queue does when the cap is reached: the same rule `decide` applies to one row, for all the waiting ones. */
+  atCap(req: AtCapSummaryRetryPolicyRequest): AtCapSummaryRetryPolicyResponse;
 }
 
 export const SUMMARY_RETRY_POLICY = Symbol('SummaryRetryPolicy');

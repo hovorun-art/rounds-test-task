@@ -88,4 +88,11 @@ describe('SpacedRateLimiter', () => {
 
     expect(sleeper.sleep).toHaveBeenCalledWith({ ms: 250 });
   });
+
+  it('has one slot free until it is taken', () => {
+    const before = limiter.available();
+    limiter.tryAcquire();
+
+    expect([before, limiter.available()]).toEqual([1, 0]);
+  });
 });

@@ -1,5 +1,7 @@
 import type { Random } from '@competitor-pulse/kernel';
 import type {
+  AtCapSummaryRetryPolicyRequest,
+  AtCapSummaryRetryPolicyResponse,
   DecideSummaryRetryPolicyRequest,
   DecideSummaryRetryPolicyResponse,
   SummaryRetryPolicy,
@@ -42,10 +44,17 @@ export class SummaryRetryPolicyImpl implements SummaryRetryPolicy {
         return { status: 'PENDING', attempts: attemptsGivenBack, nextAttemptAt: this.after(now, waitMs) };
       }
       case 'CAP_REACHED':
-        return now.getTime() - req.polledAt.getTime() > this.p.capMaxAgeHours * 3600 * 1000
+        return req.polledAt < this.atCap({ now }).olderThan
           ? { status: 'CAP_REACHED', attempts: attemptsGivenBack, nextAttemptAt: null }
           : { status: 'PENDING', attempts: attemptsGivenBack, nextAttemptAt: this.nextUtcMidnight(now) };
     }
+  }
+
+  atCap(req: AtCapSummaryRetryPolicyRequest): AtCapSummaryRetryPolicyResponse {
+    return {
+      olderThan: new Date(req.now.getTime() - this.p.capMaxAgeHours * 3600 * 1000),
+      waitUntil: this.nextUtcMidnight(req.now),
+    };
   }
 
   /** Doubles from the first pause up to the largest, then takes between half and all of it. */

@@ -8,10 +8,15 @@ export type AcquireRateLimiterResponse = void;
 /** True when a slot was free now and has been taken. */
 export type TryAcquireRateLimiterResponse = boolean;
 
+/** How many slots are free right now. */
+export type AvailableRateLimiterResponse = number;
+
 /** Spaces the requests of one loop and holds them back while it is paused. */
 export interface RateLimiter {
   /** Waits for the pause and the spacing, then takes the next slot. */
   acquire(): Promise<AcquireRateLimiterResponse>;
+  /** The slots `tryAcquire` would give now, one after the other. */
+  available(): AvailableRateLimiterResponse;
   /** Takes the next slot only if it is free now; never waits. */
   tryAcquire(): TryAcquireRateLimiterResponse;
   /** The longer of this pause and the one already running holds. */

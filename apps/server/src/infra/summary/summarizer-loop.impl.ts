@@ -1,14 +1,9 @@
-import type { Listing } from '@competitor-pulse/contracts';
 import type { Clock, Sleeper } from '@competitor-pulse/kernel';
 import type { Logger } from '@competitor-pulse/service-kit';
 import type { DatabaseTransaction } from '../../domain/database/database-transaction.js';
-import type { ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
-import {
-  COMPARABLE_POLL,
-  type SnapshotRecord,
-  type SnapshotRepository,
-} from '../../domain/snapshot/snapshot-repository.js';
-import type { ChangeClassifier, ClassifyChangeClassifierRequest } from '../../domain/summary/change-classifier.js';
+import type { SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
+import type { ChangeClassifier } from '../../domain/summary/change-classifier.js';
+import type { ChangeContext, ChangeHistory } from '../../domain/summary/change-history.js';
 import type { ChangePromptBuilder } from '../../domain/summary/change-prompt-builder.js';
 import type {
   ChangeSummaryRecord,
@@ -25,7 +20,7 @@ import type { RateLimiter } from '../rate/rate-limiter.js';
 export interface SummarizerLoopImplDeps {
   summaries: ChangeSummaryRepository;
   snapshots: SnapshotRepository;
-  states: ListingStateRepository;
+  history: ChangeHistory;
   classifier: ChangeClassifier;
   promptBuilder: ChangePromptBuilder;
   llm: LlmClient;
@@ -48,8 +43,6 @@ export interface SummarizerLoopImplParams {
   leaseSeconds: number;
   /** A row taken with more attempts than this ends unavailable without a call. */
   maxAttempts: number;
-  /** A change that waits at the cap longer than this is given up. */
-  capMaxAgeHours: number;
   /** This many 429 in a row pause every call. */
   rateLimitStreak: number;
   rateLimitPauseSeconds: number;
@@ -62,12 +55,9 @@ interface Worked {
   text?: string;
 }
 
-/** The poll behind a row: its listing, what it is compared with and the data the classifier needs. */
-interface Change {
-  listing: Listing | null;
-  before: Listing | null;
+/** The poll behind a row: when it finished and the listings around it. */
+interface Change extends ChangeContext {
   polledAt: Date;
-  classify: ClassifyChangeClassifierRequest;
 }
 
 /** What `summarize` keeps for the write that follows, even when the work throws. */
@@ -79,6 +69,10 @@ interface Progress {
 
 export class SummarizerLoopImpl implements SummarizerLoop {
   private running: Promise<void> | null = null;
+  /** The ticks still working on their rows; a tick starts while the earlier ones wait for their calls. */
+  private readonly ticks = new Set<Promise<void>>();
+  /** Slots held by the ticks that are working. */
+  private inFlight = 0;
   private stopped = false;
   private rateLimitedInARow = 0;
 
@@ -99,17 +93,39 @@ export class SummarizerLoopImpl implements SummarizerLoop {
   }
 
   async tick(): Promise<void> {
-    const now = this.d.clock.now();
-    const slots = this.takeSlots();
-    if (slots === 0) {
+    const slots = Math.min(this.p.concurrency - this.inFlight, this.d.limiter.available());
+    if (slots <= 0) {
       return;
     }
-    const rows = await this.d.summaries.take({
-      now,
-      limit: slots,
-      leaseUntil: new Date(now.getTime() + this.p.leaseSeconds * 1000),
-    });
-    const settled = await Promise.allSettled(rows.map((row) => this.summarize(row)));
+    const rows = await this.takeRows(slots);
+    this.inFlight += rows.length;
+    try {
+      await this.work(rows);
+    } finally {
+      this.inFlight -= rows.length;
+    }
+  }
+
+  /** Leases up to `slots` due rows, one rate slot each; the slots are held while the take runs. */
+  private async takeRows(slots: number): Promise<ChangeSummaryRecord[]> {
+    this.inFlight += slots;
+    try {
+      const now = this.d.clock.now();
+      const taken = await this.d.summaries.take({
+        now,
+        limit: slots,
+        leaseUntil: new Date(now.getTime() + this.p.leaseSeconds * 1000),
+      });
+      return taken.filter(() => this.d.limiter.tryAcquire());
+    } finally {
+      this.inFlight -= slots;
+    }
+  }
+
+  /** Works on the rows at once. */
+  private async work(rows: ChangeSummaryRecord[]): Promise<void> {
+    const changes = this.load(rows.filter((row) => row.attempts <= this.p.maxAttempts));
+    const settled = await Promise.allSettled(rows.map((row) => this.summarize(row, changes)));
     for (const result of settled) {
       if (result.status === 'rejected') {
         this.d.logger.error({ message: 'Summary could not be recorded', details: { error: String(result.reason) } });
@@ -122,30 +138,25 @@ export class SummarizerLoopImpl implements SummarizerLoop {
 
   private async run(): Promise<void> {
     while (!this.stopped) {
-      try {
-        await this.tick();
-      } catch (error) {
-        this.d.logger.error({ message: 'Summarizer tick failed', details: { error: String(error) } });
-      }
+      this.startTick();
       await this.d.sleeper.sleep({ ms: this.p.tickSeconds * 1000 });
     }
+    await Promise.all(this.ticks);
   }
 
-  /** The free slots the rate allows right now, at most the concurrency. */
-  private takeSlots(): number {
-    let slots = 0;
-    while (slots < this.p.concurrency && this.d.limiter.tryAcquire()) {
-      slots += 1;
-    }
-    return slots;
+  private startTick(): void {
+    const tick: Promise<void> = this.tick()
+      .catch((error) => this.d.logger.error({ message: 'Summarizer tick failed', details: { error: String(error) } }))
+      .finally(() => this.ticks.delete(tick));
+    this.ticks.add(tick);
   }
 
   /** Works on a leased row and records how it went; resolves to the outcome kind. */
-  private async summarize(row: ChangeSummaryRecord): Promise<SummaryOutcome['kind']> {
+  private async summarize(row: ChangeSummaryRecord, changes: Promise<Map<bigint, Change>>): Promise<SummaryOutcome['kind']> {
     const progress: Progress = { polledAt: this.d.clock.now(), reservedDay: null };
     let worked: Worked;
     try {
-      worked = await this.work(row, progress);
+      worked = await this.workOn({ row, changes, progress });
     } catch (error) {
       this.d.logger.error({
         message: 'Summary work failed',
@@ -157,12 +168,17 @@ export class SummarizerLoopImpl implements SummarizerLoop {
     return worked.outcome.kind;
   }
 
-  private async work(row: ChangeSummaryRecord, progress: Progress): Promise<Worked> {
+  private async workOn(req: {
+    row: ChangeSummaryRecord;
+    changes: Promise<Map<bigint, Change>>;
+    progress: Progress;
+  }): Promise<Worked> {
+    const { row, progress } = req;
     if (row.attempts > this.p.maxAttempts) {
       this.d.logger.error({ message: 'Summary taken over the attempt limit', details: { id: row.id } });
       return { outcome: { kind: 'FAILED' }, source: row.source };
     }
-    const change = await this.load(row);
+    const change = (await req.changes).get(row.snapshotId)!;
     progress.polledAt = change.polledAt;
     const classified = row.source === null ? this.d.classifier.classify(change.classify) : null;
     if (classified?.source === 'RULE') {
@@ -195,40 +211,18 @@ export class SummarizerLoopImpl implements SummarizerLoop {
     return { outcome: { kind: 'USABLE' }, source: 'LLM', text: checked.text };
   }
 
-  /** The row's poll, the poll it is compared with and the listings the classifier and the prompt need. */
-  private async load(row: ChangeSummaryRecord): Promise<Change> {
-    const [found] = await this.d.snapshots.find({ where: { id: row.snapshotId }, limit: 1 });
-    const snapshot = found!;
-    const { competitorId } = snapshot;
-    const [listedBefore, [previous]] = await Promise.all([
-      this.d.snapshots.find({ where: { competitorId, status: 'POLLED', outcome: 'LISTED', id: { lt: snapshot.id } } }),
-      this.d.snapshots.find({
-        where: { ...COMPARABLE_POLL, competitorId, id: { lt: snapshot.id } },
-        order: { by: 'id', direction: 'desc' },
-        limit: 1,
-      }),
-    ]);
-    const earlierIds = new Set(listedBefore.flatMap((poll) => (poll.stateId === null ? [] : [poll.stateId])));
-    const stateIds = snapshot.stateId === null ? earlierIds : new Set([...earlierIds, snapshot.stateId]);
-    const states = await this.d.states.find({ where: { id: { in: [...stateIds] } } });
-    const listings = new Map(states.map((state) => [state.id, state.listing]));
-    const listingOf = (poll: SnapshotRecord | null | undefined) =>
-      poll?.stateId == null ? null : (listings.get(poll.stateId) ?? null);
-
-    const lastListed = listingOf(listedBefore.at(-1));
-    const returned = previous?.outcome === 'NOT_LISTED';
-    const listing = listingOf(snapshot);
-    return {
-      listing,
-      before: returned ? lastListed : listingOf(previous),
-      polledAt: snapshot.fetchedAt ?? snapshot.createdAt,
-      classify: {
-        listing,
-        previous: previous ? { outcome: returned ? 'NOT_LISTED' : 'LISTED', listing: listingOf(previous) } : null,
-        lastListed,
-        earlier: [...earlierIds].map((id) => listings.get(id)!),
-      },
-    };
+  /** The polls behind the rows and their listings: a fixed number of reads whatever the number of rows. */
+  private async load(rows: ChangeSummaryRecord[]): Promise<Map<bigint, Change>> {
+    if (rows.length === 0) {
+      return new Map();
+    }
+    const polls = await this.d.snapshots.find({ where: { id: { in: rows.map((row) => row.snapshotId) } } });
+    const contexts = await this.d.history.read({
+      changes: polls.map((snapshot) => ({ snapshot, stateId: snapshot.stateId })),
+    });
+    return new Map(
+      polls.map((poll) => [poll.id, { ...contexts.get(poll.id)!, polledAt: poll.fetchedAt ?? poll.createdAt }]),
+    );
   }
 
   private countRateLimited(): void {
@@ -275,16 +269,6 @@ export class SummarizerLoopImpl implements SummarizerLoop {
   /** The cap is reached: the other waiting changes wait for the next day or, when old, end at the cap. */
   private async parkQueue(): Promise<void> {
     const now = this.d.clock.now();
-    const { nextAttemptAt } = this.d.retryPolicy.decide({
-      outcome: { kind: 'CAP_REACHED' },
-      attempts: 1,
-      polledAt: now,
-      now,
-    });
-    await this.d.summaries.park({
-      now,
-      olderThan: new Date(now.getTime() - this.p.capMaxAgeHours * 3600 * 1000),
-      waitUntil: nextAttemptAt!,
-    });
+    await this.d.summaries.park({ now, ...this.d.retryPolicy.atCap({ now }) });
   }
 }

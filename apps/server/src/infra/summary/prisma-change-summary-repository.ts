@@ -87,7 +87,7 @@ export class PrismaChangeSummaryRepository implements ChangeSummaryRepository {
       UPDATE change_summaries c
       SET status = 'CAP_REACHED', updated_at = ${this.utc(req.now)}
       FROM snapshots s, competitors k
-      WHERE ${this.parkable(req.now)} AND s.created_at < ${this.utc(req.olderThan)}`;
+      WHERE ${this.parkable(req.now)} AND s.fetched_at < ${this.utc(req.olderThan)}`;
     const waiting = await this.d.prisma.$executeRaw`
       UPDATE change_summaries c
       SET next_attempt_at = ${this.utc(req.waitUntil)}, updated_at = ${this.utc(req.now)}

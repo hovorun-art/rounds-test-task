@@ -9,9 +9,9 @@ import {
   type OnApplicationBootstrap,
 } from '@nestjs/common';
 import { DATABASE_TRANSACTION, type DatabaseTransaction } from '../../domain/database/database-transaction.js';
-import { LISTING_STATE_REPOSITORY, type ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import { SNAPSHOT_REPOSITORY, type SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
 import { CHANGE_CLASSIFIER, type ChangeClassifier } from '../../domain/summary/change-classifier.js';
+import { CHANGE_HISTORY, type ChangeHistory } from '../../domain/summary/change-history.js';
 import { CHANGE_PROMPT_BUILDER, type ChangePromptBuilder } from '../../domain/summary/change-prompt-builder.js';
 import {
   CHANGE_SUMMARY_REPOSITORY,
@@ -23,7 +23,7 @@ import { SUMMARIZER_LOOP, type SummarizerLoop } from '../../domain/summary/summa
 import { SUMMARY_ANSWER_CHECK, type SummaryAnswerCheck } from '../../domain/summary/summary-answer-check.js';
 import { SUMMARY_RETRY_POLICY, type SummaryRetryPolicy } from '../../domain/summary/summary-retry-policy.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
-import { SpacedRateLimiter } from '../../infra/rate/spaced-rate-limiter.js';
+import { SlidingWindowRateLimiter } from '../../infra/rate/sliding-window-rate-limiter.js';
 import { SystemRandom } from '../../infra/random/system-random.js';
 import { ChangePromptBuilderImpl } from '../../infra/summary/change-prompt-builder.impl.js';
 import { OpenAiCompatibleLlmClient } from '../../infra/summary/openai-compatible-llm-client.js';
@@ -130,7 +130,7 @@ export class SummaryModule {
           inject: [
             CHANGE_SUMMARY_REPOSITORY,
             SNAPSHOT_REPOSITORY,
-            LISTING_STATE_REPOSITORY,
+            CHANGE_HISTORY,
             CHANGE_CLASSIFIER,
             CHANGE_PROMPT_BUILDER,
             LLM_CLIENT,
@@ -146,7 +146,7 @@ export class SummaryModule {
           useFactory: (
             summaries: ChangeSummaryRepository,
             snapshots: SnapshotRepository,
-            states: ListingStateRepository,
+            history: ChangeHistory,
             classifier: ChangeClassifier,
             promptBuilder: ChangePromptBuilder,
             llm: LlmClient,
@@ -163,7 +163,7 @@ export class SummaryModule {
               {
                 summaries,
                 snapshots,
-                states,
+                history,
                 classifier,
                 promptBuilder,
                 llm,
@@ -171,9 +171,9 @@ export class SummaryModule {
                 answerCheck,
                 retryPolicy,
                 transaction,
-                limiter: new SpacedRateLimiter(
+                limiter: new SlidingWindowRateLimiter(
                   { clock, sleeper },
-                  { requestsPerSecond: config.LLM_CALLS_PER_MINUTE / 60 },
+                  { maxCalls: config.LLM_CALLS_PER_MINUTE, windowSeconds: 60 },
                 ),
                 clock,
                 sleeper,
@@ -184,7 +184,6 @@ export class SummaryModule {
                 tickSeconds: config.LLM_TICK_SECONDS,
                 leaseSeconds: config.LLM_LEASE_SECONDS,
                 maxAttempts: config.LLM_MAX_ATTEMPTS,
-                capMaxAgeHours: config.LLM_CAP_MAX_AGE_HOURS,
                 rateLimitStreak: config.LLM_RATE_LIMIT_STREAK,
                 rateLimitPauseSeconds: config.LLM_RATE_LIMIT_PAUSE_SECONDS,
               },

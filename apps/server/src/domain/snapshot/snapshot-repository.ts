@@ -15,8 +15,8 @@ export interface SnapshotRecord {
 }
 
 export interface SnapshotWhere {
-  id?: bigint | { lt?: bigint; gte?: bigint };
-  competitorId?: string;
+  id?: bigint | { lt?: bigint; gte?: bigint; in?: bigint[] };
+  competitorId?: string | { in: string[] };
   status?: SnapshotRecord['status'];
   outcome?: PollOutcome | { not: PollOutcome };
   changed?: boolean;
@@ -49,8 +49,8 @@ export type FindSnapshotRepositoryRequest =
       };
       /** The newest matches by id of each competitor, in one query whatever the number of competitors. */
       newestPerCompetitor: true;
-      /** Matches per competitor; left out, 1. */
-      limit?: number;
+      /** Matches per competitor. */
+      limit: number;
       /** `asc` reads the oldest matches instead of the newest; left out, `desc`. */
       direction?: 'asc' | 'desc';
     };

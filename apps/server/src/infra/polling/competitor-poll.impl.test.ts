@@ -4,6 +4,7 @@ import type { Listing } from '@competitor-pulse/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockDeep, mockReset } from 'vitest-mock-extended';
 import type { DatabaseTransaction } from '../../domain/database/database-transaction.js';
+import type { ChangeHistory } from '../../domain/summary/change-history.js';
 import type { ChangeClassifier } from '../../domain/summary/change-classifier.js';
 import type { ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
 import type { ListingNormalizer } from '../../domain/listing/listing-normalizer.js';
@@ -62,6 +63,7 @@ describe('CompetitorPollImpl', () => {
   const states = mockDeep<ListingStateRepository>();
   const summaries = mockDeep<ChangeSummaryRepository>();
   const classifier = mockDeep<ChangeClassifier>();
+  const history = mockDeep<ChangeHistory>();
   const transaction = mockDeep<DatabaseTransaction>();
   const source = mockDeep<ListingSource>();
   const normalizer = mockDeep<ListingNormalizer>();
@@ -71,7 +73,7 @@ describe('CompetitorPollImpl', () => {
   const onRateLimited = async () => undefined;
 
   beforeEach(() => {
-    [snapshots, states, summaries, classifier, transaction, source, normalizer, clock, logger].forEach((mock) =>
+    [snapshots, states, summaries, classifier, history, transaction, source, normalizer, clock, logger].forEach((mock) =>
       mockReset(mock),
     );
     poll = new CompetitorPollImpl(
@@ -80,6 +82,7 @@ describe('CompetitorPollImpl', () => {
         states,
         summaries,
         classifier,
+        history,
         transaction,
         source,
         normalizer,
@@ -380,6 +383,12 @@ describe('CompetitorPollImpl', () => {
   });
 
   describe('the summary row of a changed poll', () => {
+    /** The history knows the poll 7, whatever its listings. */
+    const historyKnowsThePoll = () =>
+      history.read.mockResolvedValueOnce(
+        new Map([[7n, { listing: null, before: null, classify: { listing: null, previous: null, lastListed: null, earlier: [] } }]]),
+      );
+
     /** The poll 7 lists "Acme CRM" (the state 2, new) after a listed poll with the state 1. */
     const pollChangesFromState1 = () => {
       const [before, after] = [aState(1, 'Acme'), aState(2, 'Acme CRM')];
@@ -394,13 +403,12 @@ describe('CompetitorPollImpl', () => {
       states.find.mockResolvedValueOnce([]);
       states.create.mockResolvedValueOnce(after);
       snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
-      states.find.mockResolvedValueOnce([before, after]);
-      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
       return { before, after };
     };
 
     it('is done by code when the classifier says code writes it', async () => {
       pollChangesFromState1();
+      historyKnowsThePoll();
       classifier.classify.mockReturnValueOnce({
         source: 'RULE',
         kinds: ['RENAMED'],
@@ -417,6 +425,7 @@ describe('CompetitorPollImpl', () => {
 
     it('is pending for the LLM when the classifier says the LLM writes it', async () => {
       pollChangesFromState1();
+      historyKnowsThePoll();
       classifier.classify.mockReturnValueOnce({ source: 'LLM' });
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
@@ -430,6 +439,7 @@ describe('CompetitorPollImpl', () => {
 
     it('is written inside the transaction of the finish', async () => {
       pollChangesFromState1();
+      historyKnowsThePoll();
       classifier.classify.mockReturnValueOnce({ source: 'LLM' });
       const order: string[] = [];
       transaction.run.mockReset();
@@ -449,108 +459,35 @@ describe('CompetitorPollImpl', () => {
       expect(order).toEqual(['transaction starts', 'row is created', 'transaction ends']);
     });
 
-    it('is classified from the poll before and the states the competitor had earlier', async () => {
+    it('is classified from the context the history gives for the poll and the state it found', async () => {
       const { before, after } = pollChangesFromState1();
+      const classify = { listing: after.listing, previous: null, lastListed: null, earlier: [before.listing] };
+      history.read.mockResolvedValueOnce(new Map([[7n, { listing: after.listing, before: before.listing, classify }]]));
       classifier.classify.mockReturnValueOnce({ source: 'LLM' });
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
-      expect(classifier.classify).toHaveBeenCalledWith({
-        listing: after.listing,
-        previous: { outcome: 'LISTED', listing: before.listing },
-        lastListed: null,
-        earlier: [before.listing],
-      });
+      expect(history.read).toHaveBeenCalledWith({ changes: [{ snapshot: aPoll(), stateId: 2 }] });
+      expect(classifier.classify).toHaveBeenCalledWith(classify);
     });
 
-    it('compares a return with the last listed poll before the delisting', async () => {
-      const [last, back] = [aState(1, 'Acme'), aState(1, 'Acme')];
-      sourceListsTitle('Acme', back);
-      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'NOT_LISTED' })]);
-      states.find.mockResolvedValueOnce([last]);
-      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ id: 4n, outcome: 'LISTED', stateId: 1 })]);
-      classifier.classify.mockReturnValueOnce({
-        source: 'RULE',
-        kinds: ['BACK'],
-      });
-
-      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
-
-      expect(classifier.classify).toHaveBeenCalledWith(
-        expect.objectContaining({
-          previous: { outcome: 'NOT_LISTED', listing: null },
-          lastListed: last.listing,
-        }),
-      );
-      expect(snapshots.find).toHaveBeenNthCalledWith(2, {
-        where: {
-          competitorId: 'acme-crm',
-          status: 'POLLED',
-          outcome: 'LISTED',
-          id: { lt: 7n },
-        },
-      });
-    });
-
-    it('is classified as a delisting from the listing the poll before had', async () => {
-      const listed = aState(1, 'Acme');
+    it('reads a delisting with no state', async () => {
       source.fetch.mockResolvedValueOnce({ kind: 'NOT_LISTED' });
       snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
-      states.find.mockResolvedValueOnce([listed]);
-      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
+      history.read.mockResolvedValueOnce(
+        new Map([[7n, { listing: null, before: null, classify: { listing: null, previous: null, lastListed: null, earlier: [] } }]]),
+      );
       classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['DELISTED'] });
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
-      expect(classifier.classify).toHaveBeenCalledWith({
-        listing: null,
-        previous: { outcome: 'LISTED', listing: listed.listing },
-        lastListed: null,
-        earlier: [listed.listing],
-      });
-      expect(summaries.create).toHaveBeenCalledWith({
-        snapshotId: 7n,
-        source: 'RULE',
-        status: 'DONE',
-      });
-    });
-
-    it('counts a state an earlier listed poll had as earlier, so a flip back is a revert', async () => {
-      const [flipped, existing] = [aState(1, 'Acme'), aState(2, 'Acme CRM')];
-      sourceListsTitle('Acme CRM', existing);
-      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
-      states.find.mockResolvedValueOnce([flipped, existing]);
-      snapshots.find.mockResolvedValueOnce([
-        aFinishedPoll({ id: 3n, outcome: 'LISTED', stateId: 2 }),
-        aFinishedPoll({ id: 6n, outcome: 'LISTED', stateId: 1 }),
-      ]);
-      classifier.classify.mockReturnValueOnce({ source: 'RULE', kinds: ['TAGLINE_REVERTED'] });
-
-      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
-
-      expect(classifier.classify).toHaveBeenCalledWith(
-        expect.objectContaining({ earlier: [flipped.listing, existing.listing] }),
-      );
-    });
-
-    it('does not count a state no finished poll had as earlier, even when it was created a moment before', async () => {
-      const [before, justCreated] = [aState(1, 'Acme'), aState(2, 'Acme CRM')];
-      sourceListsTitle('Acme CRM', justCreated);
-      states.find.mockReset();
-      states.find.mockResolvedValueOnce([]).mockResolvedValueOnce([justCreated]);
-      states.create.mockResolvedValueOnce(null);
-      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
-      states.find.mockResolvedValueOnce([before, justCreated]);
-      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
-      classifier.classify.mockReturnValueOnce({ source: 'LLM' });
-
-      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
-
-      expect(classifier.classify).toHaveBeenCalledWith(expect.objectContaining({ earlier: [before.listing] }));
+      expect(history.read).toHaveBeenCalledWith({ changes: [{ snapshot: aPoll(), stateId: null }] });
+      expect(summaries.create).toHaveBeenCalledWith({ snapshotId: 7n, source: 'RULE', status: 'DONE' });
     });
 
     it('Classification fails in the poll', async () => {
       pollChangesFromState1();
+      historyKnowsThePoll();
       classifier.classify.mockImplementationOnce(() => {
         throw new Error('bad listing');
       });
@@ -594,6 +531,7 @@ describe('CompetitorPollImpl', () => {
 
     it('is not written for a late answer of a poll that was already swept', async () => {
       pollChangesFromState1();
+      historyKnowsThePoll();
       classifier.classify.mockReturnValueOnce({ source: 'LLM' });
       snapshots.update.mockReset();
       snapshots.update.mockResolvedValueOnce(0);
@@ -605,6 +543,7 @@ describe('CompetitorPollImpl', () => {
 
     it('leaves the poll for the sweep when the row cannot be written', async () => {
       pollChangesFromState1();
+      historyKnowsThePoll();
       classifier.classify.mockReturnValueOnce({ source: 'LLM' });
       summaries.create.mockRejectedValueOnce(new Error('database down'));
 
