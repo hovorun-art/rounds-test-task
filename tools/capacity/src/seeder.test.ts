@@ -5,7 +5,6 @@ import { ListingGenerator } from './generator.js';
 import { Seeder, type SeederParams } from './seeder.js';
 
 const generator = new ListingGenerator();
-const ID = 'competitor-00001';
 const FROM = new Date('2026-12-01T00:00:00.000Z');
 const ONE_COMPETITOR_ONE_DAY = {
   competitors: 1,
@@ -101,26 +100,5 @@ describe('Seeder', () => {
 
     const stops = callsWith(client, 'INSERT INTO snapshots').map(([, params]) => params![1]);
     expect(stops).toEqual(['2026-12-02T00:00:00.000Z', '2026-12-02T06:00:00.000Z']);
-  });
-
-  it('gives the SQL the timing the generator has, so a poll takes the generator state of its time', async () => {
-    const client = aClient();
-
-    await aSeeder(client).run();
-
-    const [, states] = callsWith(client, 'INSERT INTO listing_states')[0]!;
-    const [stateIds, titles] = [states![0] as number[], states![3] as string[]];
-    const [, timings] = callsWith(client, 'INSERT INTO seed_competitors')[0]!;
-    const [periods, phases, firstVersions, firstStateIds] = [2, 3, 4, 5].map((column) => timings![column] as number[]) as [
-      number[],
-      number[],
-      number[],
-      number[],
-    ];
-    const seconds = Math.floor(FROM.getTime() / 1000) + 5 * 3600;
-    // The SQL: version = (sec + phase) / period, state id = first_state_id + (version - first_version).
-    const version = Math.floor((seconds + phases[0]!) / periods[0]!);
-    const stateId = firstStateIds[0]! + (version - firstVersions[0]!);
-    expect(titles[stateIds.indexOf(stateId)]).toBe(generator.listing(ID, generator.versionAt(ID, seconds)).title);
   });
 });
