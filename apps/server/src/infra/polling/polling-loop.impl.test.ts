@@ -5,6 +5,7 @@ import { mockDeep, mockReset } from 'vitest-mock-extended';
 import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
 import type { CompetitorPoll, PollCompetitorPollRequest } from '../../domain/polling/competitor-poll.js';
 import type { SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
+import { SpacedRateLimiter } from '../rate/spaced-rate-limiter.js';
 import { PollingLoopImpl } from './polling-loop.impl.js';
 
 const START = new Date('2026-12-01T10:00:00.000Z').getTime();
@@ -42,6 +43,8 @@ const aFinishedPoll = (competitorId: string, startedSecondsBefore: number): Snap
   changed: false,
 });
 
+const aLimiter = (clock: Clock, sleeper: Sleeper) => new SpacedRateLimiter({ clock, sleeper }, { requestsPerSecond: 4 });
+
 describe('PollingLoopImpl', () => {
   const competitors = mockDeep<CompetitorRepository>();
   const snapshots = mockDeep<SnapshotRepository>();
@@ -58,13 +61,13 @@ describe('PollingLoopImpl', () => {
         competitors,
         snapshots,
         poll,
+        limiter: aLimiter(clock, new FakeSleeper(clock)),
         clock,
         sleeper: new FakeSleeper(clock),
         logger,
       },
       {
         intervalSeconds: 900,
-        requestsPerSecond: 4,
         deadlineSeconds: 60,
         stuckMarginSeconds: 30,
       },
@@ -218,8 +221,8 @@ describe('PollingLoopImpl', () => {
       .mockImplementationOnce(advanceClock)
       .mockImplementationOnce(advanceClock);
     loop = new PollingLoopImpl(
-      { competitors, snapshots, poll, clock, sleeper, logger },
-      { intervalSeconds: 900, requestsPerSecond: 4, deadlineSeconds: 60, stuckMarginSeconds: 30 },
+      { competitors, snapshots, poll, limiter: aLimiter(clock, sleeper), clock, sleeper, logger },
+      { intervalSeconds: 900, deadlineSeconds: 60, stuckMarginSeconds: 30 },
     );
     competitors.find.mockResolvedValueOnce(tracked('acme-crm'));
     stubNewest();
@@ -318,11 +321,10 @@ describe('PollingLoopImpl', () => {
     beforeEach(() => {
       mockReset(sleeper);
       loop = new PollingLoopImpl(
-        { competitors, snapshots, poll, clock, sleeper, logger },
+        { competitors, snapshots, poll, limiter: aLimiter(clock, sleeper), clock, sleeper, logger },
         {
           intervalSeconds: 900,
-          requestsPerSecond: 4,
-          deadlineSeconds: 60,
+            deadlineSeconds: 60,
           stuckMarginSeconds: 30,
         },
       );

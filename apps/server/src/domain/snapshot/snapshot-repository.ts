@@ -41,9 +41,18 @@ export type FindSnapshotRepositoryRequest =
       limit?: number;
     }
   | {
-      where: { competitorId: { in: string[] }; status?: SnapshotRecord['status'] };
-      /** The newest match by id of each competitor, in one query whatever the number of competitors. */
+      where: {
+        competitorId: { in: string[] };
+        status?: SnapshotRecord['status'];
+        changed?: true;
+        outcome?: { not: PollOutcome };
+      };
+      /** The newest matches by id of each competitor, in one query whatever the number of competitors. */
       newestPerCompetitor: true;
+      /** Matches per competitor; left out, 1. */
+      limit?: number;
+      /** `asc` reads the oldest matches instead of the newest; left out, `desc`. */
+      direction?: 'asc' | 'desc';
     };
 /** The polls that are not deleted and match. */
 export type FindSnapshotRepositoryResponse = SnapshotRecord[];

@@ -45,15 +45,15 @@ Owns: apps/server/src/infra/summary/{openai-compatible-llm-client,change-prompt-
 
 Owns: apps/server/src/infra/summary/summarizer-loop*.ts, apps/server/src/infra/rate/**, apps/server/src/infra/polling/polling-loop.impl*.ts, apps/server/src/infra/snapshot/snapshot-service.impl*.ts, apps/server/src/infra/competitor/competitor-service.impl*.ts, apps/server/src/app/summary/**, apps/server/src/app/app.module.ts, apps/server/test/e2e/** · Depends on: 2, 3 · Done when: npm run check, then npm run test:e2e in the main agent
 
-- [ ] 4.1 Take the rate spacing and the `429` pause out of `PollingLoopImpl` into a shared limiter class, one instance per loop, with the polling tests green (apps/server/src/infra/rate/, apps/server/src/infra/polling/polling-loop.impl.ts)
-- [ ] 4.2 Test "Usable answer is the summary", "One call covers the whole change", "Retry after a failure", "Timeout is a failure", "Unavailable after the last attempt", "Wrong key is a failure" (apps/server/src/infra/summary/summarizer-loop.impl.test.ts)
-- [ ] 4.3 Test "429 waits as told", "429 in a row pauses all calls", "Cap reached waits for the next day", "Oldest first", "Old change gives up at the cap", "Code-covered change is not given up" (apps/server/src/infra/summary/summarizer-loop.impl.test.ts)
-- [ ] 4.4 Test "Taken again after a crash", "A row that keeps crashing ends", "Removed competitor waits", "Re-added competitor resumes" (apps/server/src/infra/summary/summarizer-loop.impl.test.ts)
-- [ ] 4.5 `SummarizerLoopImpl`: take leased rows for the free slots, classify rows with no source, reserve, call, check, write the policy's outcome while the lease holds, park the queue at the cap, `Promise.allSettled` over the slots (apps/server/src/infra/summary/summarizer-loop.impl.ts)
-- [ ] 4.6 Test "A changed poll carries its summary state", "An LLM summary", "A code summary", "No summary and why", "An unchanged poll has no summary state" (apps/server/src/infra/snapshot/snapshot-service.impl.test.ts) and "The last change of each competitor" (apps/server/src/infra/competitor/competitor-service.impl.test.ts)
-- [ ] 4.7 `SnapshotServiceImpl` maps the summary fields in one read per page; `CompetitorServiceImpl` adds `lastChange` in one read for the list (apps/server/src/infra/snapshot/snapshot-service.impl.ts, apps/server/src/infra/competitor/competitor-service.impl.ts)
-- [ ] 4.8 apps/server/src/app/summary/summary.module.ts: wire every summary class, start and stop the loop with the app; import it in apps/server/src/app/app.module.ts
-- [ ] 4.9 Test "LLM down, polls stored" and "Stored change gets a summary", with the mock LLM's `failNext` (apps/server/test/e2e/llm-change-summary.e2e.test.ts)
+- [x] 4.1 Take the rate spacing and the `429` pause out of `PollingLoopImpl` into a shared limiter class, one instance per loop, with the polling tests green (apps/server/src/infra/rate/, apps/server/src/infra/polling/polling-loop.impl.ts)
+- [x] 4.2 Test "Usable answer is the summary", "One call covers the whole change", "Retry after a failure", "Timeout is a failure", "Unavailable after the last attempt", "Wrong key is a failure" (apps/server/src/infra/summary/summarizer-loop.impl.test.ts)
+- [x] 4.3 Test "429 waits as told", "429 in a row pauses all calls", "Cap reached waits for the next day", "Oldest first", "Old change gives up at the cap", "Code-covered change is not given up" (apps/server/src/infra/summary/summarizer-loop.impl.test.ts)
+- [x] 4.4 Test "Taken again after a crash", "A row that keeps crashing ends", "Removed competitor waits", "Re-added competitor resumes" (apps/server/src/infra/summary/summarizer-loop.impl.test.ts)
+- [x] 4.5 `SummarizerLoopImpl`: take leased rows for the free slots, classify rows with no source, reserve, call, check, write the policy's outcome while the lease holds, park the queue at the cap, `Promise.allSettled` over the slots (apps/server/src/infra/summary/summarizer-loop.impl.ts)
+- [x] 4.6 Test "A changed poll carries its summary state", "An LLM summary", "A code summary", "No summary and why", "An unchanged poll has no summary state" (apps/server/src/infra/snapshot/snapshot-service.impl.test.ts) and "The last change of each competitor" (apps/server/src/infra/competitor/competitor-service.impl.test.ts)
+- [x] 4.7 `SnapshotServiceImpl` maps the summary fields in one read per page; `CompetitorServiceImpl` adds `lastChange` in one read for the list (apps/server/src/infra/snapshot/snapshot-service.impl.ts, apps/server/src/infra/competitor/competitor-service.impl.ts)
+- [x] 4.8 apps/server/src/app/summary/summary.module.ts: wire every summary class, start and stop the loop with the app; import it in apps/server/src/app/app.module.ts
+- [x] 4.9 Test "LLM down, polls stored" and "Stored change gets a summary", with the mock LLM's `failNext` (apps/server/test/e2e/llm-change-summary.e2e.test.ts)
 
 ## 5. Web: summary line and the 24-hour parts
 

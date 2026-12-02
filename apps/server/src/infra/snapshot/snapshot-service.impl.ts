@@ -1,4 +1,4 @@
-import type { Listing, PricePoint, Snapshot } from '@competitor-pulse/contracts';
+import type { ChangeKind, Listing, PricePoint, Snapshot, SummaryStatus } from '@competitor-pulse/contracts';
 import { CompetitorNotTrackedError } from '../../domain/competitor/competitor-errors.js';
 import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
 import type { ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
@@ -10,6 +10,8 @@ import {
 import type {
   CurrentSnapshotServiceRequest,
   CurrentSnapshotServiceResponse,
+  LastChangesSnapshotServiceRequest,
+  LastChangesSnapshotServiceResponse,
   LastPollsSnapshotServiceRequest,
   LastPollsSnapshotServiceResponse,
   ListSnapshotServiceRequest,
@@ -18,11 +20,32 @@ import type {
   PricesSnapshotServiceResponse,
   SnapshotService,
 } from '../../domain/snapshot/snapshot-service.js';
+import type { ChangeClassifier } from '../../domain/summary/change-classifier.js';
+import type { ChangeSummaryRecord, ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
 
 export interface SnapshotServiceImplDeps {
   competitors: CompetitorRepository;
   snapshots: SnapshotRepository;
   states: ListingStateRepository;
+  summaries: ChangeSummaryRepository;
+  classifier: ChangeClassifier;
+}
+
+/** What a changed poll shows of its summary. */
+interface SummaryState {
+  summary: string | null;
+  summaryStatus: SummaryStatus;
+  changes: ChangeKind[] | null;
+}
+
+interface SummaryStateRequest {
+  poll: SnapshotRecord;
+  row: ChangeSummaryRecord;
+  /** The poll it is compared with; null when there is none. */
+  previous: SnapshotRecord | null;
+  /** The changed polls of the competitor, newest first, then its first poll; the polls before `previous` follow it. */
+  history: SnapshotRecord[];
+  listings: Map<number, Listing>;
 }
 
 const PAGE_SIZE = 100;
@@ -45,9 +68,15 @@ export class SnapshotServiceImpl implements SnapshotService {
     const changed = polls.filter((poll) => poll.changed);
     const beforePage = await this.findBeforeChanged(req.competitorId, changed.at(-1));
     const previous = new Map(changed.map((poll, index) => [poll.id, changed[index + 1] ?? beforePage]));
-    const listings = await this.findListings([...polls, ...(beforePage === null ? [] : [beforePage])]);
+    const rows = changed.length === 0 ? [] : await this.d.summaries.find({ where: { snapshotId: { in: changed.map((poll) => poll.id) } } });
+    const rowOf = new Map(rows.map((row) => [row.snapshotId, row]));
+    const history = rows.some((row) => this.writtenByCode(row) && previous.get(row.snapshotId)?.outcome === 'NOT_LISTED')
+      ? await this.findHistory(req.competitorId)
+      : [];
+    const listings = await this.findListings([...polls, ...history, ...(beforePage === null ? [] : [beforePage])]);
     return polls.map((poll): Snapshot => {
       const before = previous.get(poll.id) ?? null;
+      const row = rowOf.get(poll.id);
       return {
         id: poll.id.toString(),
         fetchedAt: poll.fetchedAt!.toISOString(),
@@ -59,9 +88,7 @@ export class SnapshotServiceImpl implements SnapshotService {
           outcome: before.outcome as 'LISTED' | 'NOT_LISTED',
           listing: this.listingOf(before, listings),
         },
-        summary: null,
-        summaryStatus: null,
-        changes: null,
+        ...(row ? this.summaryState({ poll, row, previous: before, history, listings }) : this.noSummary()),
       };
     });
   }
@@ -149,6 +176,55 @@ export class SnapshotServiceImpl implements SnapshotService {
     }));
   }
 
+  /**
+   * The newest changed poll of each competitor with its summary. A summary code wrote needs the poll it is compared
+   * with, and for a return the last listing before the delisting: the three newest changed polls and the first poll
+   * hold them.
+   */
+  async lastChanges(req: LastChangesSnapshotServiceRequest): Promise<LastChangesSnapshotServiceResponse> {
+    if (req.competitorIds.length === 0) {
+      return [];
+    }
+    const changedPolls = await this.d.snapshots.find({
+      where: { competitorId: { in: req.competitorIds }, status: 'POLLED', changed: true },
+      newestPerCompetitor: true,
+      limit: 3,
+    });
+    const historyOf = new Map<string, SnapshotRecord[]>();
+    for (const poll of changedPolls) {
+      historyOf.set(poll.competitorId, [...(historyOf.get(poll.competitorId) ?? []), poll]);
+    }
+    const lasts = [...historyOf.values()].map((history) => history[0]!);
+    if (lasts.length === 0) {
+      return [];
+    }
+    const rows = await this.d.summaries.find({ where: { snapshotId: { in: lasts.map((poll) => poll.id) } } });
+    const rowOf = new Map(rows.map((row) => [row.snapshotId, row]));
+    const byCode = lasts.filter((poll) => this.writtenByCode(rowOf.get(poll.id)!));
+    const firsts =
+      byCode.length === 0
+        ? []
+        : await this.d.snapshots.find({
+            where: { competitorId: { in: byCode.map((poll) => poll.competitorId) }, ...COMPARABLE_POLL },
+            newestPerCompetitor: true,
+            direction: 'asc',
+          });
+    for (const first of firsts) {
+      historyOf.get(first.competitorId)!.push(first);
+    }
+    const listings = await this.findListings(byCode.flatMap((poll) => historyOf.get(poll.competitorId)!));
+    return lasts.map((poll) => {
+      const history = historyOf.get(poll.competitorId)!;
+      return {
+        competitorId: poll.competitorId,
+        lastChange: {
+          fetchedAt: poll.fetchedAt!.toISOString(),
+          ...this.summaryState({ poll, row: rowOf.get(poll.id)!, previous: history[1] ?? null, history, listings }),
+        },
+      };
+    });
+  }
+
   /** The newest finished poll of the competitor, failed ones included. */
   private async findLast(competitorId: string): Promise<SnapshotRecord | null> {
     const [last] = await this.d.snapshots.find({
@@ -205,6 +281,49 @@ export class SnapshotServiceImpl implements SnapshotService {
       where: { competitorId, status: 'POLLED', changed: true },
       order: { by: 'fetchedAt', direction },
     });
+  }
+
+  /** Every changed poll of the competitor, newest first, and its first poll. */
+  private async findHistory(competitorId: string): Promise<SnapshotRecord[]> {
+    const [changed, first] = await Promise.all([this.findChanged(competitorId, 'desc'), this.findFirst(competitorId)]);
+    return first === null ? changed : [...changed, first];
+  }
+
+  private writtenByCode(row: ChangeSummaryRecord): boolean {
+    return row.status === 'DONE' && row.source === 'RULE';
+  }
+
+  private noSummary(): Pick<Snapshot, 'summary' | 'summaryStatus' | 'changes'> {
+    return { summary: null, summaryStatus: null, changes: null };
+  }
+
+  private summaryState(req: SummaryStateRequest): SummaryState {
+    const { row } = req;
+    return {
+      summary: row.status === 'DONE' && row.source === 'LLM' ? row.text : null,
+      summaryStatus: row.status,
+      changes: this.writtenByCode(row) ? this.changeKinds(req) : null,
+    };
+  }
+
+  /** The kinds of a change code wrote: the same classifier, for which every changed text was seen before. */
+  private changeKinds(req: SummaryStateRequest): ChangeKind[] {
+    const { poll, previous, history, listings } = req;
+    const listing = this.listingOf(poll, listings);
+    const returned = previous?.outcome === 'NOT_LISTED';
+    const lastListed = returned
+      ? history.slice(history.findIndex((older) => older.id === previous.id) + 1).find((older) => older.outcome === 'LISTED')
+      : undefined;
+    const classified = this.d.classifier.classify({
+      listing,
+      previous: previous && {
+        outcome: previous.outcome as 'LISTED' | 'NOT_LISTED',
+        listing: this.listingOf(previous, listings),
+      },
+      lastListed: lastListed ? this.listingOf(lastListed, listings) : null,
+      earlier: listing ? [listing] : [],
+    });
+    return classified.source === 'RULE' ? classified.kinds : [];
   }
 
   private async requireTracked(competitorId: string): Promise<void> {

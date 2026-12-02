@@ -25,20 +25,18 @@ import {
   CHANGE_SUMMARY_REPOSITORY,
   type ChangeSummaryRepository,
 } from '../../domain/summary/change-summary-repository.js';
-import type { PrismaClient } from '../../generated/prisma/client.js';
 import { HttpListingSource } from '../../infra/listing/http-listing-source.js';
 import { ListingNormalizerImpl } from '../../infra/listing/listing-normalizer.impl.js';
 import { CompetitorPollImpl } from '../../infra/polling/competitor-poll.impl.js';
 import { PollingLoopImpl } from '../../infra/polling/polling-loop.impl.js';
-import { ChangeClassifierImpl } from '../../infra/summary/change-classifier.impl.js';
 import { NotImplementedPriceParserFallback } from '../../infra/summary/not-implemented-price-parser-fallback.js';
-import { PrismaChangeSummaryRepository } from '../../infra/summary/prisma-change-summary-repository.js';
+import { SpacedRateLimiter } from '../../infra/rate/spaced-rate-limiter.js';
 import { SystemClock } from '../../infra/time/system-clock.js';
 import { TimerSleeper } from '../../infra/time/timer-sleeper.js';
 import { CompetitorRepositoryModule } from '../competitor/competitor-repository.module.js';
-import { PRISMA_CLIENT } from '../database/database.module.js';
 import { SERVER_CONFIG, type ServerConfig } from '../server.config.js';
 import { SnapshotModule } from '../snapshot/snapshot.module.js';
+import { ChangeSummaryRepositoryModule } from '../summary/change-summary-repository.module.js';
 
 export interface RegisterPollingModuleRequest {
   /** Replaces the HTTP listing source (tests). */
@@ -75,7 +73,7 @@ export class PollingModule {
   static register(req: RegisterPollingModuleRequest): DynamicModule {
     return {
       module: PollingModule,
-      imports: [CompetitorRepositoryModule, SnapshotModule],
+      imports: [CompetitorRepositoryModule, SnapshotModule, ChangeSummaryRepositoryModule],
       providers: [
         { provide: POLLING_AUTO_START, useValue: req.autoStart ?? true },
         { provide: CLOCK, useValue: req.clock ?? new SystemClock() },
@@ -83,15 +81,6 @@ export class PollingModule {
         {
           provide: PRICE_PARSER_FALLBACK,
           useFactory: () => new NotImplementedPriceParserFallback(),
-        },
-        {
-          provide: CHANGE_CLASSIFIER,
-          useFactory: () => new ChangeClassifierImpl(),
-        },
-        {
-          provide: CHANGE_SUMMARY_REPOSITORY,
-          inject: [PRISMA_CLIENT],
-          useFactory: (prisma: PrismaClient) => new PrismaChangeSummaryRepository({ prisma }),
         },
         {
           provide: LISTING_NORMALIZER,
@@ -165,10 +154,17 @@ export class PollingModule {
             config: ServerConfig,
           ) =>
             new PollingLoopImpl(
-              { competitors, snapshots, poll, clock, sleeper, logger },
+              {
+                competitors,
+                snapshots,
+                poll,
+                limiter: new SpacedRateLimiter({ clock, sleeper }, { requestsPerSecond: config.SOURCE_REQUESTS_PER_SECOND }),
+                clock,
+                sleeper,
+                logger,
+              },
               {
                 intervalSeconds: config.POLL_INTERVAL_SECONDS,
-                requestsPerSecond: config.SOURCE_REQUESTS_PER_SECOND,
                 deadlineSeconds: config.POLL_DEADLINE_SECONDS,
                 stuckMarginSeconds: config.POLL_STUCK_MARGIN_SECONDS,
               },
