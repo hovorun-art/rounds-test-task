@@ -174,6 +174,22 @@ describe('ListingNormalizerImpl', () => {
       expect(words.hash).toBe(short.hash);
     });
 
+    it.each(['$12/seat/mo', '$12.00 / seat / month', 'USD 12 per seat per month'])(
+      'reads the per-seat price %s as 12 USD a month',
+      (price) => {
+        const { listing } = normalizer.normalize({ raw: aRaw({ price }) });
+
+        expect(listing.price).toEqual({ text: price, amount: 12, currency: 'USD', period: 'MONTH' });
+      },
+    );
+
+    it('gives equal hashes for the formats of one per-seat price', () => {
+      const short = normalizer.normalize({ raw: aRaw({ price: '€8.00/seat/mo' }) });
+      const words = normalizer.normalize({ raw: aRaw({ price: 'EUR 8 per seat per month' }) });
+
+      expect(words.hash).toBe(short.hash);
+    });
+
     it('reads a yearly euro price', () => {
       const { listing } = normalizer.normalize({
         raw: aRaw({ price: '€390/yr' }),
@@ -233,11 +249,11 @@ describe('ListingNormalizerImpl', () => {
 
     it('does not parse a period other than month and year', () => {
       const { listing } = normalizer.normalize({
-        raw: aRaw({ price: '$39/seat/mo' }),
+        raw: aRaw({ price: '$39/week' }),
       });
 
       expect(listing.price).toEqual({
-        text: '$39/seat/mo',
+        text: '$39/week',
         amount: null,
         currency: null,
         period: null,
