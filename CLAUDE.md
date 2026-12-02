@@ -132,7 +132,7 @@ and the next one is a command (`/apply <change>`, `/finish`, a commit...), offer
 next steps as options and run the one the user picks yourself (skills through the Skill tool).
 
 Every question carries its full context, because the user may not have followed the work: what is
-being done and why, what was found, what the choice changes. Use the project's own terms, never
-translated, even when the chat is in another language: name the concrete classes, files, ports,
-endpoints and approaches in English exactly as they are in the code (e.g. "`SnapshotRepository`
-reads by the partition key" rather than a translated paraphrase).
+being done and why, what was found, what the choice changes. Programming terms (repository,
+partition key, migration, endpoint, port, test level...) and the project's entities (`Snapshot`,
+`Competitor`...) stay in English, never translated; concrete classes, files and approaches are named
+exactly as they are in the code. Everything else is in the language of the chat.
