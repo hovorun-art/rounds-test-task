@@ -83,24 +83,25 @@ describe('SnapshotSchema', () => {
     expect(SnapshotSchema.parse(changed)).toEqual(changed);
   });
 
-  it('A changed poll carries an LLM summary', () => {
+  it('An LLM summary', () => {
     const summarized = { ...aSnapshot, changed: true, summary: 'The tagline now stresses speed.', summaryStatus: 'DONE' };
 
     expect(SnapshotSchema.parse(summarized)).toEqual(summarized);
   });
 
-  it('A changed poll carries the kinds code wrote', () => {
+  it('A code summary', () => {
     const summarized = { ...aSnapshot, changed: true, summaryStatus: 'DONE', changes: ['RENAMED', 'PRICE_CHANGED'] };
 
     expect(SnapshotSchema.parse(summarized)).toEqual(summarized);
   });
 
-  it.each([
-    ['PENDING'],
-    ['UNUSABLE'],
-    ['UNAVAILABLE'],
-    ['CAP_REACHED'],
-  ])('A changed poll without a summary carries the status %s', (summaryStatus) => {
+  it('A changed poll carries its summary state', () => {
+    const waiting = { ...aSnapshot, changed: true, summaryStatus: 'PENDING' };
+
+    expect(SnapshotSchema.parse(waiting)).toEqual(waiting);
+  });
+
+  it.each([['UNUSABLE'], ['UNAVAILABLE'], ['CAP_REACHED']])('No summary and why: %s', (summaryStatus) => {
     const waiting = { ...aSnapshot, changed: true, summaryStatus };
 
     expect(SnapshotSchema.parse(waiting)).toEqual(waiting);

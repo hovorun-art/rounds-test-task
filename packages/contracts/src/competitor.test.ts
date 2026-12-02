@@ -54,49 +54,56 @@ describe('AddCompetitorRequestSchema', () => {
 });
 
 describe('CompetitorListSchema', () => {
+  const aCompetitor = (override: Record<string, unknown> = {}) => ({
+    id: 'acme-crm',
+    createdAt: '2026-12-01T10:00:00.000Z',
+    lastPoll: null,
+    lastChange: null,
+    ...override,
+  });
+  const aLastChange = (override: Record<string, unknown> = {}) => ({
+    fetchedAt: '2026-12-01T10:15:00.000Z',
+    summary: null,
+    summaryStatus: 'PENDING',
+    changes: null,
+    ...override,
+  });
+
   it('accepts a list of competitors', () => {
-    const list = [{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null, lastChange: null }];
+    const list = [aCompetitor()];
 
     expect(CompetitorListSchema.parse(list)).toEqual(list);
   });
 
-  it('accepts a competitor with the last change and its summary state', () => {
-    const lastChange = {
-      fetchedAt: '2026-12-01T10:15:00.000Z',
-      summary: 'The tagline now stresses speed.',
-      summaryStatus: 'DONE',
-      changes: null,
-    };
-    const list = [{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null, lastChange }];
+  it('accepts a competitor whose last change has an LLM summary', () => {
+    const lastChange = aLastChange({ summary: 'The tagline now stresses speed.', summaryStatus: 'DONE' });
+    const list = [aCompetitor({ lastChange })];
 
     expect(CompetitorListSchema.parse(list)).toEqual(list);
   });
 
-  it('rejects a last change without a summary status', () => {
-    const lastChange = { fetchedAt: '2026-12-01T10:15:00.000Z', summary: null, changes: null };
+  it('accepts a competitor whose last change was written by code', () => {
+    const lastChange = aLastChange({ summaryStatus: 'DONE', changes: ['RENAMED', 'PRICE_CHANGED'] });
+    const list = [aCompetitor({ lastChange })];
 
-    const result = CompetitorListSchema.safeParse([
-      { id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll: null, lastChange },
-    ]);
+    expect(CompetitorListSchema.parse(list)).toEqual(list);
+  });
 
-    expect(result.error?.issues.map((issue) => issue.path)).toEqual([[0, 'lastChange', 'summaryStatus']]);
+  it('rejects a competitor without a last change', () => {
+    const result = CompetitorListSchema.safeParse([aCompetitor({ lastChange: undefined })]);
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([[0, 'lastChange']]);
   });
 
   it.each([
+    ['no summary', { summary: undefined }, [0, 'lastChange', 'summary']],
+    ['no summary status', { summaryStatus: undefined }, [0, 'lastChange', 'summaryStatus']],
     ['a null summary status', { summaryStatus: null }, [0, 'lastChange', 'summaryStatus']],
+    ['no change kinds', { changes: undefined }, [0, 'lastChange', 'changes']],
     ['an unknown change kind', { changes: ['PRICE_DOUBLED'] }, [0, 'lastChange', 'changes', 0]],
     ['a fetchedAt that is not UTC', { fetchedAt: '2026-12-01T12:15:00+02:00' }, [0, 'lastChange', 'fetchedAt']],
   ])('rejects a last change with %s', (_case, override, path) => {
-    const lastChange = { fetchedAt: '2026-12-01T10:15:00.000Z', summary: null, summaryStatus: 'PENDING', changes: null };
-
-    const result = CompetitorListSchema.safeParse([
-      {
-        id: 'acme-crm',
-        createdAt: '2026-12-01T10:00:00.000Z',
-        lastPoll: null,
-        lastChange: { ...lastChange, ...override },
-      },
-    ]);
+    const result = CompetitorListSchema.safeParse([aCompetitor({ lastChange: aLastChange(override) })]);
 
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([path]);
   });
