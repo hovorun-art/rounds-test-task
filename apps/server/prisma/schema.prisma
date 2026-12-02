@@ -58,7 +58,6 @@ model Snapshot {
 
   // The table is PARTITION BY RANGE (created_at), one partition per UTC day: Postgres needs the key in the primary key.
   @@id([id, createdAt])
-  @@index([competitorId, createdAt])
   @@index([competitorId, fetchedAt])
   @@index([competitorId, id])
   @@index([status])
