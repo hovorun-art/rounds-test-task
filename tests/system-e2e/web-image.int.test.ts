@@ -70,7 +70,7 @@ describe('web image', () => {
     expect(headers.get('x-frame-options')).toBe('DENY');
   });
 
-  it('Page carries the security headers on its assets', async () => {
+  it('Page carries the security headers (assets)', async () => {
     const { headers } = await fetch(`${webUrl}${scriptPath}`);
 
     expect(headers.get('content-security-policy')).toContain("default-src 'self'");

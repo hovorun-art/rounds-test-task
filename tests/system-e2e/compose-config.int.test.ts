@@ -33,6 +33,11 @@ async function resolveCompose(overrides: Record<string, string> = {}, profiles: 
   return JSON.parse(stdout);
 }
 
+/** The configuration the cloud host runs: both Compose files, with the pushed images. */
+function resolveCloudCompose(overrides: Record<string, string> = {}) {
+  return resolveCompose({ ...cloudImages, ...overrides }, [], cloudFiles);
+}
+
 describe('compose config', () => {
   it('Compose defines every service', async () => {
     const compose = await resolveCompose();
@@ -160,7 +165,7 @@ describe('compose config', () => {
   });
 
   it('Cloud services use the registry images', async () => {
-    const { services } = await resolveCompose(cloudImages, [], cloudFiles);
+    const { services } = await resolveCloudCompose();
 
     expect(services).toMatchObject({
       server: { image: `${cloudImages.REGISTRY}/server:abc1234` },
@@ -171,7 +176,7 @@ describe('compose config', () => {
   });
 
   it('Only the web app is published', async () => {
-    const { services } = await resolveCompose(cloudImages, [], cloudFiles);
+    const { services } = await resolveCloudCompose();
 
     expect(services.web.ports).toEqual([expect.objectContaining({ target: 8080, published: '80' })]);
     expect(services.postgres.ports).toBeUndefined();
@@ -181,7 +186,7 @@ describe('compose config', () => {
   });
 
   it('Database survives a redeploy', async () => {
-    const compose = await resolveCompose(cloudImages, [], cloudFiles);
+    const compose = await resolveCloudCompose();
 
     expect(compose.services.postgres.volumes).toEqual([
       expect.objectContaining({ type: 'volume', source: 'postgres-data', target: '/var/lib/postgresql' }),
@@ -197,7 +202,7 @@ describe('compose config', () => {
       LLM_MODEL: 'big-model',
     };
 
-    const { server } = (await resolveCompose({ ...cloudImages, ...overrides }, [], cloudFiles)).services;
+    const { server } = (await resolveCloudCompose(overrides)).services;
 
     expect(server.environment).toMatchObject(overrides);
   });
