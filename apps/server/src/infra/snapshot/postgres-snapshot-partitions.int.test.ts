@@ -81,7 +81,7 @@ describe('PostgresSnapshotPartitions', () => {
       DO $$ DECLARE name text; BEGIN
         FOR name IN SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
           WHERE i.inhparent = 'snapshots'::regclass AND (c.relname LIKE 'snapshots_2026_09_%' OR c.relname LIKE 'snapshots_2030_%')
-        LOOP EXECUTE format('DROP TABLE %I', name); END LOOP;
+        LOOP EXECUTE format('ALTER TABLE snapshots DETACH PARTITION %I', name); EXECUTE format('DROP TABLE %I', name); END LOOP;
       END $$`);
 
   /** Runs `during` while another connection holds the advisory lock the partition changes take. */
@@ -124,7 +124,7 @@ describe('PostgresSnapshotPartitions', () => {
   describe('a lock held by another process', () => {
     it('makes nothing when the lock stays held', async () => {
       await whileTheLockIsHeld(async () => {
-        await expect(partitions.makeDays({ today: at('2030-03-01T10:00:00Z'), daysAhead: 2 })).rejects.toThrow();
+        await expect(partitions.makeDays({ today: at('2030-03-01T10:00:00Z'), daysAhead: 2 })).rejects.toThrow(/lock timeout/);
       });
 
       expect(await partitionNames('snapshots_2030_%')).toEqual([]);
@@ -134,7 +134,7 @@ describe('PostgresSnapshotPartitions', () => {
       await aPoll({ startedAt: '2026-09-02T10:00:00Z' });
 
       await whileTheLockIsHeld(async () => {
-        await expect(partitions.expireDays({ before: END_OF_DAY_2 })).rejects.toThrow();
+        await expect(partitions.expireDays({ before: END_OF_DAY_2 })).rejects.toThrow(/lock timeout/);
       });
 
       expect(await partitionDays()).toEqual(['snapshots_2026_09_02']);
