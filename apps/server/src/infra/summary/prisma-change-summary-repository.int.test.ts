@@ -528,7 +528,6 @@ describe('PrismaChangeSummaryRepository', () => {
         },
         data: {
           status: 'DONE',
-          source: 'LLM',
           text: 'The tagline now stresses speed.',
         },
       });

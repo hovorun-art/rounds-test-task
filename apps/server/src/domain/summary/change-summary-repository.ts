@@ -14,7 +14,7 @@ export interface ChangeSummaryRecord {
   /** What code wrote; empty for an LLM summary. */
   kinds: ChangeKind[];
   /** Who writes the summary: code, or the LLM (an answer or a reused one). */
-  source: SummarySource | null;
+  source: SummarySource;
   status: SummaryStatus;
   /** The LLM's text; only on an `LLM` row that is `DONE`. */
   text: string | null;
@@ -61,7 +61,6 @@ export interface UpdateChangeSummaryRepositoryRequest {
     nextAttemptAt: Date;
   };
   data: {
-    source?: SummarySource;
     status?: SummaryStatus;
     text?: string;
     attempts?: number;

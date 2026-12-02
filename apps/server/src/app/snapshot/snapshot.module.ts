@@ -19,9 +19,6 @@ import { PostgresSnapshotPartitions } from '../../infra/snapshot/postgres-snapsh
 import { PrismaListingStateRepository } from '../../infra/snapshot/prisma-listing-state-repository.js';
 import { PrismaSnapshotRepository } from '../../infra/snapshot/prisma-snapshot-repository.js';
 import { SnapshotServiceImpl } from '../../infra/snapshot/snapshot-service.impl.js';
-import { CHANGE_HISTORY, type ChangeHistory } from '../../domain/summary/change-history.js';
-import { ChangeHistoryImpl } from '../../infra/summary/change-history.impl.js';
-import { CHANGE_CLASSIFIER, type ChangeClassifier } from '../../domain/summary/change-classifier.js';
 import {
   CHANGE_SUMMARY_REPOSITORY,
   type ChangeSummaryRepository,
@@ -81,20 +78,12 @@ export class PartitionLifecycle implements OnApplicationBootstrap, BeforeApplica
     },
     PartitionLifecycle,
     {
-      provide: CHANGE_HISTORY,
-      inject: [SNAPSHOT_REPOSITORY, LISTING_STATE_REPOSITORY, SERVER_CONFIG],
-      useFactory: (snapshots: SnapshotRepository, states: ListingStateRepository, config: ServerConfig) =>
-        new ChangeHistoryImpl({ snapshots, states }, { retentionDays: config.HISTORY_RETENTION_DAYS }),
-    },
-    {
       provide: SNAPSHOT_SERVICE,
       inject: [
         COMPETITOR_REPOSITORY,
         SNAPSHOT_REPOSITORY,
         LISTING_STATE_REPOSITORY,
         CHANGE_SUMMARY_REPOSITORY,
-        CHANGE_CLASSIFIER,
-        CHANGE_HISTORY,
         CLOCK,
         SERVER_CONFIG,
       ],
@@ -103,17 +92,15 @@ export class PartitionLifecycle implements OnApplicationBootstrap, BeforeApplica
         snapshots: SnapshotRepository,
         states: ListingStateRepository,
         summaries: ChangeSummaryRepository,
-        classifier: ChangeClassifier,
-        history: ChangeHistory,
         clock: Clock,
         config: ServerConfig,
       ) =>
         new SnapshotServiceImpl(
-          { competitors, snapshots, states, summaries, classifier, history, clock },
+          { competitors, snapshots, states, summaries, clock },
           { retentionDays: config.HISTORY_RETENTION_DAYS },
         ),
     },
   ],
-  exports: [SNAPSHOT_REPOSITORY, LISTING_STATE_REPOSITORY, CHANGE_HISTORY, SNAPSHOT_SERVICE],
+  exports: [SNAPSHOT_REPOSITORY, LISTING_STATE_REPOSITORY, SNAPSHOT_SERVICE],
 })
 export class SnapshotModule {}

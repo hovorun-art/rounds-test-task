@@ -38,14 +38,14 @@ Owns: apps/server/src/domain/summary/change-classifier.ts, apps/server/src/infra
 
 Owns: apps/server/src/infra/summary/summarizer-loop.impl{,.test}.ts, apps/server/src/app/summary/**, apps/server/src/infra/snapshot/snapshot-service.impl{,.test}.ts, apps/server/src/app/snapshot/snapshot.module.ts, apps/server/src/domain/summary/change-history.ts, apps/server/src/infra/summary/change-history.impl{,.test}.ts, apps/server/src/domain/snapshot/snapshot-repository.ts, apps/server/src/infra/snapshot/prisma-snapshot-repository{,.int.test}.ts, apps/server/test/e2e/** · Depends on: 3 · Done when: npm run check
 
-- [ ] 4.1 Test "Usable answer is the summary" with the prompt built from the row's before and after states, and "Old change gives up at the cap" (summarizer-loop.impl.test.ts)
-- [ ] 4.2 SummarizerLoopImpl: loads the listings by the rows' state ids, age from snapshotCreatedAt; no classification, no history
-- [ ] 4.3 Test "A code summary" and "A reused summary" (snapshot-service.impl.test.ts)
-- [ ] 4.4 SnapshotServiceImpl: list and lastChanges read kinds and text from the summary row; readContexts and changeKinds removed
-- [ ] 4.5 Delete ChangeHistory (domain, impl, test) and the anchors filter of newestPerCompetitor (snapshot-repository.ts, prisma-snapshot-repository.ts and its int test); summary.module.ts and snapshot.module.ts wiring
-- [ ] 4.6 Test "A repeated pair reuses the text", "Reuse at the cap", "A waiting pair is not reused", "No reuse across competitors", "An unusable answer is not reused" (llm-change-summary.e2e.test.ts)
-- [ ] 4.7 The other scenarios of "List the polls of a competitor" keep their existing tests green (snapshot-service.impl.test.ts, competitor-snapshots.e2e.test.ts)
-- [ ] 4.8 Test "LLM down, polls stored" still passes, and the e2e files drop RENAMED and REVERTED cases (llm-change-summary.e2e.test.ts, competitor-snapshots.e2e.test.ts)
+- [x] 4.1 Test "Usable answer is the summary" with the prompt built from the row's before and after states, and "Old change gives up at the cap" (summarizer-loop.impl.test.ts)
+- [x] 4.2 SummarizerLoopImpl: loads the listings by the rows' state ids, age from snapshotCreatedAt; no classification, no history
+- [x] 4.3 Test "A code summary" and "A reused summary" (snapshot-service.impl.test.ts)
+- [x] 4.4 SnapshotServiceImpl: list and lastChanges read kinds and text from the summary row; readContexts and changeKinds removed
+- [x] 4.5 Delete ChangeHistory (domain, impl, test) and the anchors filter of newestPerCompetitor (snapshot-repository.ts, prisma-snapshot-repository.ts and its int test); summary.module.ts and snapshot.module.ts wiring
+- [x] 4.6 Test "A repeated pair reuses the text", "Reuse at the cap", "A waiting pair is not reused", "No reuse across competitors", "An unusable answer is not reused" (llm-change-summary.e2e.test.ts)
+- [x] 4.7 The other scenarios of "List the polls of a competitor" keep their existing tests green (snapshot-service.impl.test.ts, competitor-snapshots.e2e.test.ts)
+- [x] 4.8 Test "LLM down, polls stored" still passes, and the e2e files drop RENAMED and REVERTED cases (llm-change-summary.e2e.test.ts, competitor-snapshots.e2e.test.ts)
 
 ## 5. Web summary lines
 

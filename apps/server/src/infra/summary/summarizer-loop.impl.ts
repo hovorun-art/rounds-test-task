@@ -1,15 +1,10 @@
 import type { Clock, Sleeper } from '@competitor-pulse/kernel';
 import type { Logger } from '@competitor-pulse/service-kit';
 import type { DatabaseTransaction } from '../../domain/database/database-transaction.js';
-import type { SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
-import type { ChangeClassifier } from '../../domain/summary/change-classifier.js';
-import type { ChangeContext, ChangeHistory } from '../../domain/summary/change-history.js';
+import type { Listing } from '@competitor-pulse/contracts';
+import type { ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import type { ChangePromptBuilder } from '../../domain/summary/change-prompt-builder.js';
-import type {
-  ChangeSummaryRecord,
-  ChangeSummaryRepository,
-  SummarySource,
-} from '../../domain/summary/change-summary-repository.js';
+import type { ChangeSummaryRecord, ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
 import type { LlmClient } from '../../domain/summary/llm-client.js';
 import type { LlmDailyBudget } from '../../domain/summary/llm-daily-budget.js';
 import type { SummarizerLoop } from '../../domain/summary/summarizer-loop.js';
@@ -19,9 +14,7 @@ import type { SlotRateLimiter } from '../rate/rate-limiter.js';
 
 export interface SummarizerLoopImplDeps {
   summaries: ChangeSummaryRepository;
-  snapshots: SnapshotRepository;
-  history: ChangeHistory;
-  classifier: ChangeClassifier;
+  states: ListingStateRepository;
   promptBuilder: ChangePromptBuilder;
   llm: LlmClient;
   budget: LlmDailyBudget;
@@ -48,21 +41,20 @@ export interface SummarizerLoopImplParams {
   rateLimitPauseSeconds: number;
 }
 
-/** What the work on one row came to. `text` and `source` are written only when the policy says DONE. */
+/** What the work on one row came to. `text` is written only when the policy says DONE. */
 interface Worked {
   outcome: SummaryOutcome;
-  source: SummarySource | null;
   text?: string;
 }
 
-/** The poll behind a row: when it finished and the listings around it. */
-interface Change extends ChangeContext {
-  polledAt: Date;
+/** The two listings of a row's pair. */
+interface Change {
+  before: Listing | null;
+  after: Listing | null;
 }
 
 /** What `summarize` keeps for the write that follows, even when the work throws. */
 interface Progress {
-  polledAt: Date;
   /** The UTC day of the call reserved for this row; null until one is. */
   reservedDay: Date | null;
 }
@@ -151,12 +143,12 @@ export class SummarizerLoopImpl implements SummarizerLoop {
     this.ticks.add(tick);
   }
 
-  /** Works on a leased row and records how it went; resolves to the outcome kind, null when the row's poll is gone. */
+  /** Works on a leased row and records how it went; resolves to the outcome kind, null when the row's listings are gone. */
   private async summarize(
     row: ChangeSummaryRecord,
-    changes: Promise<Map<bigint, Change>>,
+    changes: Promise<Map<number, Change>>,
   ): Promise<SummaryOutcome['kind'] | null> {
-    const progress: Progress = { polledAt: this.d.clock.now(), reservedDay: null };
+    const progress: Progress = { reservedDay: null };
     let worked: Worked | null;
     try {
       worked = await this.workOn({ row, changes, progress });
@@ -165,7 +157,7 @@ export class SummarizerLoopImpl implements SummarizerLoop {
         message: 'Summary work failed',
         details: { snapshotId: String(row.snapshotId), error: String(error) },
       });
-      worked = { outcome: { kind: 'FAILED' }, source: row.source };
+      worked = { outcome: { kind: 'FAILED' } };
     }
     if (worked === null) {
       return null;
@@ -174,71 +166,64 @@ export class SummarizerLoopImpl implements SummarizerLoop {
     return worked.outcome.kind;
   }
 
-  /** Resolves to null when the poll was deleted with its summary since the take: there is nothing to work on or write. */
+  /** Resolves to null when the row's listings were deleted since the take: there is nothing to work on or write. */
   private async workOn(req: {
     row: ChangeSummaryRecord;
-    changes: Promise<Map<bigint, Change>>;
+    changes: Promise<Map<number, Change>>;
     progress: Progress;
   }): Promise<Worked | null> {
     const { row, progress } = req;
     if (row.attempts > this.p.maxAttempts) {
       this.d.logger.error({ message: 'Summary taken over the attempt limit', details: { id: row.id } });
-      return { outcome: { kind: 'FAILED' }, source: row.source };
+      return { outcome: { kind: 'FAILED' } };
     }
-    const change = (await req.changes).get(row.snapshotId);
+    const change = (await req.changes).get(row.id);
     if (!change) {
       return null;
-    }
-    progress.polledAt = change.polledAt;
-    const classified = row.source === null ? this.d.classifier.classify(change.classify) : null;
-    if (classified?.source === 'RULE') {
-      return { outcome: { kind: 'USABLE' }, source: 'RULE' };
     }
 
     const now = this.d.clock.now();
     const { reserved, day } = await this.d.budget.reserve({ now });
     if (!reserved) {
-      return { outcome: { kind: 'CAP_REACHED' }, source: 'LLM' };
+      return { outcome: { kind: 'CAP_REACHED' } };
     }
     progress.reservedDay = day;
-    const answer = await this.d.llm.complete(this.d.promptBuilder.build({ before: change.before, after: change.listing }));
+    const answer = await this.d.llm.complete(this.d.promptBuilder.build(change));
     if (answer.kind !== 'RATE_LIMITED') {
       this.rateLimitedInARow = 0;
     }
     if (answer.kind === 'FAILED') {
       this.d.logger.error({ message: 'LLM call failed', details: { snapshotId: String(row.snapshotId) } });
-      return { outcome: { kind: 'FAILED' }, source: 'LLM' };
+      return { outcome: { kind: 'FAILED' } };
     }
     if (answer.kind === 'RATE_LIMITED') {
       this.countRateLimited();
-      return { outcome: { kind: 'RATE_LIMITED', retryAfterSeconds: answer.retryAfterSeconds }, source: 'LLM' };
+      return { outcome: { kind: 'RATE_LIMITED', retryAfterSeconds: answer.retryAfterSeconds } };
     }
     const checked = this.d.answerCheck.check({ text: answer.text, cutOff: answer.cutOff });
     if (checked.kind === 'UNUSABLE') {
       this.d.logger.info({ message: 'LLM answer dropped as unusable', details: { snapshotId: String(row.snapshotId) } });
-      return { outcome: { kind: 'UNUSABLE' }, source: 'LLM' };
+      return { outcome: { kind: 'UNUSABLE' } };
     }
-    return { outcome: { kind: 'USABLE' }, source: 'LLM', text: checked.text };
+    return { outcome: { kind: 'USABLE' }, text: checked.text };
   }
 
-  /** The polls behind the rows and their listings, read within the days of the rows: a fixed number of reads. */
-  private async load(rows: ChangeSummaryRecord[]): Promise<Map<bigint, Change>> {
-    if (rows.length === 0) {
+  /** The listings of the rows' pairs, by row id, in one read; a row whose listings are gone is left out. */
+  private async load(rows: ChangeSummaryRecord[]): Promise<Map<number, Change>> {
+    const ids = [...new Set(rows.flatMap((row) => [row.beforeStateId, row.afterStateId]).filter((id) => id !== null))];
+    if (ids.length === 0) {
       return new Map();
     }
-    const startedAt = rows.map((row) => row.snapshotCreatedAt.getTime());
-    const polls = await this.d.snapshots.find({
-      where: {
-        id: { in: rows.map((row) => row.snapshotId) },
-        createdAt: { gte: new Date(Math.min(...startedAt)), lt: new Date(Math.max(...startedAt) + 1) },
-      },
-    });
-    const contexts = await this.d.history.read({
-      changes: polls.map((snapshot) => ({ snapshot, stateId: snapshot.stateId })),
-    });
-    return new Map(
-      polls.map((poll) => [poll.id, { ...contexts.get(poll.id)!, polledAt: poll.fetchedAt ?? poll.createdAt }]),
-    );
+    const listings = new Map((await this.d.states.find({ where: { id: { in: ids } } })).map((state) => [state.id, state.listing]));
+    const listingOf = (id: number | null) => (id === null ? null : listings.get(id));
+    const changes = new Map<number, Change>();
+    for (const row of rows) {
+      const [before, after] = [listingOf(row.beforeStateId), listingOf(row.afterStateId)];
+      if (before !== undefined && after !== undefined) {
+        changes.set(row.id, { before, after });
+      }
+    }
+    return changes;
   }
 
   private countRateLimited(): void {
@@ -256,7 +241,7 @@ export class SummarizerLoopImpl implements SummarizerLoop {
     const decision = this.d.retryPolicy.decide({
       outcome: worked.outcome,
       attempts: row.attempts,
-      polledAt: progress.polledAt,
+      polledAt: row.snapshotCreatedAt,
       now: this.d.clock.now(),
     });
     const callNotCounted = worked.outcome.kind === 'FAILED' || worked.outcome.kind === 'RATE_LIMITED';
@@ -268,7 +253,6 @@ export class SummarizerLoopImpl implements SummarizerLoop {
             status: decision.status,
             attempts: decision.attempts,
             ...(decision.nextAttemptAt && { nextAttemptAt: decision.nextAttemptAt }),
-            ...(worked.source && { source: worked.source }),
             ...(decision.status === 'DONE' && worked.text !== undefined && { text: worked.text }),
           },
         });
