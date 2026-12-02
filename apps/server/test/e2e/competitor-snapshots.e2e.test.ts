@@ -117,7 +117,18 @@ describe('competitor snapshots', () => {
 
       expect(firstPage).toHaveLength(100);
       expect(secondPage).toHaveLength(5);
-      expect(secondPage.map((poll) => poll.fetchedAt)).toEqual(seeded.slice(0, 5).reverse());
+      expect(secondPage.map((poll) => poll.fetchedAt)).toEqual([seeded[4], seeded[3], seeded[2], seeded[1], seeded[0]]);
+    });
+
+    it('Expired polls are not listed', async () => {
+      await server.track('acme-crm');
+      const day = 24 * 60 * 60 * 1000;
+      await server.seedPoll({ competitorId: 'acme-crm', fetchedAt: new Date(Date.now() - 91 * day) });
+      await server.seedPoll({ competitorId: 'acme-crm', fetchedAt: new Date(Date.now() - day) });
+
+      const polls = await server.pollsOf('acme-crm');
+
+      expect(polls).toHaveLength(1);
     });
 
     it('Only changed polls', async () => {
