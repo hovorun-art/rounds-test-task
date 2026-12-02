@@ -152,8 +152,9 @@ describe('listing polling', () => {
 
       await configured.tick();
 
-      // 4 requests a second: 250 ms apart (a timer may fire a millisecond early).
+      // 4 requests a second: 250 ms apart (a timer may fire a millisecond early), well short of 2 a second.
       expect(sentAt[1]! - sentAt[0]!).toBeGreaterThanOrEqual(249);
+      expect(sentAt[1]! - sentAt[0]!).toBeLessThan(450);
     });
 
     it('Polls are stored on any day: the partition job makes the configured days ahead at start', async () => {
