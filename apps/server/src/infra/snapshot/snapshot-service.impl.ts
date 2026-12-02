@@ -42,11 +42,10 @@ export class SnapshotServiceImpl implements SnapshotService {
       order: { by: 'fetchedAt', direction: 'desc' },
       limit: PAGE_SIZE,
     });
-    const previous = new Map<bigint, SnapshotRecord | null>();
-    for (const poll of polls.filter((candidate) => candidate.changed)) {
-      previous.set(poll.id, await this.findPrevious(req.competitorId, poll.id));
-    }
-    const listings = await this.findListings([...polls, ...[...previous.values()].filter((poll) => poll !== null)]);
+    const changed = polls.filter((poll) => poll.changed);
+    const beforePage = await this.findBeforeChanged(req.competitorId, changed.at(-1));
+    const previous = new Map(changed.map((poll, index) => [poll.id, changed[index + 1] ?? beforePage]));
+    const listings = await this.findListings([...polls, ...(beforePage === null ? [] : [beforePage])]);
     return polls.map((poll): Snapshot => {
       const before = previous.get(poll.id) ?? null;
       return {
@@ -134,13 +133,17 @@ export class SnapshotServiceImpl implements SnapshotService {
   }
 
   async lastPolls(req: LastPollsSnapshotServiceRequest): Promise<LastPollsSnapshotServiceResponse> {
-    const polls = await Promise.all(req.competitorIds.map((competitorId) => this.findLast(competitorId)));
-    return polls
-      .filter((poll) => poll !== null)
-      .map((poll) => ({
-        competitorId: poll.competitorId,
-        lastPoll: { fetchedAt: poll.fetchedAt!.toISOString(), outcome: poll.outcome!, failure: poll.failure },
-      }));
+    if (req.competitorIds.length === 0) {
+      return [];
+    }
+    const polls = await this.d.snapshots.find({
+      where: { competitorId: { in: req.competitorIds }, status: 'POLLED' },
+      newestPerCompetitor: true,
+    });
+    return polls.map((poll) => ({
+      competitorId: poll.competitorId,
+      lastPoll: { fetchedAt: poll.fetchedAt!.toISOString(), outcome: poll.outcome!, failure: poll.failure },
+    }));
   }
 
   /** The newest finished poll of the competitor, failed ones included. */
@@ -175,6 +178,23 @@ export class SnapshotServiceImpl implements SnapshotService {
       limit: 1,
     });
     return previous ?? null;
+  }
+
+  /**
+   * What the competitor's listing was before the given changed poll. Only a changed poll changes what a competitor
+   * shows, so it is the changed poll before it or, when there is none, the first poll; the same holds between the
+   * changed polls of a page, which is why one read serves the whole page.
+   */
+  private async findBeforeChanged(competitorId: string, changed?: SnapshotRecord): Promise<SnapshotRecord | null> {
+    if (changed === undefined) {
+      return null;
+    }
+    const [before] = await this.d.snapshots.find({
+      where: { competitorId, status: 'POLLED', changed: true, id: { lt: changed.id } },
+      order: { by: 'id', direction: 'desc' },
+      limit: 1,
+    });
+    return before ?? (await this.findFirst(competitorId));
   }
 
   private findChanged(competitorId: string, direction: 'asc' | 'desc'): Promise<SnapshotRecord[]> {

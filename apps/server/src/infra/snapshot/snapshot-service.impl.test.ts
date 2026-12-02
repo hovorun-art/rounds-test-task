@@ -116,6 +116,7 @@ describe('SnapshotServiceImpl', () => {
     it('carries what was before a changed poll when it was not listed', async () => {
       track('acme-crm');
       snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
+      snapshots.find.mockResolvedValueOnce([]);
       snapshots.find.mockResolvedValueOnce([aPoll(1, { outcome: 'NOT_LISTED' })]);
       states.find.mockResolvedValueOnce([aState(6, aListing('$59/mo', 59))]);
 
@@ -147,6 +148,7 @@ describe('SnapshotServiceImpl', () => {
     it('carries what was before a changed poll', async () => {
       track('acme-crm');
       snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
+      snapshots.find.mockResolvedValueOnce([]);
       snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
       states.find.mockResolvedValueOnce([aState(5, aListing('$49/mo', 49)), aState(6, aListing('$59/mo', 59))]);
 
@@ -156,8 +158,13 @@ describe('SnapshotServiceImpl', () => {
       });
 
       expect(snapshots.find).toHaveBeenNthCalledWith(2, {
-        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' }, id: { lt: 2n } },
+        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true, id: { lt: 2n } },
         order: { by: 'id', direction: 'desc' },
+        limit: 1,
+      });
+      expect(snapshots.find).toHaveBeenNthCalledWith(3, {
+        where: { competitorId: 'acme-crm', status: 'POLLED', outcome: { not: 'FAILED' } },
+        order: { by: 'id', direction: 'asc' },
         limit: 1,
       });
       expect(states.find).toHaveBeenCalledWith({
@@ -167,6 +174,35 @@ describe('SnapshotServiceImpl', () => {
         outcome: 'LISTED',
         listing: aListing('$49/mo', 49),
       });
+    });
+
+    it('reads what was before every changed poll of a page in one query', async () => {
+      track('acme-crm');
+      snapshots.find.mockResolvedValueOnce([
+        aPoll(6, { outcome: 'NOT_LISTED', changed: true }),
+        aPoll(5, { stateId: 8 }),
+        aPoll(4, { stateId: 8, changed: true }),
+        aPoll(3, { outcome: 'FAILED', failure: 'TIMEOUT' }),
+        aPoll(2, { stateId: 7, changed: true }),
+      ]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { outcome: 'NOT_LISTED', changed: true })]);
+      states.find.mockResolvedValueOnce([aState(7, aListing('$49/mo', 49)), aState(8, aListing('$59/mo', 59))]);
+
+      const page = await service.list({ competitorId: 'acme-crm' });
+
+      expect(snapshots.find).toHaveBeenCalledTimes(2);
+      expect(snapshots.find).toHaveBeenNthCalledWith(2, {
+        where: { competitorId: 'acme-crm', status: 'POLLED', changed: true, id: { lt: 2n } },
+        order: { by: 'id', direction: 'desc' },
+        limit: 1,
+      });
+      expect(page.map((poll) => [poll.id, poll.previous])).toEqual([
+        ['6', { outcome: 'LISTED', listing: aListing('$59/mo', 59) }],
+        ['5', null],
+        ['4', { outcome: 'LISTED', listing: aListing('$49/mo', 49) }],
+        ['3', null],
+        ['2', { outcome: 'NOT_LISTED', listing: null }],
+      ]);
     });
   });
 
@@ -550,21 +586,15 @@ describe('SnapshotServiceImpl', () => {
 
     it('gives the newest finished poll of each competitor that has one', async () => {
       snapshots.find.mockResolvedValueOnce([aPoll(2, { outcome: 'FAILED', failure: 'TIMEOUT' })]);
-      snapshots.find.mockResolvedValueOnce([]);
 
       const lastPolls = await service.lastPolls({
         competitorIds: ['acme-crm', 'orbit-hr'],
       });
 
-      expect(snapshots.find).toHaveBeenNthCalledWith(1, {
-        where: { competitorId: 'acme-crm', status: 'POLLED' },
-        order: { by: 'id', direction: 'desc' },
-        limit: 1,
-      });
-      expect(snapshots.find).toHaveBeenNthCalledWith(2, {
-        where: { competitorId: 'orbit-hr', status: 'POLLED' },
-        order: { by: 'id', direction: 'desc' },
-        limit: 1,
+      expect(snapshots.find).toHaveBeenCalledTimes(1);
+      expect(snapshots.find).toHaveBeenCalledWith({
+        where: { competitorId: { in: ['acme-crm', 'orbit-hr'] }, status: 'POLLED' },
+        newestPerCompetitor: true,
       });
       expect(lastPolls).toEqual([
         {
