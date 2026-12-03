@@ -147,13 +147,19 @@ Every decision below is recorded with its reason, the alternative and who made i
   the server's own process, so the system needs no external scheduler, cron service or queue to run.
   *Instead of:* API routes on serverless (Next.js, Lambda) with an outside scheduler: more moving parts and a
   cold start per tick, for a workload that runs all the time.
-- **One backend, split by feature and by layer.** `apps/server` is a monolith with feature folders
-  (competitor, polling, snapshot, summary, llm, quota) in three layers: `domain/` holds only interfaces,
-  `infra/` their implementations (Prisma repositories, HTTP clients), `app/` the controllers and the wiring.
-  ESLint (`eslint-plugin-boundaries`) fails the build on a wrong import. Features call each other only
-  through interfaces, so the poller could become its own service without a rewrite.
-  *Instead of:* separate poller and API services from day one: a second deployable and a network hop for a
-  load one process handles.
+- **A monolith, not microservices.** First for simplicity, and because the load has a hard ceiling: the
+  source allows 5 requests a second in total, and the LLM 2,000 calls a day, so no part of the system has
+  to scale apart from the others. One process with one database means no network calls between parts, no
+  contracts to version between services and one thing to deploy and watch. The price: the features share
+  one database, so they are coupled through it, and the whole system is one failure domain (a crash stops
+  the API and the polling together). The second is softened by keeping all state in PostgreSQL: a poll cut
+  by a crash is finished as failed by the sweep, a summary call cut by a crash is picked up again when its
+  lease ends, and the server is back to work on restart.
+  Inside, `apps/server` is split by feature (competitor, polling, snapshot, summary, llm, quota) and by
+  layer: `domain/` holds only interfaces, `infra/` their implementations (Prisma repositories, HTTP
+  clients), `app/` the controllers and the wiring; ESLint (`eslint-plugin-boundaries`) fails the build on a
+  wrong import. Features call each other only through interfaces with plain data, so the poller or the
+  summarizer can become a service of its own without a rewrite once there is a reason to.
 - **Time, randomness and sleeping are injected ports** (`Clock`, `Random`, `Sleeper` in `packages/kernel`).
   Unit tests run the retry policy, the cap's midnight reset and the rate spacing on a fake clock with no
   real waiting, and `capacity:check` runs the real server on a sped-up clock to cross a UTC midnight in
@@ -164,6 +170,13 @@ Every decision below is recorded with its reason, the alternative and who made i
   setup command. What Prisma cannot express (the day partitions, partial indexes) is added to a migration by
   hand and kept in `prisma/beyond-schema.sql`, which a test compares with the migrated database.
   *Instead of:* a separate migrate container (one more service to order), drizzle or Knex (no gain here).
+- **Migrations are not yet safe for existing data, on purpose.** There is no production data, so a schema
+  change was free to assume what was simplest: `summary_pairs` makes new summary columns required and runs
+  only on an empty database (the deployed one was reset for it, see `docs/deploy.md`). The partitioning
+  migration is the exception: it copies every poll into the new table. Once real data exists, every
+  migration would be written backward-compatible and in steps (add a column, backfill it on the fly, then
+  make it required or drop the old one), each step with a test that migrates a database holding the
+  previous schema's data.
 - **Business rules live in the server, not the database.** No `CHECK` constraints or triggers; formats are
   checked once at the edge by Zod, state rules in the services. Concurrent writes are decided by the
   database without locks in code: the primary key for a double add, a conditional update ("only if
@@ -171,8 +184,18 @@ Every decision below is recorded with its reason, the alternative and who made i
 - **The database is the queue.** A changed poll and its `change_summaries` row are written in one
   transaction, and the summarizer leases due rows with `UPDATE ... WHERE id IN (SELECT ... FOR UPDATE SKIP
   LOCKED)`. A crash frees the row by itself when the lease ends, and two processes never take the same row.
-  *Instead of:* Redis/BullMQ or pg-boss: a second copy of the state the table already holds, and one more
-  service to run.
+  *Instead of:* BullMQ, Kafka or another queue: at a few thousand summaries a day they are overhead, a second
+  copy of the state the table already holds and one more service to run. Where that infrastructure already
+  exists it would be worth using; for this job a work queue with delayed retries (BullMQ, SQS) fits better
+  than Kafka, which is a log without per-message retries or leases.
+- **Locks and shared state in PostgreSQL and in memory, no Redis.** What has to hold across processes (two
+  run side by side during a deploy) is in PostgreSQL: the daily LLM cap is one counter row reserved by a
+  conditional upsert, a summary is taken with a row lease, the midnight partition job runs under an advisory
+  lock, and a poll row is inserted holding its competitor row `FOR SHARE`, so a removal at the same moment is
+  never missed. The schedule and the request rate are in memory, per process. For a system this size Redis
+  would be one more service with nothing to gain. In production, or where Redis is already running, I would
+  move to it what must be shared and fast: the source's request budget across several instances, and the
+  cap counter. The row leases stay in the database, since they belong to the rows they guard.
 - **A change is decided once, when the poll is stored.** The poll records the pair "listing before → listing
   after" and its kind, so the list and the timeline only read it. *Instead of:* classifying at read time
   from the history: it cost about 60 seconds for the list at 6,000 competitors.
