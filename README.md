@@ -348,8 +348,10 @@ Every decision below is recorded with its reason, the alternative and who made i
   summaries (prices, delistings, removals) and reused pairs take a large share without a call; the rest wait
   for the next day's cap and give up after 24 hours with a clear reason, so the queue cannot grow without
   end. *Considered:* pacing the cap per hour so late changes are not starved. Whether this or any other
-  optimization is worth it depends on live data: how often the cap is actually reached, and by how much. If
-  it is reached often, raising the cap itself may be cheaper than the code that works around it.
+  optimization is worth it depends on live data: how often the cap is actually reached, and by how much.
+  Code that shares the cap differently only moves the loss from some changes to others; the real question
+  is whether losing summaries for some changes is acceptable, or the business would rather pay for a
+  higher cap.
 - **Storage:** 432,000 polls a day, about 39 million rows for 90 days. Measured, not estimated:
   `npm run capacity:check` seeds 91 days of generated history for 6,000 competitors, runs the server for 15
   minutes against a fake source at full rate across a UTC midnight, and reports the polling evenness, the
