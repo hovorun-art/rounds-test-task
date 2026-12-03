@@ -15,7 +15,10 @@ export interface PrismaListingStateRepositoryDeps {
   prisma: PrismaClient;
 }
 
-type ListingStateRow = Prisma.ListingStateGetPayload<object>;
+/** The raw source answer is only kept to reprocess history later; no read uses it. */
+const RAW = { raw: true } as const;
+
+type ListingStateRow = Prisma.ListingStateGetPayload<{ omit: typeof RAW }>;
 
 export class PrismaListingStateRepository implements ListingStateRepository {
   constructor(private readonly d: PrismaListingStateRepositoryDeps) {}
@@ -36,6 +39,7 @@ export class PrismaListingStateRepository implements ListingStateRepository {
           pricePeriod: price.period,
           raw: req.raw as Prisma.InputJsonObject,
         },
+        omit: RAW,
       });
       return this.toRecord(row);
     } catch (error) {
@@ -47,13 +51,13 @@ export class PrismaListingStateRepository implements ListingStateRepository {
   }
 
   async find(req: FindListingStateRepositoryRequest): Promise<FindListingStateRepositoryResponse> {
-    const rows = await this.d.prisma.listingState.findMany({ where: req.where });
+    const rows = await this.d.prisma.listingState.findMany({ where: req.where, omit: RAW });
     return rows.map((row) => this.toRecord(row));
   }
 
   /** One statement, so a state marked here is one the cleanup's recheck of used_at keeps. */
   async update(req: UpdateListingStateRepositoryRequest): Promise<UpdateListingStateRepositoryResponse> {
-    const [row] = await this.d.prisma.listingState.updateManyAndReturn({ where: req.where, data: req.data });
+    const [row] = await this.d.prisma.listingState.updateManyAndReturn({ where: req.where, data: req.data, omit: RAW });
     return row ? this.toRecord(row) : null;
   }
 

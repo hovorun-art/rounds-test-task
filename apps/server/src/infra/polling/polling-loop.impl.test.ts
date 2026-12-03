@@ -5,7 +5,7 @@ import { mockDeep, mockReset } from 'vitest-mock-extended';
 import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
 import type { CompetitorPoll } from '../../domain/polling/competitor-poll.js';
 import type { SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
-import type { WaitingRateLimiter } from '../rate/rate-limiter.js';
+import type { WaitingRateLimiter } from '../../domain/quota/rate-limiter.js';
 import { PollingLoopImpl, type PollingLoopImplParams } from './polling-loop.impl.js';
 
 const NOW = new Date('2026-12-01T10:00:00.000Z');
@@ -593,6 +593,29 @@ describe('PollingLoopImpl', () => {
         details: expect.objectContaining({ requestsSent: 2 }),
       });
       await stopAfter(second);
+    });
+
+    it('does not count a slot that started no poll', async () => {
+      loop = aLoop({ reportSeconds: 0 });
+      competitors.find.mockResolvedValueOnce(tracked('acme-crm'));
+      stubNewest();
+      const slot = holdNextAcquire();
+      const firstSleep = holdNextSleep();
+      const secondSleep = holdNextSleep();
+      loop.start();
+      await slot.asked;
+      loop.remove({ competitorId: 'acme-crm' });
+      slot.release();
+      await firstSleep.sleepStarted;
+
+      firstSleep.release();
+      await secondSleep.sleepStarted;
+
+      expect(logger.info).toHaveBeenNthCalledWith(2, {
+        message: 'Polling budget',
+        details: expect.objectContaining({ requestsSent: 0 }),
+      });
+      await stopAfter(secondSleep);
     });
 
     it('reports no overdue seconds for a competitor never polled', async () => {

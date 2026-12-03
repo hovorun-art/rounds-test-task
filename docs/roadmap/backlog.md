@@ -11,7 +11,7 @@ Not a stage of the roadmap: outside the direct priority and the flow, picked onl
 | `parallel-snapshot-reads` | Run the independent database reads of the current listing, the price history and a poll in parallel instead of one after another | | planned |
 | `bounded-current-read` | Read only the newest run of each field for the current listing, not every change in the history | | planned |
 | `due-time-polling` | Let the poller sleep until the next competitor is due instead of reading every competitor each second, once thousands are tracked | | planned |
-| `llm-price-fallback` | Read a price the strict parser cannot read with the LLM, behind the `PriceParserFallback` port | `llm-change-summary` | planned |
+| `llm-price-fallback` | Read a price the strict parser cannot read with the LLM (the normalizer keeps such a price as text today) | `llm-change-summary` | planned |
 | `prompt-word-diff` | Send a word-level diff of long fields instead of the changed span | `llm-change-summary` | planned |
 | `summary-context` | Give the model the previous summary of the competitor as context | `llm-change-summary` | planned |
 | `llm-answer-cache` | Reuse an earlier answer for the same input | `llm-change-summary` | planned |

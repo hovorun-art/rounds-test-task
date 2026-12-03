@@ -21,7 +21,7 @@ describe('ServerConfigSchema', () => {
 
     expect(config).toMatchObject({
       POLL_INTERVAL_SECONDS: 900,
-      SOURCE_REQUESTS_PER_SECOND: 4,
+      SOURCE_REQUESTS_PER_SECOND: 5,
       SOURCE_REQUEST_TIMEOUT_SECONDS: 10,
       POLL_DEADLINE_SECONDS: 120,
       POLL_STUCK_MARGIN_SECONDS: 30,

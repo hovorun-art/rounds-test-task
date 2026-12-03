@@ -4,7 +4,7 @@ import type {
   PauseRateLimiterRequest,
   PauseRateLimiterResponse,
   WaitingRateLimiter,
-} from './rate-limiter.js';
+} from '../../domain/quota/rate-limiter.js';
 
 export interface SpacedRateLimiterDeps {
   clock: Clock;

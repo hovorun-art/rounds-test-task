@@ -66,7 +66,6 @@ model Snapshot {
   @@index([competitorId, createdAt])
   @@index([competitorId, fetchedAt])
   @@index([competitorId, id])
-  @@index([status])
   @@index([stateId])
   @@map("snapshots")
 }
@@ -144,6 +143,8 @@ model ChangeSummary {
   deletedAt         DateTime?      @map("deleted_at")
 
   @@unique([snapshotId, snapshotCreatedAt])
+  /// The expiry of a day deletes its summaries by the poll's start.
+  @@index([snapshotCreatedAt])
   @@index([beforeStateId, afterStateId])
   @@index([afterStateId])
   @@map("change_summaries")

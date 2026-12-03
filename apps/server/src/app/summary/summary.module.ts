@@ -15,17 +15,17 @@ import {
   CHANGE_SUMMARY_REPOSITORY,
   type ChangeSummaryRepository,
 } from '../../domain/summary/change-summary-repository.js';
-import { LLM_CLIENT, type LlmClient } from '../../domain/summary/llm-client.js';
-import { LLM_DAILY_BUDGET, type LlmDailyBudget } from '../../domain/summary/llm-daily-budget.js';
+import { LLM_CLIENT, type LlmClient } from '../../domain/llm/llm-client.js';
+import { LLM_DAILY_BUDGET, type LlmDailyBudget } from '../../domain/quota/llm-daily-budget.js';
 import { SUMMARIZER_LOOP, type SummarizerLoop } from '../../domain/summary/summarizer-loop.js';
 import { SUMMARY_ANSWER_CHECK, type SummaryAnswerCheck } from '../../domain/summary/summary-answer-check.js';
 import { SUMMARY_RETRY_POLICY, type SummaryRetryPolicy } from '../../domain/summary/summary-retry-policy.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
-import { SlidingWindowRateLimiter } from '../../infra/rate/sliding-window-rate-limiter.js';
+import { SlidingWindowRateLimiter } from '../../infra/quota/sliding-window-rate-limiter.js';
 import { SystemRandom } from '../../infra/random/system-random.js';
 import { ChangePromptBuilderImpl } from '../../infra/summary/change-prompt-builder.impl.js';
-import { OpenAiCompatibleLlmClient } from '../../infra/summary/openai-compatible-llm-client.js';
-import { PrismaLlmDailyBudget } from '../../infra/summary/prisma-llm-daily-budget.js';
+import { OpenAiCompatibleLlmClient } from '../../infra/llm/openai-compatible-llm-client.js';
+import { PrismaLlmDailyBudget } from '../../infra/quota/prisma-llm-daily-budget.js';
 import { SummarizerLoopImpl } from '../../infra/summary/summarizer-loop.impl.js';
 import { SummaryAnswerCheckImpl } from '../../infra/summary/summary-answer-check.impl.js';
 import { SummaryRetryPolicyImpl } from '../../infra/summary/summary-retry-policy.impl.js';

@@ -1,7 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { mockDeep } from 'vitest-mock-extended';
-import type { PriceParserFallback } from '../../domain/listing/price-parser-fallback.js';
-import { NotImplementedPriceParserFallback } from '../summary/not-implemented-price-parser-fallback.js';
 import { Sha256ListingHasher } from '@competitor-pulse/kernel';
 import { ListingNormalizerImpl } from './listing-normalizer.impl.js';
 
@@ -19,27 +16,11 @@ describe('ListingNormalizerImpl', () => {
   let normalizer: ListingNormalizerImpl;
 
   beforeEach(() => {
-    normalizer = new ListingNormalizerImpl({
-      priceParserFallback: new NotImplementedPriceParserFallback(),
-      listingHasher,
-    });
+    normalizer = new ListingNormalizerImpl({ listingHasher });
   });
 
   describe('Unread price stays text', () => {
-    it('hands a price the strict parser cannot read to the fallback', () => {
-      const fallback = mockDeep<PriceParserFallback>();
-      fallback.parse.mockImplementationOnce(() => {
-        throw new Error('not implemented');
-      });
-
-      new ListingNormalizerImpl({ priceParserFallback: fallback, listingHasher }).normalize({
-        raw: aRaw({ price: 'Contact sales' }),
-      });
-
-      expect(fallback.parse).toHaveBeenCalledWith({ text: 'Contact sales' });
-    });
-
-    it('keeps the price as its text while the fallback is not implemented', () => {
+    it('keeps a price the strict parser cannot read as its text', () => {
       const { listing } = normalizer.normalize({
         raw: aRaw({ price: 'Contact sales' }),
       });
@@ -50,44 +31,6 @@ describe('ListingNormalizerImpl', () => {
         currency: null,
         period: null,
       });
-    });
-
-    it('takes the price the fallback reads', () => {
-      const fallback = mockDeep<PriceParserFallback>();
-      fallback.parse.mockReturnValueOnce({
-        amount: 99,
-        currency: 'USD',
-        period: 'MONTH',
-      });
-
-      const { listing } = new ListingNormalizerImpl({
-        priceParserFallback: fallback,
-        listingHasher,
-      }).normalize({
-        raw: aRaw({ price: 'about ninety-nine dollars a month' }),
-      });
-
-      expect(listing.price).toEqual({
-        text: 'about ninety-nine dollars a month',
-        amount: 99,
-        currency: 'USD',
-        period: 'MONTH',
-      });
-    });
-
-    it.each([
-      ['a price the strict parser reads', { price: '$39/mo' }],
-      ['a free price', { price: 'Free' }],
-      ['a zero price', { price: '$0/mo' }],
-      ['a missing price', { price: null }],
-    ])('does not ask the fallback for %s', (_case, fields) => {
-      const fallback = mockDeep<PriceParserFallback>();
-
-      new ListingNormalizerImpl({ priceParserFallback: fallback, listingHasher }).normalize({
-        raw: aRaw(fields),
-      });
-
-      expect(fallback.parse).not.toHaveBeenCalled();
     });
   });
 

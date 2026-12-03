@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { CompleteLlmClientRequest, CompleteLlmClientResponse, LlmClient } from '../../domain/summary/llm-client.js';
+import type { CompleteLlmClientRequest, CompleteLlmClientResponse, LlmClient } from '../../domain/llm/llm-client.js';
 
 export interface OpenAiCompatibleLlmClientParams {
   baseUrl: string;
