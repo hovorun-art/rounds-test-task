@@ -65,7 +65,6 @@ interface Change {
   returned: boolean;
 }
 
-
 export class CompetitorPollImpl implements CompetitorPoll {
   private readonly days = new UtcDaysImpl();
   constructor(
@@ -161,8 +160,10 @@ export class CompetitorPollImpl implements CompetitorPoll {
 
   private async listed(snapshot: SnapshotRecord, raw: Record<string, unknown>): Promise<Asked> {
     const { listing, hash } = this.d.normalizer.normalize({ raw });
-    const state = await this.markOrCreateState(snapshot, { competitorId: snapshot.competitorId, hash, listing, raw });
-    const previous = await this.findPrevious(snapshot);
+    const [state, previous] = await Promise.all([
+      this.markOrCreateState(snapshot, { competitorId: snapshot.competitorId, hash, listing, raw }),
+      this.findPrevious(snapshot),
+    ]);
     const changed = previous !== null && (previous.outcome !== 'LISTED' || previous.stateId !== state.id);
     const answer: Answer = { outcome: 'LISTED', failure: null, stateId: state.id, changed };
     if (!changed) {
