@@ -98,6 +98,7 @@ describe('ServerConfigSchema', () => {
       POLL_MAX_IN_FLIGHT: 50,
       POLL_REFRESH_SECONDS: 60,
       POLL_REPORT_SECONDS: 60,
+      PARTIAL_REMOVAL_POLLS: 2,
       HISTORY_RETENTION_DAYS: 90,
       PARTITION_DAYS_AHEAD: 7,
       PARTITION_MAX_ATTEMPTS: 5,
@@ -119,6 +120,7 @@ describe('ServerConfigSchema', () => {
       PARTITION_BACKOFF_SECONDS: '0.5',
       CLOCK_START: '2026-12-01T23:55:00Z',
       CLOCK_SPEED: '10',
+      PARTIAL_REMOVAL_POLLS: '3',
     });
 
     expect(config).toMatchObject({
@@ -131,6 +133,7 @@ describe('ServerConfigSchema', () => {
       PARTITION_BACKOFF_SECONDS: 0.5,
       CLOCK_START: new Date('2026-12-01T23:55:00Z'),
       CLOCK_SPEED: 10,
+      PARTIAL_REMOVAL_POLLS: 3,
     });
   });
 
@@ -138,6 +141,7 @@ describe('ServerConfigSchema', () => {
     ['POLL_MAX_IN_FLIGHT', '0'],
     ['POLL_REFRESH_SECONDS', '0'],
     ['POLL_REPORT_SECONDS', 'often'],
+    ['PARTIAL_REMOVAL_POLLS', '0'],
     ['HISTORY_RETENTION_DAYS', '2.5'],
     ['PARTITION_DAYS_AHEAD', '0'],
     ['PARTITION_MAX_ATTEMPTS', '0'],

@@ -1,5 +1,7 @@
 import { DAY_MS } from '@competitor-pulse/kernel';
 import type {
+  DeleteOldBannersSnapshotPartitionsRequest,
+  DeleteOldBannersSnapshotPartitionsResponse,
   DeleteUnusedStatesSnapshotPartitionsRequest,
   DeleteUnusedStatesSnapshotPartitionsResponse,
   ExpireDaysSnapshotPartitionsRequest,
@@ -82,6 +84,16 @@ export class PostgresSnapshotPartitions implements SnapshotPartitions {
       );
       deleted += batch;
     } while (batch === STATE_BATCH_SIZE);
+    return { deleted };
+  }
+
+  /** One statement: Postgres rechecks last_seen_at on a row a poll marked meanwhile, and keeps it. */
+  async deleteOldBanners(req: DeleteOldBannersSnapshotPartitionsRequest): Promise<DeleteOldBannersSnapshotPartitionsResponse> {
+    const before = req.before.toISOString();
+    const deleted = await this.locked(
+      (transaction) =>
+        transaction.$executeRaw`DELETE FROM banners WHERE last_seen_at < (${before}::timestamptz AT TIME ZONE 'UTC')`,
+    );
     return { deleted };
   }
 

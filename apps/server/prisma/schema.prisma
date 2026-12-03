@@ -14,6 +14,7 @@ model Competitor {
   deletedAt DateTime?      @map("deleted_at")
   states    ListingState[]
   snapshots Snapshot[]
+  banners   Banner[]
 
   @@map("competitors")
 }
@@ -56,6 +57,8 @@ model Snapshot {
   stateId      Int?           @map("state_id")
   state        ListingState?  @relation(fields: [stateId], references: [id], onDelete: Restrict)
   changed      Boolean?
+  /// The listing fields the source's answer lacked (missing, empty or null). Empty unless the poll is listed.
+  missing      ListingField[] @default([])
   summary      ChangeSummary?
   createdAt    DateTime       @default(now()) @map("created_at")
   updatedAt    DateTime       @updatedAt @map("updated_at")
@@ -68,6 +71,13 @@ model Snapshot {
   @@index([competitorId, id])
   @@index([stateId])
   @@map("snapshots")
+}
+
+enum ListingField {
+  TITLE
+  TAGLINE
+  DESCRIPTION
+  PRICE
 }
 
 enum PollStatus {
@@ -159,4 +169,23 @@ model LlmUsage {
   deletedAt DateTime? @map("deleted_at")
 
   @@map("llm_usage")
+}
+
+/// A promo banner a competitor showed; one row per distinct text, apart from its listing.
+model Banner {
+  id           Int        @id @default(autoincrement())
+  competitorId String     @map("competitor_id")
+  competitor   Competitor @relation(fields: [competitorId], references: [id], onDelete: Restrict)
+  /// Normalized like listing text: HTML decoded, spaces collapsed, trimmed.
+  text         String
+  /// The start of the last listed poll whose answer showed it.
+  lastSeenAt   DateTime   @map("last_seen_at")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  deletedAt    DateTime?  @map("deleted_at")
+
+  @@unique([competitorId, text])
+  /// The midnight run deletes the banners last seen before the retention.
+  @@index([lastSeenAt])
+  @@map("banners")
 }

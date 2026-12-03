@@ -5,7 +5,7 @@ export interface PartitionJob {
   /** Stops waiting and resolves when the run in progress is over. */
   stop(): Promise<void>;
   /**
-   * One run: makes the missing days ahead, deletes the expired days and the listing states nothing uses. A failed run
+   * One run: makes the missing days ahead, deletes the expired days, the listing states nothing uses and the banners last seen before the retention. A failed run
    * is retried after a growing pause up to the configured attempts; the last failure is logged, not thrown.
    */
   run(): Promise<void>;

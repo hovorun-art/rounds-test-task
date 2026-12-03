@@ -14,6 +14,7 @@ const aSnapshot = {
   outcome: 'LISTED',
   changed: false,
   listing: aListing,
+  missing: [],
   failure: null,
   previous: null,
   summary: null,
@@ -69,6 +70,18 @@ describe('SnapshotSchema', () => {
     };
 
     expect(SnapshotSchema.parse({ ...aSnapshot, listing }).listing).toEqual(listing);
+  });
+
+  it('A poll carries the fields its answer lacked', () => {
+    const partial = { ...aSnapshot, missing: ['TITLE', 'TAGLINE', 'DESCRIPTION', 'PRICE'] };
+
+    expect(SnapshotSchema.parse(partial)).toEqual(partial);
+  });
+
+  it('refuses a lacking field that is not a listing field', () => {
+    const result = SnapshotSchema.safeParse({ ...aSnapshot, missing: ['PROMO_BANNER'] });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['missing', 0]]);
   });
 
   it('A failed poll carries its reason', () => {
@@ -127,6 +140,8 @@ describe('SnapshotSchema', () => {
     ['a poll without a summary', { summary: undefined }, ['summary']],
     ['a poll without a summary status', { summaryStatus: undefined }, ['summaryStatus']],
     ['a poll without its change kinds', { changes: undefined }, ['changes']],
+    ['a poll without its missing fields', { missing: undefined }, ['missing']],
+    ['null missing fields', { missing: null }, ['missing']],
     ['a previous poll that failed', { previous: { outcome: 'FAILED', listing: null } }, ['previous', 'outcome']],
     [
       'a weekly price',

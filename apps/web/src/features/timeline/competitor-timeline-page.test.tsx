@@ -36,6 +36,7 @@ function aPoll(fetchedAt: string, overrides: Partial<Snapshot> = {}): Snapshot {
     outcome: 'LISTED',
     changed: false,
     listing: aListing(),
+    missing: [],
     failure: null,
     previous: null,
     summary: null,
@@ -371,6 +372,84 @@ describe('CompetitorTimelinePage', () => {
 
       expect(await screen.findByRole('button', { name: /1 earlier poll, same listing/ })).toBeInTheDocument();
     });
+  });
+
+  it('A kept field is named', async () => {
+    serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z', { missing: ['TAGLINE'] })] });
+
+    renderTimeline();
+
+    const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
+    expect(card).toHaveTextContent('Acme CRM — Simple CRM for small teams');
+    expect(within(card).getByText('tagline missing from the answer, kept from the previous poll')).toBeInTheDocument();
+  });
+
+  it('A lacking field with no value is named', async () => {
+    serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z', { missing: ['TAGLINE'], listing: aListing({ tagline: null }) })] });
+
+    renderTimeline();
+
+    const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
+    expect(within(card).getByText('tagline missing from the answer')).toBeInTheDocument();
+  });
+
+  it('Each lacking field is named on its own line', async () => {
+    serveTimeline({
+      polls: [
+        aPoll('2026-03-05T10:16:00.000Z', {
+          missing: ['TITLE', 'DESCRIPTION', 'PRICE'],
+          listing: aListing({ description: null }),
+        }),
+      ],
+    });
+
+    renderTimeline();
+
+    const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
+    expect(within(card).getByText('title missing from the answer, kept from the previous poll')).toBeInTheDocument();
+    expect(within(card).getByText('description missing from the answer')).toBeInTheDocument();
+    expect(within(card).getByText('price missing from the answer, kept from the previous poll')).toBeInTheDocument();
+  });
+
+  it('A lacking price with no value is named', async () => {
+    serveTimeline({
+      polls: [aPoll('2026-03-05T10:16:00.000Z', { missing: ['PRICE'], listing: aListing({ price: NO_PRICE }) })],
+    });
+
+    renderTimeline();
+
+    const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
+    expect(within(card).getByText('price missing from the answer')).toBeInTheDocument();
+  });
+
+  it('A removal after lacking polls', async () => {
+    serveTimeline({
+      polls: [{ ...aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ tagline: null })), missing: ['TAGLINE'] }],
+    });
+
+    renderTimeline();
+
+    const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+    expect(within(change).getByText('Simple CRM for small teams').tagName).toBe('DEL');
+    expect(within(change).getByText('tagline missing from the answer')).toBeInTheDocument();
+  });
+
+  it('Lacking fields do not break the fold', async () => {
+    serveTimeline({
+      polls: [
+        aPoll('2026-03-05T10:16:00.000Z'),
+        aPoll('2026-03-05T09:16:00.000Z', { missing: ['TAGLINE'] }),
+        aPoll('2026-03-05T08:16:00.000Z'),
+      ],
+    });
+
+    renderTimeline();
+
+    await userEvent.click(await screen.findByRole('button', { name: /2 earlier polls, same listing/ }));
+
+    const row = (await pollRows())[0]!;
+    expect(within(row).getByText('Mar 5, 09:16')).toHaveTextContent('tagline missing from the answer, kept from the previous poll');
+    expect(within(row).getByText('Mar 5, 08:16')).not.toHaveTextContent('missing');
   });
 
   it('A single unchanged poll has no fold', async () => {

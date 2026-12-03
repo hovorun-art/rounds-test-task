@@ -35,7 +35,8 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
       WHERE c.id = ${req.competitorId} AND c.deleted_at IS NULL
       FOR SHARE OF c
       RETURNING id, competitor_id AS "competitorId", status::text AS status, created_at AS "createdAt",
-        fetched_at AS "fetchedAt", outcome::text AS outcome, failure::text AS failure, state_id AS "stateId", changed`;
+        fetched_at AS "fetchedAt", outcome::text AS outcome, failure::text AS failure, state_id AS "stateId", changed,
+        missing::text[] AS missing`;
     return rows[0] ?? null;
   }
 
@@ -81,7 +82,7 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
       CROSS JOIN LATERAL (
         SELECT s.id, s.competitor_id AS "competitorId", s.status::text AS status, s.created_at AS "createdAt",
           s.fetched_at AS "fetchedAt", s.outcome::text AS outcome, s.failure::text AS failure,
-          s.state_id AS "stateId", s.changed
+          s.state_id AS "stateId", s.changed, s.missing::text[] AS missing
         FROM snapshots s
         WHERE s.competitor_id = competitor.id AND s.deleted_at IS NULL ${startedSince} ${status} ${changed}
         ORDER BY s.created_at DESC
@@ -105,6 +106,7 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
       failure: row.failure,
       stateId: row.stateId,
       changed: row.changed,
+      missing: row.missing,
     };
   }
 }

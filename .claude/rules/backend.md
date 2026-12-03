@@ -136,8 +136,9 @@ express that. Only for it, and for the summaries tied to it, these rules give wa
   same moment is never missed, and no extra query or transaction is spent on it. One more exception to "no hand-written
   SQL" and to plain `create`.
 - A partitions adapter (`SnapshotPartitions`, `infra/snapshot/`) runs the partition DDL (make a day, detach and drop
-  an expired day) and hard-deletes an expired day's summaries, polls and the listing states no kept poll uses, by raw SQL
-  under a Postgres advisory lock that only one server process holds. Nothing else deletes a row.
+  an expired day) and hard-deletes an expired day's summaries, polls and the listing states no kept poll uses, and the
+  banners last seen before the retention, by raw SQL under a Postgres advisory lock that only one server process holds.
+  Nothing else deletes a row.
 - `snapshots.created_at` is the poll's start and the partition clock: retention is by the age of the row, and every
   read of many polls names a `created_at` bound so it touches only the days it needs. `change_summaries` keeps a copy
   of it (`snapshot_created_at`) because a foreign key to a partitioned table holds the partition key.

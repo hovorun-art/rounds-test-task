@@ -7,7 +7,7 @@ import {
   Module,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
-import { COMPETITOR_REPOSITORY, type CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
+import { TRACKED_COMPETITOR, type TrackedCompetitor } from '../../domain/competitor/tracked-competitor.js';
 import { LISTING_STATE_REPOSITORY, type ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import { SNAPSHOT_REPOSITORY, type SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
 import { PARTITION_JOB, type PartitionJob } from '../../domain/snapshot/partition-job.js';
@@ -80,7 +80,7 @@ export class PartitionLifecycle implements OnApplicationBootstrap, BeforeApplica
     {
       provide: SNAPSHOT_SERVICE,
       inject: [
-        COMPETITOR_REPOSITORY,
+        TRACKED_COMPETITOR,
         SNAPSHOT_REPOSITORY,
         LISTING_STATE_REPOSITORY,
         CHANGE_SUMMARY_REPOSITORY,
@@ -88,7 +88,7 @@ export class PartitionLifecycle implements OnApplicationBootstrap, BeforeApplica
         SERVER_CONFIG,
       ],
       useFactory: (
-        competitors: CompetitorRepository,
+        tracked: TrackedCompetitor,
         snapshots: SnapshotRepository,
         states: ListingStateRepository,
         summaries: ChangeSummaryRepository,
@@ -96,7 +96,7 @@ export class PartitionLifecycle implements OnApplicationBootstrap, BeforeApplica
         config: ServerConfig,
       ) =>
         new SnapshotServiceImpl(
-          { competitors, snapshots, states, summaries, clock },
+          { tracked, snapshots, states, summaries, clock },
           { retentionDays: config.HISTORY_RETENTION_DAYS },
         ),
     },
