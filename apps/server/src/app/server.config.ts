@@ -13,7 +13,7 @@ export const ServerConfigSchema = z
     LLM_MODEL: z.string().min(1),
     PORT: z.coerce.number().int().positive().default(3000),
     POLL_INTERVAL_SECONDS: positiveNumber(900),
-    SOURCE_REQUESTS_PER_SECOND: positiveNumber(4),
+    SOURCE_REQUESTS_PER_SECOND: positiveNumber(5),
     SOURCE_REQUEST_TIMEOUT_SECONDS: positiveNumber(10),
     POLL_DEADLINE_SECONDS: positiveNumber(120),
     POLL_STUCK_MARGIN_SECONDS: positiveNumber(30),
