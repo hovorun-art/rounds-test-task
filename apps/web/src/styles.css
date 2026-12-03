@@ -744,6 +744,9 @@ a:focus-visible,
   gap: 2px 10px;
   font-size: 13px;
 }
+.now-banner-meta {
+  font-size: 12px;
+}
 .now-since {
   white-space: nowrap;
 }

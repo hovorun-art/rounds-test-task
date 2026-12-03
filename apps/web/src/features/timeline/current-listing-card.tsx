@@ -115,12 +115,12 @@ function Banners({ id }: { id: string }) {
             {data.map((banner) => (
               <li key={banner.text} className="now-banner">
                 <span>{banner.text}</span>
-                <span className="muted small">{t('timeline.banners.lastSeen', { time: formatDayTime(banner.lastSeenAt) })}</span>
+                <span className="muted now-banner-meta">{t('timeline.banners.lastSeen', { time: formatDayTime(banner.lastSeenAt) })}</span>
               </li>
             ))}
           </ul>
         )}
-        <span className="muted small">{t('timeline.banners.note')}</span>
+        <span className="muted now-banner-meta">{t('timeline.banners.note')}</span>
       </dd>
     </div>
   );
