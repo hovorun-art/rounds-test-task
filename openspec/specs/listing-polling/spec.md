@@ -94,7 +94,7 @@ The server SHALL finish a poll still in progress past its configured deadline pl
 - **THEN** the poll stays failed with reason `INTERRUPTED`
 
 ### Requirement: Normalize the fields that matter
-The server SHALL compare and keep title, tagline, description and price after trimming, collapsing whitespace and decoding HTML entities, SHALL read a price as amount, currency and period (month or year), a free price as amount 0, and keep a price it cannot read as text only, and SHALL ignore every other field.
+The server SHALL compare and keep title, tagline, description and price after trimming, collapsing whitespace and decoding HTML entities, SHALL read a price as amount, currency and period (month or year), a free price as amount 0, and keep a price it cannot read as text only, and SHALL ignore every other field when it compares two answers (`promoBanner` is kept as a banner of the competitor, apart from the listing).
 
 #### Scenario: Whitespace and entities do not matter
 - **WHEN** one answer has the title `Acme &amp; Co` and the next `  Acme   & Co `
@@ -117,7 +117,7 @@ The server SHALL compare and keep title, tagline, description and price after tr
 - **THEN** the second poll is not changed
 
 ### Requirement: Mark changed polls
-A finished poll SHALL be changed when its title, tagline, description or price differs from the last listed or not-listed poll before it, or when the competitor went from listed to not listed or back; a missing, empty or `null` field counts as removed, and the first poll and failed polls SHALL never be changed.
+A finished poll SHALL be changed when its title, tagline, description or price differs from the last listed or not-listed poll before it, or when the competitor went from listed to not listed or back; a field the answer lacks (missing, empty or `null`) keeps its value from the last listed poll until the configured number of listed polls in a row lack it, then counts as removed, and the first poll and failed polls SHALL never be changed.
 
 #### Scenario: A field change is a change
 - **WHEN** the tagline of `acme-crm` differs from its last listing
@@ -127,9 +127,41 @@ A finished poll SHALL be changed when its title, tagline, description or price d
 - **WHEN** the listing equals the last listing after normalization
 - **THEN** the poll is not changed
 
+#### Scenario: A lacking field is kept
+- **WHEN** an answer has no `tagline`, the rest equals the last listing, and the last listed poll had tagline `Sell more`
+- **THEN** the poll is not changed and its listing has tagline `Sell more`
+
+#### Scenario: A lacking field with a real change
+- **WHEN** an answer has an empty `tagline` and price `$59/mo`, and the last listed poll had tagline `Sell more` and price `$49/mo`
+- **THEN** the poll is changed, its listing has tagline `Sell more` and price `$59/mo`, and its change is the price only
+
 #### Scenario: A missing field is a change
-- **WHEN** an answer has no `tagline` and the last listing had one
-- **THEN** the poll is changed and shows no tagline
+- **WHEN** the configured count is 2 and two listed polls in a row answer `tagline` `null` after a poll with tagline `Sell more`
+- **THEN** the first of them is not changed and keeps `Sell more`, and the second is changed and shows no tagline
+
+#### Scenario: A field back after one lacking poll
+- **WHEN** a poll lacks the tagline and the next poll answers the same tagline as before
+- **THEN** neither poll is changed
+
+#### Scenario: A lacking field already empty
+- **WHEN** an answer has no `tagline` and the last listed poll had none either
+- **THEN** the poll is not changed
+
+#### Scenario: A lacking field on the first poll
+- **WHEN** the first poll of a competitor answers with no `tagline`
+- **THEN** the poll is not changed and its listing has no tagline
+
+#### Scenario: A lacking field across a delisting
+- **WHEN** a poll with tagline `Sell more`, then a `404`, then a listed answer with no `tagline` and the rest the same
+- **THEN** the last poll is changed (back to listed) and its listing has tagline `Sell more`
+
+#### Scenario: The run counts listed polls only
+- **WHEN** the configured count is 2 and a listed poll lacks the tagline, then a poll answers `404`, then a poll fails, then a listed poll lacks the tagline
+- **THEN** the last poll shows no tagline
+
+#### Scenario: A poll records what its answer lacked
+- **WHEN** a listed answer has no `tagline` and an empty `price`
+- **THEN** the poll's `missing` is `["TAGLINE", "PRICE"]`, and it is `[]` for a whole answer, a not-listed poll and a failed poll
 
 #### Scenario: Delisted and back are changes
 - **WHEN** a listed competitor answers `404`, and later answers a listing again
@@ -162,7 +194,7 @@ The server SHALL log every configured report period the requests it sent of its 
 - **THEN** one log entry holds the requests sent, the budget, the cycle time and the most overdue competitor
 
 ### Requirement: Keep polls for the retention
-The server SHALL keep every poll for at least the configured retention in days and, at start and every UTC midnight, SHALL delete the polls of each UTC day older than the retention, with their summaries and the listing states that no poll found or compared with within the retention and no kept poll or summary uses, retrying a failed run after a growing pause up to the configured number of attempts.
+The server SHALL keep every poll for at least the configured retention in days and, at start and every UTC midnight, SHALL delete the polls of each UTC day older than the retention, with their summaries and the listing states that no poll found or compared with within the retention and no kept poll or summary uses, and the banners last seen before the retention, retrying a failed run after a growing pause up to the configured number of attempts.
 
 #### Scenario: An expired day is deleted at midnight
 - **WHEN** a UTC midnight passes and the polls of one day became older than the retention
@@ -199,3 +231,11 @@ The server SHALL keep every poll for at least the configured retention in days a
 #### Scenario: A listing a summary compares with is kept
 - **WHEN** the only kept use of a listing state is as the listing before of a kept changed poll
 - **THEN** it is kept after the next midnight
+
+#### Scenario: Old banners are deleted
+- **WHEN** a UTC midnight passes and the banner `Black Friday` of `acme-crm` was last seen before the retention
+- **THEN** it is deleted, and a later listed answer with `Black Friday` keeps it again as a new banner
+
+#### Scenario: Banners seen within the retention are kept
+- **WHEN** a banner was last seen within the retention, or a poll marks it seen while the midnight run deletes old banners
+- **THEN** it is kept after that run

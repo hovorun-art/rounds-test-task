@@ -1,0 +1,11 @@
+{
+  "kind": {
+    "PRICE_CHANGED": "Price changed from {{from}} to {{to}}.",
+    "DELISTED": "No longer listed (404).",
+    "BACK": "Listed again.",
+    "NOW_LISTED": "Now listed.",
+    "TAGLINE_REMOVED": "Tagline removed.",
+    "DESCRIPTION_REMOVED": "Description removed."
+  },
+  "noPrice": "no price"
+}

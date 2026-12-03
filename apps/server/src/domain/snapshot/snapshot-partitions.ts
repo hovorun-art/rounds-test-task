@@ -26,6 +26,14 @@ export interface DeleteUnusedStatesSnapshotPartitionsResponse {
   deleted: number;
 }
 
+export interface DeleteOldBannersSnapshotPartitionsRequest {
+  /** The banners last seen before this time are deleted. */
+  before: Date;
+}
+export interface DeleteOldBannersSnapshotPartitionsResponse {
+  deleted: number;
+}
+
 /**
  * The day partitions of the polls and what goes with an expired day. Every method holds the one lock that only one
  * server process has, and a lock it cannot get in a short time fails with an error.
@@ -39,6 +47,8 @@ export interface SnapshotPartitions {
   deleteUnusedStates(
     req: DeleteUnusedStatesSnapshotPartitionsRequest,
   ): Promise<DeleteUnusedStatesSnapshotPartitionsResponse>;
+  /** Deletes the banners last seen before `before`; a banner a poll marks seen meanwhile is kept. */
+  deleteOldBanners(req: DeleteOldBannersSnapshotPartitionsRequest): Promise<DeleteOldBannersSnapshotPartitionsResponse>;
 }
 
 export const SNAPSHOT_PARTITIONS = Symbol('SnapshotPartitions');

@@ -29,6 +29,16 @@ function aListing(overrides: Partial<Listing> = {}): Listing {
 }
 
 /** A finished poll at the given time, listed and unchanged unless overridden. */
+/** The top-level copy of a poll's listing fields, as the server sends it. */
+function flatFields(listing: Listing | null) {
+  return {
+    title: listing?.title ?? null,
+    tagline: listing?.tagline ?? null,
+    price: listing?.price.text ?? null,
+    description: listing?.description ?? null,
+  };
+}
+
 function aPoll(fetchedAt: string, overrides: Partial<Snapshot> = {}): Snapshot {
   return {
     id: fetchedAt,
@@ -36,12 +46,15 @@ function aPoll(fetchedAt: string, overrides: Partial<Snapshot> = {}): Snapshot {
     outcome: 'LISTED',
     changed: false,
     listing: aListing(),
+    missing: [],
     failure: null,
     previous: null,
     summary: null,
+    summarySource: null,
     summaryStatus: null,
     changes: null,
     ...overrides,
+    ...flatFields(overrides.listing === undefined ? aListing() : overrides.listing),
   };
 }
 
@@ -373,6 +386,84 @@ describe('CompetitorTimelinePage', () => {
     });
   });
 
+  it('A kept field is named', async () => {
+    serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z', { missing: ['TAGLINE'] })] });
+
+    renderTimeline();
+
+    const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
+    expect(card).toHaveTextContent('Acme CRM — Simple CRM for small teams');
+    expect(within(card).getByText('tagline missing from the answer, kept from the previous poll')).toBeInTheDocument();
+  });
+
+  it('A lacking field with no value is named', async () => {
+    serveTimeline({ polls: [aPoll('2026-03-05T10:16:00.000Z', { missing: ['TAGLINE'], listing: aListing({ tagline: null }) })] });
+
+    renderTimeline();
+
+    const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
+    expect(within(card).getByText('tagline missing from the answer')).toBeInTheDocument();
+  });
+
+  it('Each lacking field is named on its own line', async () => {
+    serveTimeline({
+      polls: [
+        aPoll('2026-03-05T10:16:00.000Z', {
+          missing: ['TITLE', 'DESCRIPTION', 'PRICE'],
+          listing: aListing({ description: null }),
+        }),
+      ],
+    });
+
+    renderTimeline();
+
+    const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
+    expect(within(card).getByText('title missing from the answer, kept from the previous poll')).toBeInTheDocument();
+    expect(within(card).getByText('description missing from the answer')).toBeInTheDocument();
+    expect(within(card).getByText('price missing from the answer, kept from the previous poll')).toBeInTheDocument();
+  });
+
+  it('A lacking price with no value is named', async () => {
+    serveTimeline({
+      polls: [aPoll('2026-03-05T10:16:00.000Z', { missing: ['PRICE'], listing: aListing({ price: NO_PRICE }) })],
+    });
+
+    renderTimeline();
+
+    const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
+    expect(within(card).getByText('price missing from the answer')).toBeInTheDocument();
+  });
+
+  it('A removal after lacking polls', async () => {
+    serveTimeline({
+      polls: [{ ...aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ tagline: null })), missing: ['TAGLINE'] }],
+    });
+
+    renderTimeline();
+
+    const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+    expect(within(change).getByText('Simple CRM for small teams').tagName).toBe('DEL');
+    expect(within(change).getByText('tagline missing from the answer')).toBeInTheDocument();
+  });
+
+  it('Lacking fields do not break the fold', async () => {
+    serveTimeline({
+      polls: [
+        aPoll('2026-03-05T10:16:00.000Z'),
+        aPoll('2026-03-05T09:16:00.000Z', { missing: ['TAGLINE'] }),
+        aPoll('2026-03-05T08:16:00.000Z'),
+      ],
+    });
+
+    renderTimeline();
+
+    await userEvent.click(await screen.findByRole('button', { name: /2 earlier polls, same listing/ }));
+
+    const row = (await pollRows())[0]!;
+    expect(within(row).getByText('Mar 5, 09:16')).toHaveTextContent('tagline missing from the answer, kept from the previous poll');
+    expect(within(row).getByText('Mar 5, 08:16')).not.toHaveTextContent('missing');
+  });
+
   it('A single unchanged poll has no fold', async () => {
     serveTimeline({
       polls: [
@@ -503,10 +594,10 @@ describe('CompetitorTimelinePage', () => {
       expect(change).not.toHaveTextContent('No listing fields');
     });
 
-    it('shows the LLM summary with the AI mark next to the field diff', async () => {
+    it('An LLM summary line: shows the text with the AI mark next to the field diff', async () => {
       const changed = aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ price: aPrice('$59/mo', 59) }));
       serveTimeline({
-        polls: [{ ...changed, summary: 'Acme raised its monthly price.', summaryStatus: 'DONE', changes: ['PRICE_CHANGED'] }],
+        polls: [{ ...changed, summary: 'Acme raised its monthly price.', summarySource: 'LLM', summaryStatus: 'DONE', changes: null }],
       });
 
       renderTimeline();
@@ -515,22 +606,6 @@ describe('CompetitorTimelinePage', () => {
       expect(within(change).getByText('Acme raised its monthly price.')).toBeInTheDocument();
       expect(within(change).getByText('AI')).toBeInTheDocument();
       expect(within(change).getByText('$59/mo').tagName).toBe('INS');
-    });
-
-    it('A code summary line: lists the price change with its values and the removed tagline', async () => {
-      const changed = aChangedPoll(
-        '2026-03-05T10:16:00.000Z',
-        aListing({ tagline: null, price: aPrice('$59/mo', 59) }),
-        aListing({ price: aPrice('$49/mo', 49) }),
-      );
-      serveTimeline({ polls: [{ ...changed, summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED', 'TAGLINE_REMOVED'] }] });
-
-      renderTimeline();
-
-      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
-      expect(within(change).getByText('Price changed from $49 / month to $59 / month')).toBeInTheDocument();
-      expect(within(change).getByText('Tagline removed')).toBeInTheDocument();
-      expect(within(change).queryByText('AI')).not.toBeInTheDocument();
     });
 
     it('shows a price that went away as not set', async () => {

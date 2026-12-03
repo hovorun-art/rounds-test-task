@@ -20,6 +20,8 @@ export const ServerConfigSchema = z
     POLL_MAX_IN_FLIGHT: positiveInteger(50),
     POLL_REFRESH_SECONDS: positiveNumber(60),
     POLL_REPORT_SECONDS: positiveNumber(60),
+    /** A listing field lacking in this many listed polls in a row counts as removed. */
+    PARTIAL_REMOVAL_POLLS: positiveInteger(2),
     HISTORY_RETENTION_DAYS: positiveInteger(90),
     PARTITION_DAYS_AHEAD: positiveInteger(7),
     PARTITION_MAX_ATTEMPTS: positiveInteger(5),

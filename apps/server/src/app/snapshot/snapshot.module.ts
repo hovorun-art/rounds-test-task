@@ -7,7 +7,7 @@ import {
   Module,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
-import { COMPETITOR_REPOSITORY, type CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
+import { TRACKED_COMPETITOR, type TrackedCompetitor } from '../../domain/competitor/tracked-competitor.js';
 import { LISTING_STATE_REPOSITORY, type ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import { SNAPSHOT_REPOSITORY, type SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
 import { PARTITION_JOB, type PartitionJob } from '../../domain/snapshot/partition-job.js';
@@ -23,6 +23,8 @@ import {
   CHANGE_SUMMARY_REPOSITORY,
   type ChangeSummaryRepository,
 } from '../../domain/summary/change-summary-repository.js';
+import { SUMMARY_TEXT, type SummaryText } from '../../domain/summary/summary-text.js';
+import { SummaryTextImpl } from '../../infra/summary/summary-text.impl.js';
 import { CompetitorRepositoryModule } from '../competitor/competitor-repository.module.js';
 import { PRISMA_CLIENT } from '../database/database.module.js';
 import { SERVER_CONFIG, type ServerConfig } from '../server.config.js';
@@ -77,26 +79,29 @@ export class PartitionLifecycle implements OnApplicationBootstrap, BeforeApplica
         ),
     },
     PartitionLifecycle,
+    { provide: SUMMARY_TEXT, useFactory: () => new SummaryTextImpl() },
     {
       provide: SNAPSHOT_SERVICE,
       inject: [
-        COMPETITOR_REPOSITORY,
+        TRACKED_COMPETITOR,
         SNAPSHOT_REPOSITORY,
         LISTING_STATE_REPOSITORY,
         CHANGE_SUMMARY_REPOSITORY,
+        SUMMARY_TEXT,
         CLOCK,
         SERVER_CONFIG,
       ],
       useFactory: (
-        competitors: CompetitorRepository,
+        tracked: TrackedCompetitor,
         snapshots: SnapshotRepository,
         states: ListingStateRepository,
         summaries: ChangeSummaryRepository,
+        summaryText: SummaryText,
         clock: Clock,
         config: ServerConfig,
       ) =>
         new SnapshotServiceImpl(
-          { competitors, snapshots, states, summaries, clock },
+          { tracked, snapshots, states, summaries, summaryText, clock },
           { retentionDays: config.HISTORY_RETENTION_DAYS },
         ),
     },

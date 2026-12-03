@@ -69,6 +69,40 @@ describe('competitor snapshots', () => {
       });
     });
 
+    it('A listed poll carries what its answer lacked', async () => {
+      await server.track('acme-crm');
+      await server.pollOnce({ answer: server.listed({ tagline: 'Sell more' }) });
+      await server.pollOnce({ answer: server.listed({ tagline: null }) });
+
+      const [lacking, whole] = await server.pollsOf('acme-crm');
+
+      expect(lacking).toMatchObject({ outcome: 'LISTED', missing: ['TAGLINE'], listing: { tagline: 'Sell more' } });
+      expect(whole).toMatchObject({ outcome: 'LISTED', missing: [] });
+    });
+
+    it('Flat listing fields', async () => {
+      await server.track('acme-crm');
+      await server.pollOnce({ answer: server.listed({ price: '$29/mo' }) });
+
+      const [poll] = await server.pollsOf('acme-crm');
+
+      expect(poll).toMatchObject({
+        title: 'Acme CRM',
+        tagline: 'CRM for small teams',
+        price: '$29/mo',
+        description: 'Tracks deals and contacts.',
+      });
+    });
+
+    it('Flat fields without a listing', async () => {
+      await server.track('acme-crm');
+      await server.pollOnce({ answer: { kind: 'NOT_LISTED' } });
+
+      const [poll] = await server.pollsOf('acme-crm');
+
+      expect(poll).toMatchObject({ title: null, tagline: null, price: null, description: null });
+    });
+
     it('A failed poll carries its reason', async () => {
       await server.track('acme-crm');
       await server.pollOnce({ answer: { kind: 'FAILED', failure: 'TIMEOUT' } });
@@ -195,11 +229,7 @@ describe('competitor snapshots', () => {
       const polls = await server.pollsOf('acme-crm');
 
       expect(points.map((point) => point.price?.text ?? null)).toEqual(['$39/mo', '$49/mo', null]);
-      expect(points.map((point) => point.fetchedAt)).toEqual([
-        polls[4]!.fetchedAt,
-        polls[1]!.fetchedAt,
-        polls[0]!.fetchedAt,
-      ]);
+      expect(points.map((point) => point.fetchedAt)).toEqual([polls[4]!.fetchedAt, polls[1]!.fetchedAt, polls[0]!.fetchedAt]);
     });
 
     it('A failed poll between two prices holds no point', async () => {

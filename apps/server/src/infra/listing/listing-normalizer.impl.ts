@@ -1,5 +1,5 @@
 import { decodeHTML } from 'entities';
-import type { Listing, Price } from '@competitor-pulse/contracts';
+import { ListingFieldSchema, type Listing, type ListingField, type Price } from '@competitor-pulse/contracts';
 import type { ListingHasher } from '@competitor-pulse/kernel';
 import type {
   ListingNormalizer,
@@ -17,6 +17,14 @@ const CURRENCY_OF_SYMBOL: Record<string, string> = {
   '£': 'GBP',
 };
 
+const LISTING_FIELDS = ListingFieldSchema.options;
+const LISTING_KEYS = {
+  TITLE: 'title',
+  TAGLINE: 'tagline',
+  DESCRIPTION: 'description',
+  PRICE: 'price',
+} as const;
+
 export interface ListingNormalizerImplDeps {
   listingHasher: ListingHasher;
 }
@@ -25,13 +33,25 @@ export class ListingNormalizerImpl implements ListingNormalizer {
   constructor(private readonly d: ListingNormalizerImplDeps) {}
 
   normalize(req: NormalizeListingNormalizerRequest): NormalizeListingNormalizerResponse {
-    const listing: Listing = {
+    const read: Listing = {
       title: this.text(req.raw.title),
       tagline: this.text(req.raw.tagline),
       description: this.text(req.raw.description),
       price: this.price(this.text(req.raw.price)),
     };
-    return { listing, hash: this.d.listingHasher.hash(listing) };
+    const missing = LISTING_FIELDS.filter((field) => this.lacks(read, field));
+    const listing: Listing = { ...read };
+    for (const field of missing) {
+      if (req.before && req.keep.includes(field)) {
+        const key = LISTING_KEYS[field];
+        Object.assign(listing, { [key]: req.before[key] });
+      }
+    }
+    return { listing, hash: this.d.listingHasher.hash(listing), missing, banner: this.text(req.raw.promoBanner) };
+  }
+
+  private lacks(listing: Listing, field: ListingField): boolean {
+    return field === 'PRICE' ? listing.price.text === null : listing[LISTING_KEYS[field]] === null;
   }
 
   private text(value: unknown): string | null {

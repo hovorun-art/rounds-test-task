@@ -8,6 +8,7 @@ import {
   Module,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
+import { BANNER_SERVICE, type BannerService } from '../../domain/banner/banner-service.js';
 import { DATABASE_TRANSACTION, type DatabaseTransaction } from '../../domain/database/database-transaction.js';
 import { COMPETITOR_REPOSITORY, type CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
 import { LISTING_NORMALIZER, type ListingNormalizer } from '../../domain/listing/listing-normalizer.js';
@@ -30,6 +31,7 @@ import { ListingNormalizerImpl } from '../../infra/listing/listing-normalizer.im
 import { CompetitorPollImpl } from '../../infra/polling/competitor-poll.impl.js';
 import { PollingLoopImpl } from '../../infra/polling/polling-loop.impl.js';
 import { SpacedRateLimiter } from '../../infra/quota/spaced-rate-limiter.js';
+import { BannerModule } from '../banner/banner.module.js';
 import { CompetitorRepositoryModule } from '../competitor/competitor-repository.module.js';
 import { SERVER_CONFIG, type ServerConfig } from '../server.config.js';
 import { SnapshotModule } from '../snapshot/snapshot.module.js';
@@ -72,7 +74,7 @@ export class PollingModule {
       module: PollingModule,
       /** The competitor service, in another module, tells the schedule of an add or remove. */
       global: true,
-      imports: [CompetitorRepositoryModule, SnapshotModule, ChangeSummaryRepositoryModule],
+      imports: [CompetitorRepositoryModule, SnapshotModule, ChangeSummaryRepositoryModule, BannerModule],
       providers: [
         { provide: POLLING_AUTO_START, useValue: req.autoStart ?? true },
         // The e2e tests drive the loop by their own clock; otherwise it is the server's one (TimeModule).
@@ -103,6 +105,7 @@ export class PollingModule {
             LISTING_NORMALIZER,
             CLOCK,
             LOGGER,
+            BANNER_SERVICE,
             SERVER_CONFIG,
           ],
           useFactory: (
@@ -115,6 +118,7 @@ export class PollingModule {
             normalizer: ListingNormalizer,
             clock: Clock,
             logger: Logger,
+            banners: BannerService,
             config: ServerConfig,
           ) =>
             new CompetitorPollImpl(
@@ -128,11 +132,13 @@ export class PollingModule {
                 normalizer,
                 clock,
                 logger,
+                banners,
               },
               {
                 requestTimeoutSeconds: config.SOURCE_REQUEST_TIMEOUT_SECONDS,
                 deadlineSeconds: config.POLL_DEADLINE_SECONDS,
                 retentionDays: config.HISTORY_RETENTION_DAYS,
+                removalPolls: config.PARTIAL_REMOVAL_POLLS,
               },
             ),
         },

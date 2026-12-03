@@ -66,9 +66,11 @@ describe('LLM change summary', () => {
       const [changed] = await server.pollsOf('acme-crm');
       expect(changed).toMatchObject({
         summary: 'The tagline now stresses closing deals.',
+        summarySource: 'LLM',
         summaryStatus: 'DONE',
         changes: null,
       });
+      expect(server.llm.complete).toHaveBeenCalledTimes(1);
       expect(server.llm.complete).toHaveBeenCalledWith({
         system: expect.any(String),
         user: expect.stringContaining('CRM for small teams'),
@@ -86,7 +88,12 @@ describe('LLM change summary', () => {
       await server.pollOnce({ answer: server.listed({ price: '$59/mo' }) });
 
       const [changed] = await server.pollsOf('acme-crm');
-      expect(changed).toMatchObject({ summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED'] });
+      expect(changed).toMatchObject({
+        summary: 'Price changed from $49/mo to $59/mo.',
+        summarySource: 'CODE',
+        summaryStatus: 'DONE',
+        changes: ['PRICE_CHANGED'],
+      });
       expect(server.llm.complete).not.toHaveBeenCalled();
     });
 
@@ -123,7 +130,7 @@ describe('LLM change summary', () => {
       await repeatThePair();
 
       const [repeated] = await server.pollsOf('acme-crm');
-      expect(repeated).toMatchObject({ summary: 'Tagline now B', summaryStatus: 'DONE', changes: null });
+      expect(repeated).toMatchObject({ summary: 'Tagline now B', summarySource: 'LLM', summaryStatus: 'DONE', changes: null });
       expect(server.llm.complete).toHaveBeenCalledTimes(1);
     });
 
@@ -170,8 +177,19 @@ describe('LLM change summary', () => {
       await server.pollOnce({ answer: server.listed() });
 
       const [back] = await server.pollsOf('acme-crm');
-      expect(back).toMatchObject({ summary: null, summaryStatus: 'DONE', changes: ['BACK'] });
+      expect(back).toMatchObject({ summary: 'Listed again.', summarySource: 'CODE', summaryStatus: 'DONE', changes: ['BACK'] });
       expect(server.llm.complete).not.toHaveBeenCalled();
+    });
+
+    it('Listed again with a new price', async () => {
+      await server.track('acme-crm');
+      await server.pollOnce({ answer: server.listed({ price: '$49/mo' }) });
+      await server.pollOnce({ answer: { kind: 'NOT_LISTED' } });
+
+      await server.pollOnce({ answer: server.listed({ price: '$59/mo' }) });
+
+      const [back] = await server.pollsOf('acme-crm');
+      expect(back).toMatchObject({ summary: 'Listed again. Price changed from $49/mo to $59/mo.', summarySource: 'CODE' });
     });
   });
 
@@ -237,7 +255,12 @@ describe('LLM change summary', () => {
 
       expect(response.status).toBe(200);
       const [acme, orbit] = CompetitorListSchema.parse(await response.json());
-      expect(acme?.lastChange).toMatchObject({ summary: 'A bolder tagline.', summaryStatus: 'DONE', changes: null });
+      expect(acme?.lastChange).toMatchObject({
+        summary: 'A bolder tagline.',
+        summarySource: 'LLM',
+        summaryStatus: 'DONE',
+        changes: null,
+      });
       expect(orbit?.lastChange).toBeNull();
     });
   });

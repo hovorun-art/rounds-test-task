@@ -133,6 +133,21 @@ describe('competitors', () => {
         null,
       ]);
     });
+
+    it('A code change in the list', async () => {
+      await server.track('acme-crm');
+      await server.pollOnce({ answer: server.listed({ price: '$49/mo' }) });
+      await server.pollOnce({ answer: server.listed({ price: '$59/mo' }) });
+
+      const [acme] = await trackedCompetitors();
+
+      expect(acme?.lastChange).toMatchObject({
+        summary: 'Price changed from $49/mo to $59/mo.',
+        summarySource: 'CODE',
+        summaryStatus: 'DONE',
+        changes: ['PRICE_CHANGED'],
+      });
+    });
   });
 
   describe('remove', () => {

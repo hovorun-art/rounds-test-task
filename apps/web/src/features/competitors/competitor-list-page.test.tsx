@@ -350,7 +350,14 @@ describe('CompetitorListPage', () => {
       const fetchedAt = new Date(new Date(NOW).getTime() - hoursAgo * 3_600_000).toISOString();
       return {
         ...aCompetitor(id),
-        lastChange: { fetchedAt, summary: `${id} rewrote its pitch`, summaryStatus: 'DONE', changes: null, ...lastChange },
+        lastChange: {
+          fetchedAt,
+          summary: `${id} rewrote its pitch`,
+          summarySource: 'LLM',
+          summaryStatus: 'DONE',
+          changes: null,
+          ...lastChange,
+        },
       };
     }
 
@@ -362,19 +369,10 @@ describe('CompetitorListPage', () => {
       const changedRow = within(await rowOf('acme-crm'));
       expect(changedRow.getByText('Changed 3 hours ago')).toBeInTheDocument();
       expect(changedRow.getByText('acme-crm rewrote its pitch')).toBeInTheDocument();
+      expect(changedRow.getByText('AI')).toBeInTheDocument();
       const oldRow = within(await rowOf('orbit-hr'));
       expect(oldRow.queryByText(/^Changed/)).not.toBeInTheDocument();
       expect(oldRow.queryByText('orbit-hr rewrote its pitch')).not.toBeInTheDocument();
-    });
-
-    it('A code summary row: shows the change lines when the LLM wrote no summary', async () => {
-      serveCompetitorList([aChangedCompetitor('acme-crm', 3, { summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED'] })]);
-
-      renderPage();
-
-      const row = within(await rowOf('acme-crm'));
-      expect(row.getByText('Changed 3 hours ago')).toBeInTheDocument();
-      expect(row.getByText('Price changed')).toBeInTheDocument();
     });
 
     it('Changed in 24h filter', async () => {
@@ -423,7 +421,7 @@ describe('CompetitorListPage', () => {
     });
 
     it('Shows "Summary pending" for a recent change without its summary yet', async () => {
-      serveCompetitorList([aChangedCompetitor('acme-crm', 3, { summary: null, summaryStatus: 'PENDING' })]);
+      serveCompetitorList([aChangedCompetitor('acme-crm', 3, { summary: null, summarySource: null, summaryStatus: 'PENDING' })]);
 
       renderPage();
 

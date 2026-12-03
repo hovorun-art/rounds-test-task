@@ -1,5 +1,6 @@
 import { HealthModule } from '@competitor-pulse/service-kit';
 import { type DynamicModule, Module } from '@nestjs/common';
+import { BannerModule } from './banner/banner.module.js';
 import { CompetitorModule } from './competitor/competitor.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { PollingModule, type RegisterPollingModuleRequest } from './polling/polling.module.js';
@@ -24,6 +25,7 @@ export class AppModule {
         DatabaseModule,
         TimeModule,
         CompetitorModule,
+        BannerModule,
         PollingModule.register(req.polling ?? {}),
         SummaryModule.register(req.summary ?? {}),
       ],

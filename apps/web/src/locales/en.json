@@ -83,6 +83,18 @@
       "failed": "Last poll failed · {{time}}.",
       "period": { "MONTH": "month", "YEAR": "year" }
     },
+    "lacking": {
+      "kept": "{{field}} missing from the answer, kept from the previous poll",
+      "empty": "{{field}} missing from the answer",
+      "fields": { "title": "title", "tagline": "tagline", "description": "description", "price": "price" }
+    },
+    "banners": {
+      "title": "Promo banners",
+      "window": "last 24 h",
+      "lastSeen": "last seen {{time}}",
+      "none": "None",
+      "note": "Banners change often, so they aren’t counted as changes."
+    },
     "priceDelta": "{{delta}} since {{date}}",
     "fields": { "title": "Title", "tagline": "Tagline", "description": "Description", "price": "Price", "status": "Status" },
     "status": { "LISTED": "OK", "NOT_LISTED": "Not found (404)", "FAILED": "Failed" },
@@ -97,15 +109,6 @@
   "summary": {
     "aiMark": "AI",
     "pending": "Summary pending",
-    "kindShort": { "PRICE_CHANGED": "Price changed" },
-    "kind": {
-      "PRICE_CHANGED": "Price changed from {{from}} to {{to}}",
-      "DELISTED": "No longer listed (404)",
-      "BACK": "Listed again",
-      "NOW_LISTED": "Now listed",
-      "TAGLINE_REMOVED": "Tagline removed",
-      "DESCRIPTION_REMOVED": "Description removed"
-    },
     "reason": {
       "UNAVAILABLE": "LLM unavailable",
       "UNUSABLE": "LLM answer unusable",

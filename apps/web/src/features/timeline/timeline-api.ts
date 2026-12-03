@@ -1,4 +1,6 @@
 import {
+  type BannerList,
+  BannerListSchema,
   type CurrentListing,
   CurrentListingSchema,
   type PricePointList,
@@ -32,4 +34,10 @@ export async function listPrices(id: string): Promise<PricePointList> {
 export async function getCurrentListing(id: string): Promise<CurrentListing> {
   const response = await send(`${competitorPath(id)}/current`);
   return CurrentListingSchema.parse(await response.json());
+}
+
+/** The promo banners seen in the last 24 hours, newest first. */
+export async function listBanners(id: string): Promise<BannerList> {
+  const response = await send(`${competitorPath(id)}/banners`);
+  return BannerListSchema.parse(await response.json());
 }

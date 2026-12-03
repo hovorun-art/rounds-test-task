@@ -11,9 +11,12 @@ export const FailureReasonSchema = z.enum([
   'INTERRUPTED',
 ]);
 
+/** Who wrote a summary: the LLM (an answer or a reused one), or the server from the change kinds. */
+export const SummarySourceSchema = z.enum(['LLM', 'CODE']);
+
 export const SummaryStatusSchema = z.enum(['PENDING', 'DONE', 'UNUSABLE', 'UNAVAILABLE', 'CAP_REACHED']);
 
-/** What code can tell about a changed field: the web app writes one line per kind. */
+/** What code can tell about a changed field: the server writes one sentence per kind. */
 export const ChangeKindSchema = z.enum([
   'PRICE_CHANGED',
   'DELISTED',
@@ -22,6 +25,8 @@ export const ChangeKindSchema = z.enum([
   'TAGLINE_REMOVED',
   'DESCRIPTION_REMOVED',
 ]);
+
+export const ListingFieldSchema = z.enum(['TITLE', 'TAGLINE', 'DESCRIPTION', 'PRICE']);
 
 export const PriceSchema = z.object({
   text: z.string().nullable(),
@@ -48,14 +53,24 @@ export const SnapshotSchema = z.object({
   fetchedAt: z.iso.datetime(),
   outcome: PollOutcomeSchema,
   changed: z.boolean(),
+  /** The listing's fields, flat; null on a failed or not-listed poll. */
+  title: z.string().nullable(),
+  tagline: z.string().nullable(),
+  /** The price as the source wrote it, e.g. `$29/mo`. */
+  price: z.string().nullable(),
+  description: z.string().nullable(),
   listing: ListingSchema.nullable(),
+  /** The listing fields the source's answer lacked; empty when the answer was whole. */
+  missing: z.array(ListingFieldSchema),
   failure: FailureReasonSchema.nullable(),
   previous: PreviousPollSchema.nullable(),
-  /** The LLM's text; null unless an LLM summary is done, and on an unchanged poll. */
+  /** Null only when no summary is available: pending, unusable, unavailable, at the cap, or an unchanged poll. */
   summary: z.string().nullable(),
+  /** Null when `summary` is null. */
+  summarySource: SummarySourceSchema.nullable(),
   /** Null on an unchanged poll. */
   summaryStatus: SummaryStatusSchema.nullable(),
-  /** The kinds of a summary code wrote; null otherwise. */
+  /** The kinds of a summary the server wrote from code; null otherwise. */
   changes: z.array(ChangeKindSchema).nullable(),
 });
 
@@ -97,8 +112,10 @@ export const CurrentListingSchema = z.object({
   notListed: z.object({ since: z.iso.datetime(), polls: z.number().int().positive() }).nullable(),
 });
 
+export type SummarySource = z.infer<typeof SummarySourceSchema>;
 export type SummaryStatus = z.infer<typeof SummaryStatusSchema>;
 export type ChangeKind = z.infer<typeof ChangeKindSchema>;
+export type ListingField = z.infer<typeof ListingFieldSchema>;
 export type PollOutcome = z.infer<typeof PollOutcomeSchema>;
 export type FailureReason = z.infer<typeof FailureReasonSchema>;
 export type Price = z.infer<typeof PriceSchema>;
