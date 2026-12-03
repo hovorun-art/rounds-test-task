@@ -26,6 +26,6 @@ import { BannerController } from './banner.controller.js';
         new BannerServiceImpl({ banners, competitors, clock }),
     },
   ],
-  exports: [BANNER_SERVICE, BANNER_REPOSITORY],
+  exports: [BANNER_SERVICE],
 })
 export class BannerModule {}

@@ -48,25 +48,17 @@ describe('BannerServiceImpl', () => {
       expect(banners.create).toHaveBeenCalledWith(added);
     });
 
-    it('A late poll keeps the newer sighting', async () => {
+    it.each([
+      { scenario: 'A late poll keeps the newer sighting', secondUpdate: 0 },
+      { scenario: 'Two polls add the same new banner at once', secondUpdate: 1 },
+    ])('$scenario: the held text is moved forward only', async ({ secondUpdate }) => {
       banners.update.mockResolvedValueOnce(0);
       banners.create.mockResolvedValueOnce(null);
-      banners.update.mockResolvedValueOnce(0);
+      banners.update.mockResolvedValueOnce(secondUpdate);
 
       await expect(see()).resolves.toBeUndefined();
 
       expect(banners.create).toHaveBeenCalledWith(added);
-      expect(banners.update).toHaveBeenCalledTimes(2);
-      expect(banners.update).toHaveBeenLastCalledWith(movedTo10);
-    });
-
-    it('Two polls add the same new banner at once', async () => {
-      banners.update.mockResolvedValueOnce(0);
-      banners.create.mockResolvedValueOnce(null);
-      banners.update.mockResolvedValueOnce(1);
-
-      await see();
-
       expect(banners.update).toHaveBeenCalledTimes(2);
       expect(banners.update).toHaveBeenLastCalledWith(movedTo10);
     });
@@ -80,6 +72,7 @@ describe('BannerServiceImpl', () => {
 
       const recent = await service.recent({ competitorId: 'acme-crm' });
 
+      expect(competitors.find).toHaveBeenCalledWith({ where: { id: 'acme-crm' } });
       expect(banners.find).toHaveBeenCalledWith({
         where: { competitorId: 'acme-crm', lastSeenAt: { gte: new Date('2026-12-02T12:00:00.000Z') } },
         order: { by: 'lastSeenAt', direction: 'desc' },
@@ -91,6 +84,9 @@ describe('BannerServiceImpl', () => {
       competitors.find.mockResolvedValueOnce([]);
 
       await expect(service.recent({ competitorId: 'ferry-pay' })).rejects.toBeInstanceOf(CompetitorNotTrackedError);
+
+      expect(competitors.find).toHaveBeenCalledWith({ where: { id: 'ferry-pay' } });
+      expect(banners.find).not.toHaveBeenCalled();
     });
   });
 });

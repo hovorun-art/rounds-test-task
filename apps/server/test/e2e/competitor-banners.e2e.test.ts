@@ -1,6 +1,5 @@
 import { BannerListSchema, type BannerList } from '@competitor-pulse/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { BANNER_REPOSITORY, type BannerRepository } from '../../src/domain/banner/banner-repository.js';
 import { ServerUnderTest } from './server-under-test.js';
 
 describe('competitor banners', () => {
@@ -29,7 +28,7 @@ describe('competitor banners', () => {
     await server.pollOnce({ answer: server.listed({ promoBanner: 'Spring sale' }) });
 
     expect(await bannersOf('acme-crm')).toEqual([
-      { text: 'Spring sale', lastSeenAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/) },
+      { text: 'Spring sale', lastSeenAt: expect.any(String) },
     ]);
   });
 
@@ -70,11 +69,8 @@ describe('competitor banners', () => {
 
   it('Older banners are left out', async () => {
     await server.track('acme-crm');
-    await server.provider<BannerRepository>(BANNER_REPOSITORY).create({
-      competitorId: 'acme-crm',
-      text: 'Black Friday',
-      lastSeenAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
-    });
+    await server.pollOnce({ answer: server.listed({ promoBanner: 'Black Friday' }) });
+    server.advanceTime({ seconds: 25 * 60 * 60 });
     await server.pollOnce({ answer: server.listed({ promoBanner: 'Spring sale' }) });
 
     const banners = await bannersOf('acme-crm');

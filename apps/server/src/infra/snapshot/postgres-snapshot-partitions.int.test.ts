@@ -400,27 +400,59 @@ describe('PostgresSnapshotPartitions', () => {
 
   describe('deleting old banners', () => {
     const RETENTION_START = at('2026-09-03T00:00:00Z');
-    const aBanner = (text: string, lastSeenAt: string) =>
-      raw.banner.create({ data: { competitorId: 'acme-crm', text, lastSeenAt: at(lastSeenAt) } });
-
-    it('Old banners are deleted', async () => {
-      await aBanner('Black Friday', '2026-08-01T00:00:00Z');
-      await aBanner('Spring sale', '2026-09-05T00:00:00Z');
-      await raw.banner.create({ data: { competitorId: 'ferry-pay', text: 'Rated #1', lastSeenAt: at('2026-08-01T00:00:00Z') } });
-      await raw.banner.create({
-        data: { competitorId: 'ferry-pay', text: 'Removed', lastSeenAt: at('2026-08-01T00:00:00Z'), deletedAt: at('2026-08-02T00:00:00Z') },
+    const aBanner = (banner: { text: string; lastSeenAt: string; competitorId?: string; deletedAt?: string }) =>
+      raw.banner.create({
+        data: {
+          competitorId: banner.competitorId ?? 'acme-crm',
+          text: banner.text,
+          lastSeenAt: at(banner.lastSeenAt),
+          deletedAt: banner.deletedAt === undefined ? null : at(banner.deletedAt),
+        },
       });
 
-      const result = await partitions.deleteOldBanners({ before: RETENTION_START });
+    describe('Old banners are deleted', () => {
+      it('deletes the banners of every competitor last seen before the time', async () => {
+        await aBanner({ text: 'Black Friday', lastSeenAt: '2026-08-01T00:00:00Z' });
+        await aBanner({ text: 'Rated #1', lastSeenAt: '2026-08-01T00:00:00Z', competitorId: 'ferry-pay' });
 
-      expect(result).toEqual({ deleted: 3 });
-      expect((await raw.banner.findMany()).map((banner) => banner.text)).toEqual(['Spring sale']);
-      await expect(aBanner('Black Friday', '2026-09-06T00:00:00Z')).resolves.toMatchObject({ text: 'Black Friday' });
+        const result = await partitions.deleteOldBanners({ before: RETENTION_START });
+
+        expect(result).toEqual({ deleted: 2 });
+        expect(await raw.banner.count()).toBe(0);
+      });
+
+      it('deletes a banner seen just before the time', async () => {
+        await aBanner({ text: 'Black Friday', lastSeenAt: '2026-09-02T23:59:59.999Z' });
+
+        const result = await partitions.deleteOldBanners({ before: RETENTION_START });
+
+        expect(result).toEqual({ deleted: 1 });
+        expect(await raw.banner.count()).toBe(0);
+      });
+
+      it('hard-deletes an old banner that is already soft-deleted', async () => {
+        await aBanner({ text: 'Removed', lastSeenAt: '2026-08-01T00:00:00Z', deletedAt: '2026-08-02T00:00:00Z' });
+
+        const result = await partitions.deleteOldBanners({ before: RETENTION_START });
+
+        expect(result).toEqual({ deleted: 1 });
+        expect(await raw.banner.count()).toBe(0);
+      });
+
+      it('lets a deleted banner be added again', async () => {
+        await aBanner({ text: 'Black Friday', lastSeenAt: '2026-08-01T00:00:00Z' });
+
+        await partitions.deleteOldBanners({ before: RETENTION_START });
+
+        await expect(aBanner({ text: 'Black Friday', lastSeenAt: '2026-09-06T00:00:00Z' })).resolves.toMatchObject({
+          text: 'Black Friday',
+        });
+      });
     });
 
     describe('Banners seen within the retention are kept', () => {
       it('keeps a banner seen exactly at the time', async () => {
-        await aBanner('Spring sale', '2026-09-03T00:00:00Z');
+        await aBanner({ text: 'Spring sale', lastSeenAt: '2026-09-03T00:00:00Z' });
 
         const result = await partitions.deleteOldBanners({ before: RETENTION_START });
 
@@ -429,7 +461,7 @@ describe('PostgresSnapshotPartitions', () => {
       });
 
       it('keeps a banner a poll marks seen while the delete runs', async () => {
-        const marked = await aBanner('Spring sale', '2026-08-01T00:00:00Z');
+        const marked = await aBanner({ text: 'Spring sale', lastSeenAt: '2026-08-01T00:00:00Z' });
 
         const result = await whileTheBannerIsMarked(marked.id, () => partitions.deleteOldBanners({ before: RETENTION_START }));
 

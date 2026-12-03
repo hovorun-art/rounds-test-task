@@ -1,4 +1,4 @@
-import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
+import type { PrismaClient } from '../../generated/prisma/client.js';
 import type {
   BannerRepository,
   CreateBannerRepositoryRequest,
@@ -19,15 +19,10 @@ const RECORD = { competitorId: true, text: true, lastSeenAt: true } as const;
 export class PrismaBannerRepository implements BannerRepository {
   constructor(private readonly d: PrismaBannerRepositoryDeps) {}
 
+  /** Null when the competitor already has the text: the insert skips the row on the unique key. */
   async create(req: CreateBannerRepositoryRequest): Promise<CreateBannerRepositoryResponse> {
-    try {
-      return await this.d.prisma.banner.create({ data: req, select: RECORD });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        return null;
-      }
-      throw error;
-    }
+    const [banner] = await this.d.prisma.banner.createManyAndReturn({ data: [req], skipDuplicates: true, select: RECORD });
+    return banner ?? null;
   }
 
   find(req: FindBannerRepositoryRequest): Promise<FindBannerRepositoryResponse> {

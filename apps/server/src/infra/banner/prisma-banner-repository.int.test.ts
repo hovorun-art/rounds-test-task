@@ -54,7 +54,7 @@ describe('PrismaBannerRepository', () => {
   it('rejects a banner of an unknown competitor', async () => {
     await expect(
       repository.create({ competitorId: 'ferry-pay', text: 'Spring sale', lastSeenAt: AT_10_00 }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: 'P2003' });
   });
 
   it('moves the last-seen time of a banner seen before it', async () => {
@@ -110,19 +110,27 @@ describe('PrismaBannerRepository', () => {
     expect(await raw.banner.count({ where: { lastSeenAt: AT_10_00 } })).toBe(2);
   });
 
-  it('neither finds nor moves a deleted banner', async () => {
-    await raw.banner.create({
-      data: { competitorId: 'acme-crm', text: 'Spring sale', lastSeenAt: AT_10_00, deletedAt: AT_10_00 },
+  describe('a deleted banner', () => {
+    beforeEach(async () => {
+      await raw.banner.create({
+        data: { competitorId: 'acme-crm', text: 'Spring sale', lastSeenAt: AT_10_00, deletedAt: AT_10_00 },
+      });
     });
 
-    const changed = await repository.update({
-      where: { competitorId: 'acme-crm', text: 'Spring sale', lastSeenAt: { lt: AT_10_05 } },
-      data: { lastSeenAt: AT_10_05 },
-    });
-    const found = await repository.find({ where: { competitorId: 'acme-crm' }, order: { by: 'lastSeenAt', direction: 'desc' } });
+    it('does not move a deleted banner', async () => {
+      const changed = await repository.update({
+        where: { competitorId: 'acme-crm', text: 'Spring sale', lastSeenAt: { lt: AT_10_05 } },
+        data: { lastSeenAt: AT_10_05 },
+      });
 
-    expect(changed).toBe(0);
-    expect(found).toEqual([]);
+      expect(changed).toBe(0);
+    });
+
+    it('does not find a deleted banner', async () => {
+      const found = await repository.find({ where: { competitorId: 'acme-crm' }, order: { by: 'lastSeenAt', direction: 'desc' } });
+
+      expect(found).toEqual([]);
+    });
   });
 
   it('finds the banners of a competitor seen since a time, newest first', async () => {

@@ -74,6 +74,12 @@ describe('CompetitorPollImpl', () => {
   let poll: CompetitorPollImpl;
   const onRateLimited = async () => undefined;
 
+  /** The stuck-poll sweep finished the poll first, so finishing it changes no row. */
+  const finishFindsThePollSwept = () => {
+    snapshots.update.mockReset();
+    snapshots.update.mockResolvedValueOnce(0);
+  };
+
   beforeEach(() => {
     [snapshots, states, summaries, classifier, transaction, source, normalizer, clock, logger, banners].forEach((mock) =>
       mockReset(mock),
@@ -648,8 +654,7 @@ describe('CompetitorPollImpl', () => {
     it('is not written for a late answer of a poll that was already swept', async () => {
       pollChangesFromState1();
       codeWrites('PRICE_CHANGED');
-      snapshots.update.mockReset();
-      snapshots.update.mockResolvedValueOnce(0);
+      finishFindsThePollSwept();
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -737,8 +742,7 @@ describe('CompetitorPollImpl', () => {
 
       it('keeps none for a late answer of a poll that was already swept', async () => {
         sourceListsWithBanner('Spring sale');
-        snapshots.update.mockReset();
-        snapshots.update.mockResolvedValueOnce(0);
+        finishFindsThePollSwept();
 
         await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -764,8 +768,7 @@ describe('CompetitorPollImpl', () => {
     it('does not finish a swept poll', async () => {
       sourceListsTitle('Acme', aState(1, 'Acme'));
       snapshots.find.mockResolvedValueOnce([]);
-      snapshots.update.mockReset();
-      snapshots.update.mockResolvedValueOnce(0);
+      finishFindsThePollSwept();
 
       await expect(poll.poll({ competitorId: 'acme-crm', onRateLimited })).resolves.toBeUndefined();
 

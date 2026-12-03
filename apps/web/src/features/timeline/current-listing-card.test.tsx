@@ -34,26 +34,31 @@ function aCurrentListing(overrides: Partial<CurrentListing> = {}): CurrentListin
   };
 }
 
-/** Serves the current listing of `acme-crm`; the returned promise resolves when the response has been served. */
-function serveCurrentListing(current: CurrentListing | 'error'): Promise<void> {
+/** Resolves when a response for `path` has been served. */
+function whenServed(path: string): Promise<void> {
   return new Promise((served) => {
     testServer.events.on('response:mocked', function onResponse({ request }) {
-      if (!request.url.endsWith('/api/competitors/acme-crm/current')) return;
+      if (!request.url.endsWith(path)) return;
       testServer.events.removeListener('response:mocked', onResponse);
       served();
     });
-    testServer.use(
-      http.get('/api/competitors/acme-crm/current', () =>
-        current === 'error'
-          ? HttpResponse.json({ code: 'INTERNAL', message: 'Down', details: {} }, { status: 500 })
-          : HttpResponse.json(current),
-      ),
-    );
   });
 }
 
-/** Serves the banners of `acme-crm` seen in the last 24 hours. */
-function serveBanners(banners: BannerList | 'error'): void {
+/** Serves the current listing of `acme-crm`; the returned promise resolves when the response has been served. */
+function serveCurrentListing(current: CurrentListing | 'error'): Promise<void> {
+  testServer.use(
+    http.get('/api/competitors/acme-crm/current', () =>
+      current === 'error'
+        ? HttpResponse.json({ code: 'INTERNAL', message: 'Down', details: {} }, { status: 500 })
+        : HttpResponse.json(current),
+    ),
+  );
+  return whenServed('/api/competitors/acme-crm/current');
+}
+
+/** Serves the banners of `acme-crm` seen in the last 24 hours; the returned promise resolves when they have been served. */
+function serveBanners(banners: BannerList | 'error'): Promise<void> {
   testServer.use(
     http.get('/api/competitors/acme-crm/banners', () =>
       banners === 'error'
@@ -61,6 +66,7 @@ function serveBanners(banners: BannerList | 'error'): void {
         : HttpResponse.json(banners),
     ),
   );
+  return whenServed('/api/competitors/acme-crm/banners');
 }
 
 const NO_LISTING = aCurrentListing({
@@ -234,7 +240,7 @@ describe('CurrentListingCard', () => {
 
   it('Promo banners of the last 24 hours', async () => {
     void serveCurrentListing(aCurrentListing());
-    serveBanners([
+    void serveBanners([
       { text: 'Webinar Thursday', lastSeenAt: '2026-03-06T11:46:00.000Z' },
       { text: 'Spring sale', lastSeenAt: '2026-03-05T18:16:00.000Z' },
     ]);
@@ -252,7 +258,7 @@ describe('CurrentListingCard', () => {
 
   it('No promo banners', async () => {
     void serveCurrentListing(aCurrentListing());
-    serveBanners([]);
+    void serveBanners([]);
 
     renderCard();
 
@@ -262,13 +268,13 @@ describe('CurrentListingCard', () => {
   });
 
   it('Banners that cannot be loaded leave the row out', async () => {
-    const served = serveCurrentListing(aCurrentListing());
-    serveBanners('error');
+    void serveCurrentListing(aCurrentListing());
+    const bannersServed = serveBanners('error');
 
     renderCard();
-    await served;
+    await bannersServed;
 
     expect(await screen.findByText('Sell faster')).toBeInTheDocument();
-    expect(screen.queryByText('Promo banners')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Promo banners')).not.toBeInTheDocument());
   });
 });
