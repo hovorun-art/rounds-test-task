@@ -206,13 +206,6 @@ Built with **Claude Code** (Anthropic's Opus models), driven by a spec-first flo
 skills for each step, [OpenSpec](https://github.com/Fission-AI/OpenSpec) for the specs, review subagents and
 hooks that guard git. Every change starts as a one-page brief I approve.
 
-Where I changed what the AI proposed:
-
-- **The summary queue.** It had the summarizer search `snapshots` for changed polls without a summary. I made
-  the poll write its summary row in its own transaction: no scan of a table of tens of millions of rows, and
-  no change half-written.
-- **The polling loop.** Its first poller took a batch every second and waited for the whole batch plus a
-  second, so it never used the full rate. I caught that; it became the dispatcher that starts the most
-  overdue competitor at every free slot.
-- **The LLM cap.** It proposed a log of every call, counted for the cap and reused as a cache. I replaced it
-  with one counter row per day: the count does not grow with the calls, and the cache would almost never hit.
+**One place I changed what the AI proposed:** it had the summarizer search `snapshots` for changed polls
+without a summary. I made the poll write its summary row in its own transaction instead: no scan of a table
+of tens of millions of rows, and no change half-written.
