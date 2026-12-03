@@ -35,6 +35,6 @@ Owns: apps/server/src/domain/snapshot/{snapshot-partitions.ts,partition-job.ts},
 
 Owns: apps/web/src/features/timeline/{timeline-api.ts,use-timeline.ts,current-listing-card.tsx,current-listing-card.test.tsx}, apps/web/src/locales/en.json, apps/web/src/styles.css · Depends on: 1, 2 · Done when: npm run check
 
-- [ ] 4.1 Test "Promo banners of the last 24 hours" and "No promo banners" (current-listing-card.test.tsx)
-- [ ] 4.2 `fetchBanners` in timeline-api.ts and `useBanners` in use-timeline.ts, parsed with `BannerListSchema`
-- [ ] 4.3 The "Promo banners · last 24 h" row in `CurrentListingCard` after design/Timeline.dc.html, texts in en.json
+- [x] 4.1 Test "Promo banners of the last 24 hours" and "No promo banners" (current-listing-card.test.tsx)
+- [x] 4.2 `fetchBanners` in timeline-api.ts and `useBanners` in use-timeline.ts, parsed with `BannerListSchema`
+- [x] 4.3 The "Promo banners · last 24 h" row in `CurrentListingCard` after design/Timeline.dc.html, texts in en.json

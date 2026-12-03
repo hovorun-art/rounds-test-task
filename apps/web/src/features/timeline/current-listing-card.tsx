@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDayTime, formatMonthDay, isWithinDay } from '../../time';
 import { ClampedText } from './clamped-text';
-import { useCurrentListing } from './use-timeline';
+import { useBanners, useCurrentListing } from './use-timeline';
 
 /** What the competitor lists right now, or, when the last poll is not OK, its last successful snapshot. */
 export function CurrentListingCard({ id }: { id: string }) {
@@ -26,7 +26,9 @@ export function CurrentListingCard({ id }: { id: string }) {
         )}
       </div>
       <Notice current={data} />
-      <ListingFields listing={data.listing} since={data.since} />
+      <ListingFields listing={data.listing} since={data.since}>
+        <Banners id={id} />
+      </ListingFields>
     </section>
   );
 }
@@ -54,7 +56,15 @@ function Notice({ current: { lastPoll, notListed } }: { current: CurrentListing 
   );
 }
 
-function ListingFields({ listing, since }: { listing: Listing; since: CurrentListing['since'] }) {
+function ListingFields({
+  listing,
+  since,
+  children,
+}: {
+  listing: Listing;
+  since: CurrentListing['since'];
+  children: ReactNode;
+}) {
   const { t } = useTranslation();
   const absent = t('timeline.absent');
   const { price } = listing;
@@ -81,7 +91,38 @@ function ListingFields({ listing, since }: { listing: Listing; since: CurrentLis
           aside={since.description && <Since iso={since.description} />}
         />
       </Field>
+      {children}
     </dl>
+  );
+}
+
+/** The promo banners of the last 24 hours, newest first; left out until they load. */
+function Banners({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const { data } = useBanners(id);
+  if (!data) return null;
+  return (
+    <div className="tl-field">
+      <dt className="tl-field-name">
+        {t('timeline.banners.title')}
+        <span className="now-banners-window">{t('timeline.banners.window')}</span>
+      </dt>
+      <dd className="now-value now-banners">
+        {data.length === 0 ? (
+          <span className="muted">{t('timeline.banners.none')}</span>
+        ) : (
+          <ul className="now-banner-list" aria-label={t('timeline.banners.title')}>
+            {data.map((banner) => (
+              <li key={banner.text} className="now-banner">
+                <span>{banner.text}</span>
+                <span className="muted small">{t('timeline.banners.lastSeen', { time: formatDayTime(banner.lastSeenAt) })}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <span className="muted small">{t('timeline.banners.note')}</span>
+      </dd>
+    </div>
   );
 }
 

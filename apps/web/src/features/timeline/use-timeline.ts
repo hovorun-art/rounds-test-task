@@ -1,8 +1,12 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { getCurrentListing, listPrices, listSnapshots, PAGE_SIZE } from './timeline-api';
+import { getCurrentListing, listBanners, listPrices, listSnapshots, PAGE_SIZE } from './timeline-api';
 
 export function useCurrentListing(id: string) {
   return useQuery({ queryKey: ['competitors', id, 'current'], queryFn: () => getCurrentListing(id) });
+}
+
+export function useBanners(id: string) {
+  return useQuery({ queryKey: ['competitors', id, 'banners'], queryFn: () => listBanners(id) });
 }
 
 export function usePrices(id: string) {

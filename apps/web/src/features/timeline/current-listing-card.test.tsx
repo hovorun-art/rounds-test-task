@@ -1,4 +1,4 @@
-import type { CurrentListing, FailureReason } from '@competitor-pulse/contracts';
+import type { BannerList, CurrentListing, FailureReason } from '@competitor-pulse/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -50,6 +50,17 @@ function serveCurrentListing(current: CurrentListing | 'error'): Promise<void> {
       ),
     );
   });
+}
+
+/** Serves the banners of `acme-crm` seen in the last 24 hours. */
+function serveBanners(banners: BannerList | 'error'): void {
+  testServer.use(
+    http.get('/api/competitors/acme-crm/banners', () =>
+      banners === 'error'
+        ? HttpResponse.json({ code: 'INTERNAL', message: 'Down', details: {} }, { status: 500 })
+        : HttpResponse.json(banners),
+    ),
+  );
 }
 
 const NO_LISTING = aCurrentListing({
@@ -219,5 +230,45 @@ describe('CurrentListingCard', () => {
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Current listing' })).not.toBeInTheDocument());
 
     expect(screen.queryByRole('heading', { name: 'Current listing' })).not.toBeInTheDocument();
+  });
+
+  it('Promo banners of the last 24 hours', async () => {
+    void serveCurrentListing(aCurrentListing());
+    serveBanners([
+      { text: 'Webinar Thursday', lastSeenAt: '2026-03-06T11:46:00.000Z' },
+      { text: 'Spring sale', lastSeenAt: '2026-03-05T18:16:00.000Z' },
+    ]);
+
+    renderCard();
+
+    const [newest, older] = within(await screen.findByRole('list', { name: 'Promo banners' })).getAllByRole('listitem');
+    expect(within(newest!).getByText('Webinar Thursday')).toBeInTheDocument();
+    expect(within(newest!).getByText('last seen Today, 11:46')).toBeInTheDocument();
+    expect(within(older!).getByText('Spring sale')).toBeInTheDocument();
+    expect(within(older!).getByText('last seen Mar 5, 18:16')).toBeInTheDocument();
+    expect(screen.getByText('last 24 h')).toBeInTheDocument();
+    expect(screen.getByText('Banners change often, so they aren’t counted as changes.')).toBeInTheDocument();
+  });
+
+  it('No promo banners', async () => {
+    void serveCurrentListing(aCurrentListing());
+    serveBanners([]);
+
+    renderCard();
+
+    expect(await screen.findByText('None')).toBeInTheDocument();
+    expect(screen.getByText('Promo banners')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Promo banners' })).not.toBeInTheDocument();
+  });
+
+  it('Banners that cannot be loaded leave the row out', async () => {
+    const served = serveCurrentListing(aCurrentListing());
+    serveBanners('error');
+
+    renderCard();
+    await served;
+
+    expect(await screen.findByText('Sell faster')).toBeInTheDocument();
+    expect(screen.queryByText('Promo banners')).not.toBeInTheDocument();
   });
 });

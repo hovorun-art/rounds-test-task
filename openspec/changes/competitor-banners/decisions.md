@@ -15,3 +15,4 @@
 - 2026-12-03 The banner is marked only when the poll's finish changed its row (not after the stuck-poll sweep), and a newer sighting on the row means nothing to do - why: a late answer of a swept poll changes nothing (listing-polling); by: agent (technical)
 - 2026-12-03 The design row shows only when each banner was last seen; the "first seen – last seen" run of the earlier design-row line is replaced too - why: the user's updated design canvas; by: user
 - 2026-12-03 Build sequentially, one task group after another - why: the user's choice for a small change; instead of: parallel groups; by: user
+- 2026-12-03 The banner row is left out of the card while the banners load or when they cannot be loaded - why: the card's other parts hide the same way (no listing, load error); by: agent (convention)
