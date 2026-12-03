@@ -508,20 +508,30 @@ describe('PrismaSnapshotRepository', () => {
             failure: null,
             stateId: null,
             changed: true,
+            missing: [],
           },
           orbit,
         ]),
       );
     });
 
-    it('reads a listed poll with its state and a failed poll with its reason whole', async () => {
+    it('reads a listed poll with its state and missing fields, and a failed poll with its reason, whole', async () => {
       const state = await raw.listingState.create({ data: { competitorId: 'orbit-hr', hash: 'h1', raw: {} } });
-      const listed = await finished('orbit-hr', listedAt('2026-12-01T10:15:00Z', { changed: true, stateId: state.id }));
+      const listed = await finished('orbit-hr', {
+        ...listedAt('2026-12-01T10:15:00Z', { changed: true, stateId: state.id }),
+        missing: ['TAGLINE', 'PRICE'],
+      });
       const failed = await finished('acme-crm', failedAt('2026-12-01T10:15:00Z'));
 
       expect(await newest(['acme-crm', 'orbit-hr'])).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ id: listed.id, outcome: 'LISTED', stateId: state.id, failure: null }),
+          expect.objectContaining({
+            id: listed.id,
+            outcome: 'LISTED',
+            stateId: state.id,
+            failure: null,
+            missing: ['TAGLINE', 'PRICE'],
+          }),
           expect.objectContaining({ id: failed.id, outcome: 'FAILED', stateId: null, failure: 'TIMEOUT' }),
         ]),
       );

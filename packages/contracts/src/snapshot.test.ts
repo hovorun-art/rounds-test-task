@@ -140,6 +140,7 @@ describe('SnapshotSchema', () => {
     ['a poll without a summary', { summary: undefined }, ['summary']],
     ['a poll without a summary status', { summaryStatus: undefined }, ['summaryStatus']],
     ['a poll without its change kinds', { changes: undefined }, ['changes']],
+    ['a poll without its missing fields', { missing: undefined }, ['missing']],
     ['a previous poll that failed', { previous: { outcome: 'FAILED', listing: null } }, ['previous', 'outcome']],
     [
       'a weekly price',

@@ -120,6 +120,7 @@ describe('ServerConfigSchema', () => {
       PARTITION_BACKOFF_SECONDS: '0.5',
       CLOCK_START: '2026-12-01T23:55:00Z',
       CLOCK_SPEED: '10',
+      PARTIAL_REMOVAL_POLLS: '3',
     });
 
     expect(config).toMatchObject({
@@ -132,6 +133,7 @@ describe('ServerConfigSchema', () => {
       PARTITION_BACKOFF_SECONDS: 0.5,
       CLOCK_START: new Date('2026-12-01T23:55:00Z'),
       CLOCK_SPEED: 10,
+      PARTIAL_REMOVAL_POLLS: 3,
     });
   });
 
