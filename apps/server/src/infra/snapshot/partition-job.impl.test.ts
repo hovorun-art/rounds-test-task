@@ -36,6 +36,7 @@ describe('PartitionJobImpl', () => {
     partitions.makeDays.mockResolvedValueOnce({ made: [] });
     partitions.expireDays.mockResolvedValueOnce({ expired: [] });
     partitions.deleteUnusedStates.mockResolvedValueOnce({ deleted: 0 });
+    partitions.deleteOldBanners.mockResolvedValueOnce({ deleted: 0 });
   };
   const makeDaysTimes = () => partitions.makeDays.mock.calls.map(([{ today }]) => today.toISOString());
 
@@ -44,6 +45,7 @@ describe('PartitionJobImpl', () => {
       partitions.makeDays.mockResolvedValueOnce({ made: ['2026-12-02', '2026-12-03'] });
       partitions.expireDays.mockResolvedValueOnce({ expired: ['2026-09-01', '2026-09-02'] });
       partitions.deleteUnusedStates.mockResolvedValueOnce({ deleted: 0 });
+      partitions.deleteOldBanners.mockResolvedValueOnce({ deleted: 0 });
 
       await job.run();
 
@@ -52,11 +54,31 @@ describe('PartitionJobImpl', () => {
       expect(partitions.deleteUnusedStates).toHaveBeenCalledWith({ before: RETENTION_START });
       expect(logger.info).toHaveBeenCalledWith({
         message: 'Partitions kept',
-        details: { made: ['2026-12-02', '2026-12-03'], expired: ['2026-09-01', '2026-09-02'], statesDeleted: 0 },
+        details: {
+          made: ['2026-12-02', '2026-12-03'],
+          expired: ['2026-09-01', '2026-09-02'],
+          statesDeleted: 0,
+          bannersDeleted: 0,
+        },
       });
     });
 
-    it('deletes the states after the days, and the days after making the days ahead', async () => {
+    it('Old banners are deleted: the banners last seen before the retention start', async () => {
+      partitions.makeDays.mockResolvedValueOnce({ made: [] });
+      partitions.expireDays.mockResolvedValueOnce({ expired: [] });
+      partitions.deleteUnusedStates.mockResolvedValueOnce({ deleted: 0 });
+      partitions.deleteOldBanners.mockResolvedValueOnce({ deleted: 4 });
+
+      await job.run();
+
+      expect(partitions.deleteOldBanners).toHaveBeenCalledWith({ before: RETENTION_START });
+      expect(logger.info).toHaveBeenCalledWith({
+        message: 'Partitions kept',
+        details: { made: [], expired: [], statesDeleted: 0, bannersDeleted: 4 },
+      });
+    });
+
+    it('makes the days ahead, then expires days, deletes unused states and last old banners', async () => {
       const order: string[] = [];
       partitions.makeDays.mockImplementationOnce(async () => {
         order.push('make');
@@ -70,10 +92,14 @@ describe('PartitionJobImpl', () => {
         order.push('states');
         return { deleted: 0 };
       });
+      partitions.deleteOldBanners.mockImplementationOnce(async () => {
+        order.push('banners');
+        return { deleted: 0 };
+      });
 
       await job.run();
 
-      expect(order).toEqual(['make', 'expire', 'states']);
+      expect(order).toEqual(['make', 'expire', 'states', 'banners']);
     });
   });
 
@@ -82,6 +108,7 @@ describe('PartitionJobImpl', () => {
       partitions.makeDays.mockResolvedValueOnce({ made: [] }).mockResolvedValueOnce({ made: [] });
       partitions.expireDays.mockRejectedValueOnce(new Error('lock timeout')).mockResolvedValueOnce({ expired: ['2026-09-02'] });
       partitions.deleteUnusedStates.mockResolvedValueOnce({ deleted: 0 });
+      partitions.deleteOldBanners.mockResolvedValueOnce({ deleted: 0 });
 
       await job.run();
 
@@ -94,7 +121,7 @@ describe('PartitionJobImpl', () => {
       expect(partitions.deleteUnusedStates).toHaveBeenCalledTimes(1);
       expect(logger.info).toHaveBeenCalledWith({
         message: 'Partitions kept',
-        details: { made: [], expired: ['2026-09-02'], statesDeleted: 0 },
+        details: { made: [], expired: ['2026-09-02'], statesDeleted: 0, bannersDeleted: 0 },
       });
     });
 

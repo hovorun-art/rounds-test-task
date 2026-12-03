@@ -26,10 +26,10 @@ Owns: apps/server/src/domain/banner/banner-service.ts, apps/server/src/infra/ban
 
 Owns: apps/server/src/domain/snapshot/{snapshot-partitions.ts,partition-job.ts}, apps/server/src/infra/snapshot/{postgres-snapshot-partitions.ts,postgres-snapshot-partitions.int.test.ts,partition-job.impl.ts,partition-job.impl.test.ts}, .claude/rules/backend.md · Depends on: 1 · Done when: npm run check
 
-- [ ] 3.1 Test "Old banners are deleted" and "Banners seen within the retention are kept" (postgres-snapshot-partitions.int.test.ts)
-- [ ] 3.2 `SnapshotPartitions.deleteOldBanners({ before })`: raw SQL under the advisory lock, `last_seen_at` re-checked on the deleted row
-- [ ] 3.3 Test that a run deletes old banners before the retention start (partition-job.impl.test.ts) and `PartitionJobImpl` calls `deleteOldBanners`, logging the count
-- [ ] 3.4 backend.md: the partitions adapter's hard-delete exception also covers the banners last seen before the retention
+- [x] 3.1 Test "Old banners are deleted" and "Banners seen within the retention are kept" (postgres-snapshot-partitions.int.test.ts)
+- [x] 3.2 `SnapshotPartitions.deleteOldBanners({ before })`: raw SQL under the advisory lock, `last_seen_at` re-checked on the deleted row
+- [x] 3.3 Test that a run deletes old banners before the retention start (partition-job.impl.test.ts) and `PartitionJobImpl` calls `deleteOldBanners`, logging the count
+- [x] 3.4 backend.md: the partitions adapter's hard-delete exception also covers the banners last seen before the retention
 
 ## 4. Promo banners row on the timeline
 
