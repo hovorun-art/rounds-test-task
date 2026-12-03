@@ -23,6 +23,8 @@ import {
   CHANGE_SUMMARY_REPOSITORY,
   type ChangeSummaryRepository,
 } from '../../domain/summary/change-summary-repository.js';
+import { SUMMARY_TEXT, type SummaryText } from '../../domain/summary/summary-text.js';
+import { SummaryTextImpl } from '../../infra/summary/summary-text.impl.js';
 import { CompetitorRepositoryModule } from '../competitor/competitor-repository.module.js';
 import { PRISMA_CLIENT } from '../database/database.module.js';
 import { SERVER_CONFIG, type ServerConfig } from '../server.config.js';
@@ -77,6 +79,7 @@ export class PartitionLifecycle implements OnApplicationBootstrap, BeforeApplica
         ),
     },
     PartitionLifecycle,
+    { provide: SUMMARY_TEXT, useFactory: () => new SummaryTextImpl() },
     {
       provide: SNAPSHOT_SERVICE,
       inject: [
@@ -84,6 +87,7 @@ export class PartitionLifecycle implements OnApplicationBootstrap, BeforeApplica
         SNAPSHOT_REPOSITORY,
         LISTING_STATE_REPOSITORY,
         CHANGE_SUMMARY_REPOSITORY,
+        SUMMARY_TEXT,
         CLOCK,
         SERVER_CONFIG,
       ],
@@ -92,11 +96,12 @@ export class PartitionLifecycle implements OnApplicationBootstrap, BeforeApplica
         snapshots: SnapshotRepository,
         states: ListingStateRepository,
         summaries: ChangeSummaryRepository,
+        summaryText: SummaryText,
         clock: Clock,
         config: ServerConfig,
       ) =>
         new SnapshotServiceImpl(
-          { tracked, snapshots, states, summaries, clock },
+          { tracked, snapshots, states, summaries, summaryText, clock },
           { retentionDays: config.HISTORY_RETENTION_DAYS },
         ),
     },

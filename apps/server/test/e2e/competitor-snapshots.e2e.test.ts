@@ -80,6 +80,29 @@ describe('competitor snapshots', () => {
       expect(whole).toMatchObject({ outcome: 'LISTED', missing: [] });
     });
 
+    it('Flat listing fields', async () => {
+      await server.track('acme-crm');
+      await server.pollOnce({ answer: server.listed({ price: '$29/mo' }) });
+
+      const [poll] = await server.pollsOf('acme-crm');
+
+      expect(poll).toMatchObject({
+        title: 'Acme CRM',
+        tagline: 'CRM for small teams',
+        price: '$29/mo',
+        description: 'Tracks deals and contacts.',
+      });
+    });
+
+    it('Flat fields without a listing', async () => {
+      await server.track('acme-crm');
+      await server.pollOnce({ answer: { kind: 'NOT_LISTED' } });
+
+      const [poll] = await server.pollsOf('acme-crm');
+
+      expect(poll).toMatchObject({ title: null, tagline: null, price: null, description: null });
+    });
+
     it('A failed poll carries its reason', async () => {
       await server.track('acme-crm');
       await server.pollOnce({ answer: { kind: 'FAILED', failure: 'TIMEOUT' } });

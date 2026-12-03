@@ -15,7 +15,11 @@ export function LastChangeCell({ lastChange }: { lastChange: LastChange | null }
   return (
     <>
       <span className="changed-mark">{t('competitors.changedAt', { ago: timeAgo(lastChange.fetchedAt) })}</span>
-      <SummaryLine summary={lastChange.summary} summaryStatus={lastChange.summaryStatus} changes={lastChange.changes} />
+      <SummaryLine
+        summary={lastChange.summary}
+        summarySource={lastChange.summarySource}
+        summaryStatus={lastChange.summaryStatus}
+      />
     </>
   );
 }

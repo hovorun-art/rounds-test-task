@@ -67,6 +67,7 @@ describe('CompetitorServiceImpl', () => {
     const lastChange = {
       fetchedAt: '2026-12-01T12:00:00.000Z',
       summary: 'The tagline now promises faster setup.',
+      summarySource: 'LLM',
       summaryStatus: 'DONE',
       changes: null,
     } as const;
@@ -116,6 +117,7 @@ describe('CompetitorServiceImpl', () => {
     const lastChange = {
       fetchedAt: '2026-12-01T12:00:00.000Z',
       summary: 'The tagline now promises faster setup.',
+      summarySource: 'LLM',
       summaryStatus: 'DONE',
       changes: null,
     } as const;
@@ -154,6 +156,7 @@ describe('CompetitorServiceImpl', () => {
     const lastChange = {
       fetchedAt: '2026-12-01T12:00:00.000Z',
       summary: 'The tagline now promises faster setup.',
+      summarySource: 'LLM',
       summaryStatus: 'DONE',
       changes: null,
     } as const;

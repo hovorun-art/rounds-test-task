@@ -64,6 +64,7 @@ describe('CompetitorListSchema', () => {
   const aLastChange = (override: Record<string, unknown> = {}) => ({
     fetchedAt: '2026-12-01T10:15:00.000Z',
     summary: null,
+    summarySource: null,
     summaryStatus: 'PENDING',
     changes: null,
     ...override,
@@ -76,14 +77,23 @@ describe('CompetitorListSchema', () => {
   });
 
   it('accepts a competitor whose last change has an LLM summary', () => {
-    const lastChange = aLastChange({ summary: 'The tagline now stresses speed.', summaryStatus: 'DONE' });
+    const lastChange = aLastChange({
+      summary: 'The tagline now stresses speed.',
+      summarySource: 'LLM',
+      summaryStatus: 'DONE',
+    });
     const list = [aCompetitor({ lastChange })];
 
     expect(CompetitorListSchema.parse(list)).toEqual(list);
   });
 
   it('accepts a competitor whose last change was written by code', () => {
-    const lastChange = aLastChange({ summaryStatus: 'DONE', changes: ['PRICE_CHANGED', 'TAGLINE_REMOVED'] });
+    const lastChange = aLastChange({
+      summary: 'Price changed from $49/mo to $59/mo. Tagline removed.',
+      summarySource: 'CODE',
+      summaryStatus: 'DONE',
+      changes: ['PRICE_CHANGED', 'TAGLINE_REMOVED'],
+    });
     const list = [aCompetitor({ lastChange })];
 
     expect(CompetitorListSchema.parse(list)).toEqual(list);
@@ -97,6 +107,7 @@ describe('CompetitorListSchema', () => {
 
   it.each([
     ['no summary', { summary: undefined }, [0, 'lastChange', 'summary']],
+    ['no summary source', { summarySource: undefined }, [0, 'lastChange', 'summarySource']],
     ['no summary status', { summaryStatus: undefined }, [0, 'lastChange', 'summaryStatus']],
     ['a null summary status', { summaryStatus: null }, [0, 'lastChange', 'summaryStatus']],
     ['no change kinds', { changes: undefined }, [0, 'lastChange', 'changes']],

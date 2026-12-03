@@ -40,7 +40,7 @@ The server SHALL strip surrounding spaces from an added id and accept it only wh
 - **THEN** the answer is `400` with code `VALIDATION_FAILED`, and nothing is added
 
 ### Requirement: List tracked competitors
-`GET /api/competitors` SHALL answer `200` with every competitor tracked now as `[{ "id", "createdAt", "lastPoll", "lastChange" }]`, sorted by id, and without the removed ones; `lastPoll` is `{ "fetchedAt", "outcome", "failure" }` of its newest finished poll, or `null` when it has none; `lastChange` is `{ "fetchedAt", "summary", "summaryStatus", "changes" }` of its newest changed poll, or `null` when it has none.
+`GET /api/competitors` SHALL answer `200` with every competitor tracked now as `[{ "id", "createdAt", "lastPoll", "lastChange" }]`, sorted by id, and without the removed ones; `lastPoll` is `{ "fetchedAt", "outcome", "failure" }` of its newest finished poll, or `null` when it has none; `lastChange` is `{ "fetchedAt", "summary", "summarySource", "summaryStatus", "changes" }` of its newest changed poll, or `null` when it has none.
 
 #### Scenario: List sorted by id
 - **WHEN** `orbit-hr`, `acme-crm` and `north-analytics` are tracked
@@ -60,7 +60,11 @@ The server SHALL strip surrounding spaces from an added id and accept it only wh
 
 #### Scenario: The last change of each competitor
 - **WHEN** `acme-crm` changed its tagline twice, the newer change with an LLM summary, and `orbit-hr` never changed
-- **THEN** `acme-crm` has `lastChange` with the newer change's `fetchedAt`, `summaryStatus` `DONE` and its summary, and `orbit-hr` has `lastChange` `null`
+- **THEN** `acme-crm` has `lastChange` with the newer change's `fetchedAt`, `summaryStatus` `DONE`, its summary and `summarySource` `LLM`, and `orbit-hr` has `lastChange` `null`
+
+#### Scenario: A code change in the list
+- **WHEN** the newest change of `acme-crm` changed only its price from `$49/mo` to `$59/mo`
+- **THEN** its `lastChange` has `summaryStatus` `DONE`, `summary` `Price changed from $49/mo to $59/mo.`, `summarySource` `CODE` and `changes` `["PRICE_CHANGED"]`
 
 ### Requirement: Remove a competitor
 `DELETE /api/competitors/:id` SHALL stop tracking the id and answer `204` when it is tracked now, and answer `404` with code `NOT_FOUND` otherwise.

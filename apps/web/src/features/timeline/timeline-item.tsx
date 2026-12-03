@@ -127,10 +127,8 @@ function ChangeCard({ snapshot }: { snapshot: Snapshot }) {
       {snapshot.summaryStatus && (
         <SummaryLine
           summary={snapshot.summary}
+          summarySource={snapshot.summarySource}
           summaryStatus={snapshot.summaryStatus}
-          changes={snapshot.changes}
-          listing={snapshot.listing}
-          previous={snapshot.previous}
         />
       )}
       {cardFields(snapshot).map((field) => (
