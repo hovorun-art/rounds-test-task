@@ -1,4 +1,4 @@
-import type { FailureReason, PollOutcome } from '@competitor-pulse/contracts';
+import type { FailureReason, ListingField, PollOutcome } from '@competitor-pulse/contracts';
 
 export interface SnapshotRecord {
   id: bigint;
@@ -12,6 +12,8 @@ export interface SnapshotRecord {
   failure: FailureReason | null;
   stateId: number | null;
   changed: boolean | null;
+  /** The listing fields the answer lacked; empty unless the poll is listed. */
+  missing: ListingField[];
 }
 
 export interface SnapshotWhere {
@@ -63,6 +65,7 @@ export interface SnapshotFinish {
   failure: FailureReason | null;
   stateId: number | null;
   changed: boolean;
+  missing: ListingField[];
 }
 
 export interface UpdateSnapshotRepositoryRequest {

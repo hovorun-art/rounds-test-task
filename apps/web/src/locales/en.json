@@ -83,6 +83,11 @@
       "failed": "Last poll failed · {{time}}.",
       "period": { "MONTH": "month", "YEAR": "year" }
     },
+    "lacking": {
+      "kept": "{{field}} missing from the answer, kept from the previous poll",
+      "empty": "{{field}} missing from the answer",
+      "fields": { "title": "title", "tagline": "tagline", "description": "description", "price": "price" }
+    },
     "banners": {
       "title": "Promo banners",
       "window": "last 24 h",

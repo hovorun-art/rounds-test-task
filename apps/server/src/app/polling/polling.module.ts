@@ -138,6 +138,7 @@ export class PollingModule {
                 requestTimeoutSeconds: config.SOURCE_REQUEST_TIMEOUT_SECONDS,
                 deadlineSeconds: config.POLL_DEADLINE_SECONDS,
                 retentionDays: config.HISTORY_RETENTION_DAYS,
+                removalPolls: config.PARTIAL_REMOVAL_POLLS,
               },
             ),
         },

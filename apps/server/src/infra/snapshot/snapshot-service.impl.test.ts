@@ -44,6 +44,7 @@ const aPoll = (n: number, overrides: Partial<SnapshotRecord> = {}): SnapshotReco
   failure: null,
   stateId: null,
   changed: false,
+  missing: [],
   ...overrides,
 });
 
@@ -117,6 +118,7 @@ describe('SnapshotServiceImpl', () => {
           outcome: 'LISTED',
           changed: false,
           listing: aListing('$49/mo', 49),
+          missing: [],
           failure: null,
           previous: null,
           summary: null,

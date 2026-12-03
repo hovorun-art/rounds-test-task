@@ -57,6 +57,7 @@ describe('PostgresSnapshotPartitions', () => {
         failure: null,
         stateId: req.stateId ?? null,
         changed: true,
+        missing: [],
       },
     });
     const summary = await summaries.create({

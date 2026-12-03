@@ -15,7 +15,7 @@ function aListing(overrides: Partial<Listing> = {}): Listing {
 }
 
 function aPoll(id: string, overrides: Partial<Snapshot> = {}): Snapshot {
-  return { id, fetchedAt: '2026-03-05T10:00:00.000Z', outcome: 'LISTED', changed: false, listing: aListing(), failure: null, previous: null, summary: null, summaryStatus: null, changes: null, ...overrides };
+  return { id, fetchedAt: '2026-03-05T10:00:00.000Z', outcome: 'LISTED', changed: false, listing: aListing(), missing: [], failure: null, previous: null, summary: null, summaryStatus: null, changes: null, ...overrides };
 }
 
 const aChangedPoll = (id: string) => aPoll(id, { changed: true });
@@ -30,6 +30,10 @@ function idsOf(entries: ReturnType<typeof buildEntries>): (string | string[])[] 
 describe('buildEntries', () => {
   it('folds unchanged polls next to each other into one run', () => {
     expect(idsOf(buildEntries([aPoll('a'), aPoll('b'), aPoll('c')]))).toEqual([['a', 'b', 'c']]);
+  });
+
+  it('keeps a poll whose answer lacked a field in the run', () => {
+    expect(idsOf(buildEntries([aPoll('a'), aPoll('b', { missing: ['TAGLINE'] }), aPoll('c')]))).toEqual([['a', 'b', 'c']]);
   });
 
   it('splits a run in two at a changed poll', () => {

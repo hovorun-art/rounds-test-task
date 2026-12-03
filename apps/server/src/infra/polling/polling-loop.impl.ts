@@ -237,6 +237,7 @@ export class PollingLoopImpl implements PollingLoop, PollingSchedule {
         failure: 'INTERRUPTED',
         stateId: null,
         changed: false,
+        missing: [],
       },
     });
   }

@@ -85,6 +85,7 @@ export class SnapshotServiceImpl implements SnapshotService {
         outcome: poll.outcome!,
         changed: poll.changed!,
         listing: this.listingOf(poll, listings),
+        missing: poll.missing,
         failure: poll.failure,
         previous: before && {
           outcome: before.outcome as 'LISTED' | 'NOT_LISTED',

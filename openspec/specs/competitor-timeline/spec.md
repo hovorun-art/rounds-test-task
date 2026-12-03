@@ -6,7 +6,7 @@ Shows one competitor's polls newest first, through the API and the timeline view
 ## Requirements
 
 ### Requirement: List the polls of a competitor
-`GET /api/competitors/:id/snapshots` SHALL answer `200` with the kept finished polls of a tracked competitor, newest first, one page at a time with older pages through `before` (a finish time), each as `{ "id", "fetchedAt", "outcome", "changed", "listing", "failure", "previous", "summary", "summaryStatus", "changes" }`, and `404` with code `NOT_FOUND` for an id not tracked now.
+`GET /api/competitors/:id/snapshots` SHALL answer `200` with the kept finished polls of a tracked competitor, newest first, one page at a time with older pages through `before` (a finish time), each as `{ "id", "fetchedAt", "outcome", "changed", "listing", "missing", "failure", "previous", "summary", "summaryStatus", "changes" }`, and `404` with code `NOT_FOUND` for an id not tracked now.
 
 #### Scenario: Polls newest first
 - **WHEN** `acme-crm` has three finished polls
@@ -15,6 +15,10 @@ Shows one competitor's polls newest first, through the API and the timeline view
 #### Scenario: A listed poll carries its listing
 - **WHEN** a poll of `acme-crm` got a listing
 - **THEN** it has `outcome` `LISTED` and `listing` with `title`, `tagline`, `description` and `price` (`text`, `amount`, `currency`, `period`), each `null` when absent
+
+#### Scenario: A listed poll carries what its answer lacked
+- **WHEN** a poll of `acme-crm` got a listing with no `tagline`, and the poll before had tagline `Sell more`
+- **THEN** it has `missing` `["TAGLINE"]` and `listing` with tagline `Sell more`, and a poll whose answer lacked nothing has `missing` `[]`
 
 #### Scenario: A failed poll carries its reason
 - **WHEN** a poll of `acme-crm` failed by timeout
@@ -119,7 +123,7 @@ Shows one competitor's polls newest first, through the API and the timeline view
 - **THEN** the answer is `404` with code `NOT_FOUND`
 
 ### Requirement: Competitor timeline view
-The web app SHALL show a competitor's timeline at its own address, matching the layout and look of the "2 · Competitor timeline" board in `design/Timeline.dc.html` of the timeline-full-listing change and the "2 · Timeline states" board in `design/` (desktop only), with the summary line of each changed poll, and without the 24-hour parts and the promo banner.
+The web app SHALL show a competitor's timeline at its own address, matching the layout and look of the "2 · Competitor timeline" board in `design/Timeline.dc.html` of the timeline-full-listing change and the "2 · Timeline states" board in `design/` (desktop only), with the summary line of each changed poll and the fields each poll's answer lacked, and without the 24-hour parts and the promo banner.
 
 #### Scenario: Header with the current price and its chart
 - **WHEN** the user opens the timeline of `acme-crm`
@@ -137,6 +141,18 @@ The web app SHALL show a competitor's timeline at its own address, matching the 
 - **WHEN** three unchanged listed polls follow each other
 - **THEN** below the card of the newest one a row "2 earlier polls, same listing" with the time range of those two opens to list each poll's time
 
+#### Scenario: A kept field is named
+- **WHEN** an unchanged listed poll's answer lacked the tagline and its listing has tagline `Sell more` kept from the poll before
+- **THEN** its card shows the tagline `Sell more` marked as missing from the source's answer and kept from the previous poll
+
+#### Scenario: A lacking field with no value is named
+- **WHEN** a listed poll's answer lacked the tagline and its listing has none
+- **THEN** its card marks the tagline as missing from the source's answer
+
+#### Scenario: Lacking fields do not break the fold
+- **WHEN** three unchanged listed polls follow each other and the middle one's answer lacked the tagline
+- **THEN** they are folded as one run, and the opened row lists each poll's time with "tagline missing from the answer" on the middle one
+
 #### Scenario: A single unchanged poll has no fold
 - **WHEN** an unchanged listed poll stands between two changes
 - **THEN** it is shown as its card and no "earlier polls" row
@@ -144,6 +160,10 @@ The web app SHALL show a competitor's timeline at its own address, matching the 
 #### Scenario: A change shows before and after
 - **WHEN** a poll changed the tagline and the price
 - **THEN** it is shown marked as changed with each changed field before and after, removed and added words of a text marked
+
+#### Scenario: A removal after lacking polls
+- **WHEN** a changed poll lost its tagline because the configured number of listed polls in a row lacked it
+- **THEN** its card shows the tagline before and removed, and marks it as missing from the source's answer
 
 #### Scenario: A change shows the whole listing
 - **WHEN** a listed poll changed only its tagline

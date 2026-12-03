@@ -2,7 +2,7 @@ import type { Snapshot } from '@competitor-pulse/contracts';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDate, formatDateTime, formatTime } from '../../time';
-import { type CardField, cardFields, type FieldChange, type TimelineEntry } from './timeline-entries';
+import { type CardField, cardFields, type FieldChange, fieldValue, type ListingField, type TimelineEntry } from './timeline-entries';
 import { ClampedText } from './clamped-text';
 import { SummaryLine } from './summary-line';
 import { abridge } from './word-diff';
@@ -60,7 +60,10 @@ function Fold({ label, snapshots }: { label: string; snapshots: Snapshot[] }) {
       {open && (
         <div className="tl-run-polls">
           {snapshots.map((snapshot) => (
-            <span key={snapshot.id}>{formatDateTime(snapshot.fetchedAt)}</span>
+            <div key={snapshot.id}>
+              {formatDateTime(snapshot.fetchedAt)}
+              <LackingNotes snapshot={snapshot} />
+            </div>
           ))}
         </div>
       )}
@@ -86,9 +89,25 @@ function UnchangedCard({ snapshot }: { snapshot: Snapshot }) {
       </p>
       <p>{listing.price.text ?? absent}</p>
       <p className="clamped small">{listing.description ?? absent}</p>
+      <LackingNotes snapshot={snapshot} />
       <span className="muted small">{t('timeline.summaryNotNeeded')}</span>
     </article>
   );
+}
+
+/** One line per field the poll's answer lacked: kept from the poll before when the listing has a value, else just missing. */
+function LackingNotes({ snapshot }: { snapshot: Snapshot }) {
+  const { t } = useTranslation();
+  const { listing, missing } = snapshot;
+  return missing.map((field) => {
+    const key = field.toLowerCase() as ListingField;
+    const kept = listing !== null && fieldValue(listing, key) !== null;
+    return (
+      <p key={field} className="muted small">
+        {t(kept ? 'timeline.lacking.kept' : 'timeline.lacking.empty', { field: t(`timeline.lacking.fields.${key}`) })}
+      </p>
+    );
+  });
 }
 
 function FailedRow({ snapshot }: { snapshot: Snapshot }) {
@@ -120,6 +139,7 @@ function ChangeCard({ snapshot }: { snapshot: Snapshot }) {
           {'value' in field ? <PlainValue field={field} /> : <FieldValue change={field} />}
         </div>
       ))}
+      <LackingNotes snapshot={snapshot} />
       {!snapshot.listing && <p className="muted small">{t('timeline.noListingFields')}</p>}
     </article>
   );
