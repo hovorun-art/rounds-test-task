@@ -1,5 +1,6 @@
 import { BannerListSchema, type BannerList } from '@competitor-pulse/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { BANNER_REPOSITORY, type BannerRepository } from '../../src/domain/banner/banner-repository.js';
 import { ServerUnderTest } from './server-under-test.js';
 
 describe('competitor banners', () => {
@@ -69,8 +70,13 @@ describe('competitor banners', () => {
 
   it('Older banners are left out', async () => {
     await server.track('acme-crm');
-    await server.pollOnce({ answer: server.listed({ promoBanner: 'Black Friday' }) });
-    server.advanceTime({ seconds: 25 * 60 * 60 });
+    // The read uses the real clock and a poll sees banners at the polling clock (never behind it), so no route can
+    // store a banner seen 25 hours ago: it goes in through the repository.
+    await server.provider<BannerRepository>(BANNER_REPOSITORY).create({
+      competitorId: 'acme-crm',
+      text: 'Black Friday',
+      lastSeenAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
+    });
     await server.pollOnce({ answer: server.listed({ promoBanner: 'Spring sale' }) });
 
     const banners = await bannersOf('acme-crm');
