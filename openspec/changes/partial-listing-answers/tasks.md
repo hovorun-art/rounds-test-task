@@ -4,13 +4,13 @@
 
 Owns: apps/server/prisma/**, packages/contracts/src/snapshot{,.test}.ts, apps/server/src/domain/snapshot/snapshot-repository.ts, apps/server/src/infra/snapshot/prisma-snapshot-repository{,.int.test}.ts, apps/server/src/app/server.config{,.test}.ts · Depends on: none · Done when: npm run check
 
-- [ ] 1.1 Test `SnapshotSchema` accepts `missing` `["TAGLINE"]` and `[]` and refuses an unknown field (packages/contracts/src/snapshot.test.ts)
-- [ ] 1.2 `ListingFieldSchema` (`TITLE`, `TAGLINE`, `DESCRIPTION`, `PRICE`) and `missing: z.array(ListingFieldSchema)` on `SnapshotSchema` in packages/contracts/src/snapshot.ts
-- [ ] 1.3 `enum ListingField` and `missing ListingField[] @default([])` on `Snapshot` in apps/server/prisma/schema.prisma; migration by `prisma migrate dev --name snapshot_missing` (read it for a drop of the objects in prisma/beyond-schema.sql)
-- [ ] 1.4 Test a finished poll stores `missing` and reads it back, and a new poll row has `[]` (prisma-snapshot-repository.int.test.ts)
-- [ ] 1.5 `missing` on `SnapshotRecord` and `SnapshotFinish` in domain/snapshot/snapshot-repository.ts; `PrismaSnapshotRepository` maps it (the raw-SQL `create` included)
-- [ ] 1.6 Test `PARTIAL_REMOVAL_POLLS` defaults to 2 and refuses 0 (server.config.test.ts)
-- [ ] 1.7 `PARTIAL_REMOVAL_POLLS: positiveInteger(2)` in apps/server/src/app/server.config.ts
+- [x] 1.1 Test `SnapshotSchema` accepts `missing` `["TAGLINE"]` and `[]` and refuses an unknown field (packages/contracts/src/snapshot.test.ts)
+- [x] 1.2 `ListingFieldSchema` (`TITLE`, `TAGLINE`, `DESCRIPTION`, `PRICE`) and `missing: z.array(ListingFieldSchema)` on `SnapshotSchema` in packages/contracts/src/snapshot.ts
+- [x] 1.3 `enum ListingField` and `missing ListingField[] @default([])` on `Snapshot` in apps/server/prisma/schema.prisma; migration by `prisma migrate dev --name snapshot_missing` (read it for a drop of the objects in prisma/beyond-schema.sql)
+- [x] 1.4 Test a finished poll stores `missing` and reads it back, and a new poll row has `[]` (prisma-snapshot-repository.int.test.ts)
+- [x] 1.5 `missing` on `SnapshotRecord` and `SnapshotFinish` in domain/snapshot/snapshot-repository.ts; `PrismaSnapshotRepository` maps it (the raw-SQL `create` included)
+- [x] 1.6 Test `PARTIAL_REMOVAL_POLLS` defaults to 2 and refuses 0 (server.config.test.ts)
+- [x] 1.7 `PARTIAL_REMOVAL_POLLS: positiveInteger(2)` in apps/server/src/app/server.config.ts
 
 ## 2. Fill or drop lacking fields in the poll
 

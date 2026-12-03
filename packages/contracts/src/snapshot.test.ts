@@ -14,6 +14,7 @@ const aSnapshot = {
   outcome: 'LISTED',
   changed: false,
   listing: aListing,
+  missing: [],
   failure: null,
   previous: null,
   summary: null,
@@ -69,6 +70,18 @@ describe('SnapshotSchema', () => {
     };
 
     expect(SnapshotSchema.parse({ ...aSnapshot, listing }).listing).toEqual(listing);
+  });
+
+  it('A poll carries the fields its answer lacked', () => {
+    const partial = { ...aSnapshot, missing: ['TAGLINE'] };
+
+    expect(SnapshotSchema.parse(partial)).toEqual(partial);
+  });
+
+  it('refuses a lacking field that is not a listing field', () => {
+    const result = SnapshotSchema.safeParse({ ...aSnapshot, missing: ['PROMO_BANNER'] });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['missing', 0]]);
   });
 
   it('A failed poll carries its reason', () => {

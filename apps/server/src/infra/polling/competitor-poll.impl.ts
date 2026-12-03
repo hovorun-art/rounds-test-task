@@ -123,7 +123,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
       if (answer.kind === 'NOT_LISTED') {
         const previous = await this.findPrevious(snapshot);
         const changed = previous?.outcome === 'LISTED';
-        const answer: Answer = { outcome: 'NOT_LISTED', failure: null, stateId: null, changed };
+        const answer: Answer = { outcome: 'NOT_LISTED', failure: null, stateId: null, changed, missing: [] };
         const summary = changed
           ? await this.summary(snapshot, { after: null, beforeStateId: previous.stateId, returned: false })
           : null;
@@ -139,6 +139,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
             failure: answer.failure,
             stateId: null,
             changed: false,
+            missing: [],
           },
           summary: null,
         };
@@ -151,6 +152,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
             failure: 'RATE_LIMITED',
             stateId: null,
             changed: false,
+            missing: [],
           },
           summary: null,
         };
@@ -165,7 +167,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
       this.findPrevious(snapshot),
     ]);
     const changed = previous !== null && (previous.outcome !== 'LISTED' || previous.stateId !== state.id);
-    const answer: Answer = { outcome: 'LISTED', failure: null, stateId: state.id, changed };
+    const answer: Answer = { outcome: 'LISTED', failure: null, stateId: state.id, changed, missing: [] };
     if (!changed) {
       return { answer, summary: null };
     }

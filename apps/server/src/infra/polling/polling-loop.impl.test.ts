@@ -21,6 +21,7 @@ const aPollInProgress = (competitorId: string, startedSecondsBefore: number): Sn
   failure: null,
   stateId: null,
   changed: null,
+  missing: [],
 });
 const aFinishedPoll = (competitorId: string, startedSecondsBefore: number): SnapshotRecord => ({
   ...aPollInProgress(competitorId, startedSecondsBefore),
@@ -445,6 +446,7 @@ describe('PollingLoopImpl', () => {
           failure: 'INTERRUPTED',
           stateId: null,
           changed: false,
+          missing: [],
         },
       });
       expect(poll.poll).toHaveBeenCalledWith(expect.objectContaining({ competitorId: 'acme-crm' }));

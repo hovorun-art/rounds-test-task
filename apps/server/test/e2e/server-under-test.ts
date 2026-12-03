@@ -177,6 +177,7 @@ export class ServerUnderTest {
         failure: req.failure ?? null,
         stateId: null,
         changed: false,
+        missing: [],
       },
     });
   }

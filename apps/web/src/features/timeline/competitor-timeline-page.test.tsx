@@ -36,6 +36,7 @@ function aPoll(fetchedAt: string, overrides: Partial<Snapshot> = {}): Snapshot {
     outcome: 'LISTED',
     changed: false,
     listing: aListing(),
+    missing: [],
     failure: null,
     previous: null,
     summary: null,

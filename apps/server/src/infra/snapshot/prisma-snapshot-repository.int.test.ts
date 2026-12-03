@@ -19,6 +19,7 @@ const listedAt = (
   failure: null,
   stateId,
   changed,
+  missing: [],
 });
 
 const notListedAt = (fetchedAt: string): SnapshotFinish => ({
@@ -28,6 +29,7 @@ const notListedAt = (fetchedAt: string): SnapshotFinish => ({
   failure: null,
   stateId: null,
   changed: true,
+  missing: [],
 });
 
 const failedAt = (fetchedAt: string): SnapshotFinish => ({
@@ -37,6 +39,7 @@ const failedAt = (fetchedAt: string): SnapshotFinish => ({
   failure: 'TIMEOUT',
   stateId: null,
   changed: false,
+  missing: [],
 });
 
 describe('PrismaSnapshotRepository', () => {
@@ -96,6 +99,7 @@ describe('PrismaSnapshotRepository', () => {
         failure: null,
         stateId: null,
         changed: null,
+        missing: [],
       });
     });
   });
@@ -212,6 +216,20 @@ describe('PrismaSnapshotRepository', () => {
           fetchedAt: at('2026-12-01T10:00:00Z'),
           changed: true,
         }),
+      ]);
+    });
+
+    it('stores the fields the answer lacked and reads them back', async () => {
+      const state = await raw.listingState.create({ data: { competitorId: 'acme-crm', hash: 'h1', raw: {} } });
+      const poll = await polling('acme-crm');
+
+      await repository.update({
+        where: { id: poll.id, status: 'POLLING' },
+        data: { ...listedAt('2026-12-01T10:00:00Z', { stateId: state.id }), missing: ['TAGLINE', 'PRICE'] },
+      });
+
+      expect(await repository.find({ where: { competitorId: 'acme-crm' } })).toEqual([
+        expect.objectContaining({ missing: ['TAGLINE', 'PRICE'] }),
       ]);
     });
 

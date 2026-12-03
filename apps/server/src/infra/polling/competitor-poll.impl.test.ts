@@ -41,13 +41,14 @@ const aPoll = (overrides: Partial<SnapshotRecord> = {}): SnapshotRecord => ({
   failure: null,
   stateId: null,
   changed: null,
+  missing: [],
   ...overrides,
 });
 
 /** The update that finishes the poll 7, named by its id and its start (the day partition it lives in): all of its data. */
-const finished = (data: Omit<SnapshotFinish, 'status'>) => ({
+const finished = (data: Omit<SnapshotFinish, 'status' | 'missing'>) => ({
   where: { id: 7n, createdAt: POLL_START, status: 'POLLING' },
-  data: { status: 'POLLED', ...data },
+  data: { status: 'POLLED', missing: [], ...data },
 });
 
 /** The update that finishes the poll 7: only the named data matters. */
