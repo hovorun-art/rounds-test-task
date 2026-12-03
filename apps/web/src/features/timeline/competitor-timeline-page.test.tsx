@@ -397,7 +397,7 @@ describe('CompetitorTimelinePage', () => {
     serveTimeline({
       polls: [
         aPoll('2026-03-05T10:16:00.000Z', {
-          missing: ['DESCRIPTION', 'PRICE'],
+          missing: ['TITLE', 'DESCRIPTION', 'PRICE'],
           listing: aListing({ description: null }),
         }),
       ],
@@ -406,6 +406,7 @@ describe('CompetitorTimelinePage', () => {
     renderTimeline();
 
     const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
+    expect(within(card).getByText('title missing from the answer, kept from the previous poll')).toBeInTheDocument();
     expect(within(card).getByText('description missing from the answer')).toBeInTheDocument();
     expect(within(card).getByText('price missing from the answer, kept from the previous poll')).toBeInTheDocument();
   });
@@ -435,8 +436,13 @@ describe('CompetitorTimelinePage', () => {
 
   it('Lacking fields do not break the fold', async () => {
     serveTimeline({
-      polls: [aPoll('2026-03-05T10:16:00.000Z'), aPoll('2026-03-05T09:16:00.000Z', { missing: ['TAGLINE'] }), aPoll('2026-03-05T08:16:00.000Z')],
+      polls: [
+        aPoll('2026-03-05T10:16:00.000Z'),
+        aPoll('2026-03-05T09:16:00.000Z', { missing: ['TAGLINE'] }),
+        aPoll('2026-03-05T08:16:00.000Z'),
+      ],
     });
+
     renderTimeline();
 
     await userEvent.click(await screen.findByRole('button', { name: /2 earlier polls, same listing/ }));

@@ -73,7 +73,7 @@ describe('SnapshotSchema', () => {
   });
 
   it('A poll carries the fields its answer lacked', () => {
-    const partial = { ...aSnapshot, missing: ['TAGLINE'] };
+    const partial = { ...aSnapshot, missing: ['TITLE', 'TAGLINE', 'DESCRIPTION', 'PRICE'] };
 
     expect(SnapshotSchema.parse(partial)).toEqual(partial);
   });
@@ -141,6 +141,7 @@ describe('SnapshotSchema', () => {
     ['a poll without a summary status', { summaryStatus: undefined }, ['summaryStatus']],
     ['a poll without its change kinds', { changes: undefined }, ['changes']],
     ['a poll without its missing fields', { missing: undefined }, ['missing']],
+    ['null missing fields', { missing: null }, ['missing']],
     ['a previous poll that failed', { previous: { outcome: 'FAILED', listing: null } }, ['previous', 'outcome']],
     [
       'a weekly price',
