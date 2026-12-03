@@ -32,6 +32,10 @@ describe('buildEntries', () => {
     expect(idsOf(buildEntries([aPoll('a'), aPoll('b'), aPoll('c')]))).toEqual([['a', 'b', 'c']]);
   });
 
+  it('keeps a poll whose answer lacked a field in the run', () => {
+    expect(idsOf(buildEntries([aPoll('a'), aPoll('b', { missing: ['TAGLINE'] }), aPoll('c')]))).toEqual([['a', 'b', 'c']]);
+  });
+
   it('splits a run in two at a changed poll', () => {
     expect(idsOf(buildEntries([aPoll('a'), aChangedPoll('b'), aPoll('c')]))).toEqual([['a'], 'b', ['c']]);
   });

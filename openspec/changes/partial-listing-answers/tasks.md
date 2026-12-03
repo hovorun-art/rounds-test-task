@@ -29,7 +29,7 @@ Owns: apps/server/src/{domain,infra}/listing/listing-normalizer*, apps/server/sr
 
 Owns: apps/web/src/features/timeline/**, apps/web/src/locales/en.json, apps/web/src/test-server.ts · Depends on: 1 · Done when: npm run check
 
-- [ ] 3.1 Tests "A kept field is named", "A lacking field with no value is named", "A removal after lacking polls" (competitor-timeline-page.test.tsx)
-- [ ] 3.2 Mark each field in the poll's `missing` on its card: kept from the previous poll when the listing has a value, missing from the answer when not (features/timeline/timeline-item.tsx, texts in locales/en.json)
-- [ ] 3.3 Test "Lacking fields do not break the fold" (timeline-entries.test.ts for the run, competitor-timeline-page.test.tsx for the opened row)
-- [ ] 3.4 The opened fold row lists each poll's lacking fields next to its time; the fold stays by listing (features/timeline/timeline-entries.ts, timeline-item.tsx)
+- [x] 3.1 Tests "A kept field is named", "A lacking field with no value is named", "A removal after lacking polls" (competitor-timeline-page.test.tsx)
+- [x] 3.2 Mark each field in the poll's `missing` on its card: kept from the previous poll when the listing has a value, missing from the answer when not (features/timeline/timeline-item.tsx, texts in locales/en.json)
+- [x] 3.3 Test "Lacking fields do not break the fold" (timeline-entries.test.ts for the run, competitor-timeline-page.test.tsx for the opened row)
+- [x] 3.4 The opened fold row lists each poll's lacking fields next to its time; the fold stays by listing (features/timeline/timeline-entries.ts, timeline-item.tsx)
