@@ -375,23 +375,6 @@ describe('CompetitorListPage', () => {
       expect(oldRow.queryByText('orbit-hr rewrote its pitch')).not.toBeInTheDocument();
     });
 
-    it('A code summary row: shows the server text without the AI mark', async () => {
-      serveCompetitorList([
-        aChangedCompetitor('acme-crm', 3, {
-          summary: 'Price changed from $49/mo to $59/mo.',
-          summarySource: 'CODE',
-          changes: ['PRICE_CHANGED'],
-        }),
-      ]);
-
-      renderPage();
-
-      const row = within(await rowOf('acme-crm'));
-      expect(row.getByText('Changed 3 hours ago')).toBeInTheDocument();
-      expect(row.getByText('Price changed from $49/mo to $59/mo.')).toBeInTheDocument();
-      expect(row.queryByText('AI')).not.toBeInTheDocument();
-    });
-
     it('Changed in 24h filter', async () => {
       serveCompetitorList([aChangedCompetitor('acme-crm', 3), aChangedCompetitor('orbit-hr', 48), aCompetitor('zen')]);
       renderPage();

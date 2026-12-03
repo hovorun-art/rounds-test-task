@@ -14,16 +14,22 @@ function aListing(overrides: Partial<Listing> = {}): Listing {
   };
 }
 
+/** The top-level copy of a poll's listing fields, as the server sends it. */
+function flatFields(listing: Listing | null) {
+  return {
+    title: listing?.title ?? null,
+    tagline: listing?.tagline ?? null,
+    price: listing?.price.text ?? null,
+    description: listing?.description ?? null,
+  };
+}
+
 function aPoll(id: string, overrides: Partial<Snapshot> = {}): Snapshot {
   return {
     id,
     fetchedAt: '2026-03-05T10:00:00.000Z',
     outcome: 'LISTED',
     changed: false,
-    title: 'Acme CRM',
-    tagline: 'Simple CRM',
-    price: '$49/mo',
-    description: 'Track deals.',
     listing: aListing(),
     missing: [],
     failure: null,
@@ -33,6 +39,7 @@ function aPoll(id: string, overrides: Partial<Snapshot> = {}): Snapshot {
     summaryStatus: null,
     changes: null,
     ...overrides,
+    ...flatFields(overrides.listing === undefined ? aListing() : overrides.listing),
   };
 }
 

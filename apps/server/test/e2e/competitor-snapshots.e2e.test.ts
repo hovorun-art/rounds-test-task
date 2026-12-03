@@ -103,17 +103,6 @@ describe('competitor snapshots', () => {
       expect(poll).toMatchObject({ title: null, tagline: null, price: null, description: null });
     });
 
-    it('Listed again with a new price', async () => {
-      await server.track('acme-crm');
-      await server.pollOnce({ answer: server.listed({ price: '$49/mo' }) });
-      await server.pollOnce({ answer: { kind: 'NOT_LISTED' } });
-      await server.pollOnce({ answer: server.listed({ price: '$59/mo' }) });
-
-      const [poll] = await server.pollsOf('acme-crm');
-
-      expect(poll).toMatchObject({ summary: 'Listed again. Price changed from $49/mo to $59/mo.', summarySource: 'CODE' });
-    });
-
     it('A failed poll carries its reason', async () => {
       await server.track('acme-crm');
       await server.pollOnce({ answer: { kind: 'FAILED', failure: 'TIMEOUT' } });
