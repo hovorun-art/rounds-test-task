@@ -123,7 +123,7 @@ Shows one competitor's polls newest first, through the API and the timeline view
 - **THEN** the answer is `404` with code `NOT_FOUND`
 
 ### Requirement: Competitor timeline view
-The web app SHALL show a competitor's timeline at its own address, matching the layout and look of the "2 · Competitor timeline" board in `design/Timeline.dc.html` of the timeline-full-listing change and the "2 · Timeline states" board in `design/` (desktop only), with the summary line of each changed poll and the fields each poll's answer lacked, and without the 24-hour parts and the promo banner.
+The web app SHALL show a competitor's timeline at its own address, matching the layout and look of the "2 · Competitor timeline" board in `design/Timeline.dc.html` of the timeline-full-listing change and the "2 · Timeline states" board in `design/` (desktop only), with the summary line of each changed poll, the fields each poll's answer lacked, and the "Promo banners · last 24 h" row of the "Current listing" card as in `design/Timeline.dc.html` of the competitor-banners change, and without the other 24-hour parts and the timeline's promo banner rows.
 
 #### Scenario: Header with the current price and its chart
 - **WHEN** the user opens the timeline of `acme-crm`
@@ -228,6 +228,14 @@ The web app SHALL show a competitor's timeline at its own address, matching the 
 #### Scenario: Why there is no summary
 - **WHEN** a changed poll's summary ended unavailable, unusable or at the cap
 - **THEN** its row says "LLM unavailable", "LLM answer unusable" or "daily LLM limit reached" next to the full field diff
+
+#### Scenario: Promo banners of the last 24 hours
+- **WHEN** the "Current listing" card of `acme-crm` is shown and `acme-crm` has the banners `Webinar Thursday` and `Spring sale` seen within the last 24 hours, `Webinar Thursday` the newer
+- **THEN** its "Promo banners · last 24 h" row lists `Webinar Thursday` then `Spring sale`, each with "last seen" and its time in the viewer's local time, and the note that banners are not counted as changes
+
+#### Scenario: No promo banners
+- **WHEN** the "Current listing" card of `acme-crm` is shown and `acme-crm` has no banner seen within the last 24 hours
+- **THEN** its "Promo banners · last 24 h" row says "None"
 
 ### Requirement: History starts at the oldest kept poll
 The previous poll, the price history and the current listing SHALL be read from the kept polls only, as if the competitor's history began at its oldest kept poll.
