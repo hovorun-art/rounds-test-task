@@ -46,11 +46,12 @@ GET    /api/competitors/:id/prices     -> the price at each change, for the char
 GET    /api/competitors/:id/banners    -> promo banners seen in the last 24 hours
 ```
 
-A `Snapshot` has `fetchedAt`, `outcome` (`LISTED`, `NOT_LISTED`, `FAILED` with a `failure` reason), the
-`listing` (nested, since a poll may have none), `missing` (fields the answer lacked), `changed`, `previous`
-(the listing it was compared with), `summary` and `summaryStatus`: `PENDING`, `DONE`, `UNUSABLE`,
-`UNAVAILABLE` or `CAP_REACHED`, which tells the user why there is no summary. The schemas are in
-`packages/contracts`.
+A `Snapshot` has the assignment's fields: `fetchedAt`, `title`, `tagline`, `price` (the text, e.g. `$29/mo`),
+`description`, `changed` and `summary`, `null` only when no summary is available. Beside them: `outcome`
+(`LISTED`, `NOT_LISTED`, `FAILED` with a `failure` reason), `listing` (the same fields with the parsed price),
+`missing` (fields the answer lacked), `previous` (the listing it was compared with), `summarySource` (`LLM` or
+`CODE`) and `summaryStatus` (`PENDING`, `DONE`, `UNUSABLE`, `UNAVAILABLE`, `CAP_REACHED`), which tells the
+user why there is no summary. The schemas are in `packages/contracts`.
 
 ## Architecture
 
@@ -117,8 +118,8 @@ Every decision, with its reason and the alternative, is recorded in
   generation step, and the API stays plain REST. An OpenAPI document can be generated from the same schemas
   when an outside client needs one.
 - **Small choices:** time, randomness and sleeping are injected ports, so tests run on a fake clock; the LLM
-  client is plain `fetch` (one POST, no SDK); code-written summaries are rendered by the web app from its
-  locale files; the web app is a static build behind nginx (one origin, no CORS); the server runs through
+  client is plain `fetch` (one POST, no SDK); code-written summaries are built when read, from a server-side
+  translation file, so no text is stored twice; the web app is a static build behind nginx (one origin, no CORS); the server runs through
   `tsx` with no build step.
 - **Tests first, at four levels:** unit tests with fakes, integration tests on a real PostgreSQL
   (Testcontainers), API e2e tests against the Compose stack, Playwright for the web app.
@@ -160,7 +161,8 @@ lost silently.
 
 ### The LLM and its daily cap
 
-- **Code writes what it can:** a price change, a delisting or return, a removed field. Only a changed title,
+- **Code writes what it can:** a price change, a delisting or return, a removed field ("Price changed from
+  $39/mo to $29/mo."). Only a changed title,
   tagline or description goes to the LLM, one call per changed poll. A pair already summarized (an A/B test
   flipping back) reuses its text.
 - **A poll is never lost to the LLM.** Calls run apart from polling, with a timeout and retries. The user
