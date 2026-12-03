@@ -120,7 +120,82 @@ listing at all:
 `summaryStatus` is what tells the user why there is no summary: still pending, the LLM was unavailable, its
 answer was unusable, or the daily cap was reached.
 
-## Main decisions
+## Architecture
+
+```
+browser ──► web (nginx: static React build, /api proxy)
+                │
+                ▼
+server (NestJS, one process)
+  ├─ API controllers ──► services
+  ├─ Dispatcher ──(5 req/s, 429 pause)──► listing source        (HTTP, configurable URL)
+  │    └─ poll: normalize, compare, store the poll and its summary row in one transaction
+  ├─ Summarizer ──(lease rows, daily cap, retries)──► LLM       (HTTP, OpenAI-compatible)
+  └─ Partition job (at start and every UTC midnight)
+                │
+                ▼
+PostgreSQL: competitors, snapshots (one partition per day), listing_states,
+            change_summaries, llm_usage, banners
+```
+
+Every decision below is recorded with its reason, the alternative and who made it in
+`openspec/changes/archive/*/decisions.md`.
+
+## Technical decisions
+
+- **A long-running server, not serverless.** The poller, the summarizer and the midnight job are timers in
+  the server's own process, so the system needs no external scheduler, cron service or queue to run.
+  *Instead of:* API routes on serverless (Next.js, Lambda) with an outside scheduler: more moving parts and a
+  cold start per tick, for a workload that runs all the time.
+- **One backend, split by feature and by layer.** `apps/server` is a monolith with feature folders
+  (competitor, polling, snapshot, summary, llm, quota) in three layers: `domain/` holds only interfaces,
+  `infra/` their implementations (Prisma repositories, HTTP clients), `app/` the controllers and the wiring.
+  ESLint (`eslint-plugin-boundaries`) fails the build on a wrong import. Features call each other only
+  through interfaces, so the poller could become its own service without a rewrite.
+  *Instead of:* separate poller and API services from day one: a second deployable and a network hop for a
+  load one process handles.
+- **Time, randomness and sleeping are injected ports** (`Clock`, `Random`, `Sleeper` in `packages/kernel`).
+  Unit tests run the retry policy, the cap's midnight reset and the rate spacing on a fake clock with no
+  real waiting, and `capacity:check` runs the real server on a sped-up clock to cross a UTC midnight in
+  minutes.
+- **PostgreSQL with Prisma Migrate.** Relational data with keys, transactions, `SKIP LOCKED` and native
+  partitioning covers every need here: the history, the queue and the cap counter. Migrations are generated
+  from `schema.prisma` and applied by the server itself before it listens, so `docker compose up` is the one
+  setup command. What Prisma cannot express (the day partitions, partial indexes) is added to a migration by
+  hand and kept in `prisma/beyond-schema.sql`, which a test compares with the migrated database.
+  *Instead of:* a separate migrate container (one more service to order), drizzle or Knex (no gain here).
+- **Business rules live in the server, not the database.** No `CHECK` constraints or triggers; formats are
+  checked once at the edge by Zod, state rules in the services. Concurrent writes are decided by the
+  database without locks in code: the primary key for a double add, a conditional update ("only if
+  deleted", "only if still polling") whose row count decides the answer, never a read before the write.
+- **The database is the queue.** A changed poll and its `change_summaries` row are written in one
+  transaction, and the summarizer leases due rows with `UPDATE ... WHERE id IN (SELECT ... FOR UPDATE SKIP
+  LOCKED)`. A crash frees the row by itself when the lease ends, and two processes never take the same row.
+  *Instead of:* Redis/BullMQ or pg-boss: a second copy of the state the table already holds, and one more
+  service to run.
+- **A change is decided once, when the poll is stored.** The poll records the pair "listing before → listing
+  after" and its kind, so the list and the timeline only read it. *Instead of:* classifying at read time
+  from the history: it cost about 60 seconds for the list at 6,000 competitors.
+- **Shared Zod contracts** (`packages/contracts`) for every request and response, used by the server to
+  validate and by the web app for its types; the types are inferred, never written twice. Config is a Zod
+  schema too, so a wrong setting stops the server at start with its name instead of failing later.
+- **A provider-agnostic LLM client on plain `fetch`.** One POST in the OpenAI Chat Completions shape, with a
+  timeout; any compatible provider works by URL, key and model. *Instead of:* the `openai` SDK, a dependency
+  for one call.
+- **Code-written summaries are rendered by the web app.** The server stores the kind and the values
+  (`PRICE_CHANGED`, from and to), the web app turns them into text from its locale files. Text shown to
+  users lives only in translation files, and the API's `summary` holds only LLM text.
+- **The web app is a static build behind nginx**, which also proxies `/api`: one origin, no CORS, and the
+  same container runs locally and in the cloud. TanStack Query for server state, react-router for the two
+  views, i18next for text, plain CSS.
+- **No build step for the server.** It runs TypeScript through `tsx`, with the workspace packages read as
+  source; the image builds in about 30 seconds.
+- **Tests at four levels, written first.** Unit tests with fakes of the ports; integration tests on a real
+  PostgreSQL (Testcontainers) for the repositories, the partition job and the raw SQL; e2e tests of the API
+  against the Compose stack; Playwright for the web app. `capacity:check` measures the production volume
+  instead of estimating it.
+
+## Product decisions
 
 ### What counts as a change
 
