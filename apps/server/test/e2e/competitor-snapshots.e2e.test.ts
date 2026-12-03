@@ -69,6 +69,17 @@ describe('competitor snapshots', () => {
       });
     });
 
+    it('A listed poll carries what its answer lacked', async () => {
+      await server.track('acme-crm');
+      await server.pollOnce({ answer: server.listed({ title: 'Acme CRM' }) });
+      await server.pollOnce({ answer: server.listed({ tagline: null, price: '' }) });
+
+      const [lacking, whole] = await server.pollsOf('acme-crm');
+
+      expect(lacking).toMatchObject({ outcome: 'LISTED', missing: ['TAGLINE', 'PRICE'] });
+      expect(whole).toMatchObject({ outcome: 'LISTED', missing: [] });
+    });
+
     it('A failed poll carries its reason', async () => {
       await server.track('acme-crm');
       await server.pollOnce({ answer: { kind: 'FAILED', failure: 'TIMEOUT' } });
@@ -195,11 +206,7 @@ describe('competitor snapshots', () => {
       const polls = await server.pollsOf('acme-crm');
 
       expect(points.map((point) => point.price?.text ?? null)).toEqual(['$39/mo', '$49/mo', null]);
-      expect(points.map((point) => point.fetchedAt)).toEqual([
-        polls[4]!.fetchedAt,
-        polls[1]!.fetchedAt,
-        polls[0]!.fetchedAt,
-      ]);
+      expect(points.map((point) => point.fetchedAt)).toEqual([polls[4]!.fetchedAt, polls[1]!.fetchedAt, polls[0]!.fetchedAt]);
     });
 
     it('A failed poll between two prices holds no point', async () => {

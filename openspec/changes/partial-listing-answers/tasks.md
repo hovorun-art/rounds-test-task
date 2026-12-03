@@ -16,14 +16,14 @@ Owns: apps/server/prisma/**, packages/contracts/src/snapshot{,.test}.ts, apps/se
 
 Owns: apps/server/src/{domain,infra}/listing/listing-normalizer*, apps/server/src/{domain,infra}/polling/competitor-poll*, apps/server/src/app/polling/polling.module.ts, apps/server/src/infra/snapshot/snapshot-service.impl{,.test}.ts, apps/server/test/e2e/{listing-polling,competitor-snapshots}.e2e.test.ts · Depends on: 1 · Done when: npm run check
 
-- [ ] 2.1 Test the normalizer reports the lacking fields (missing, empty, `null`) and fills only the fields it is told to keep from the listing before, the hash over the filled listing (listing-normalizer.impl.test.ts)
-- [ ] 2.2 `ListingNormalizer.normalize` takes `before: Listing | null` and `keep: ListingField[]` and returns `missing` (domain/listing/listing-normalizer.ts, infra/listing/listing-normalizer.impl.ts)
-- [ ] 2.3 Tests "A lacking field is kept", "A lacking field with a real change", "A missing field is a change", "A field back after one lacking poll", "A lacking field already empty", "A lacking field on the first poll", "A lacking field across a delisting", "The run counts listed polls only" (competitor-poll.impl.test.ts)
-- [ ] 2.4 `CompetitorPollImpl.listed`: read the poll before and the last `removalPolls - 1` listed polls in parallel, then the listing state of the last listed poll; keep a lacking field unless every one of those polls lacked it; normalize with it, then mark or add the state; the returned poll's `beforeStateId` from the same read (infra/polling/competitor-poll.impl.ts)
-- [ ] 2.5 Test "A poll records what its answer lacked" (competitor-poll.impl.test.ts)
-- [ ] 2.6 The finish writes `missing` (empty for not-listed and failed polls); `removalPolls` in `CompetitorPollImplParams`, wired from `PARTIAL_REMOVAL_POLLS` in app/polling/polling.module.ts
-- [ ] 2.7 Test "A listed poll carries what its answer lacked" (test/e2e/competitor-snapshots.e2e.test.ts)
-- [ ] 2.8 `missing` on each poll of `GET /api/competitors/:id/snapshots` in infra/snapshot/snapshot-service.impl.ts
+- [x] 2.1 Test the normalizer reports the lacking fields (missing, empty, `null`) and fills only the fields it is told to keep from the listing before, the hash over the filled listing (listing-normalizer.impl.test.ts)
+- [x] 2.2 `ListingNormalizer.normalize` takes `before: Listing | null` and `keep: ListingField[]` and returns `missing` (domain/listing/listing-normalizer.ts, infra/listing/listing-normalizer.impl.ts)
+- [x] 2.3 Tests "A lacking field is kept", "A lacking field with a real change", "A missing field is a change", "A field back after one lacking poll", "A lacking field already empty", "A lacking field on the first poll", "A lacking field across a delisting", "The run counts listed polls only" (competitor-poll.impl.test.ts)
+- [x] 2.4 `CompetitorPollImpl.listed`: read the poll before and the last `removalPolls - 1` listed polls in parallel, then the listing state of the last listed poll; keep a lacking field unless every one of those polls lacked it; normalize with it, then mark or add the state; the returned poll's `beforeStateId` from the same read (infra/polling/competitor-poll.impl.ts)
+- [x] 2.5 Test "A poll records what its answer lacked" (competitor-poll.impl.test.ts)
+- [x] 2.6 The finish writes `missing` (empty for not-listed and failed polls); `removalPolls` in `CompetitorPollImplParams`, wired from `PARTIAL_REMOVAL_POLLS` in app/polling/polling.module.ts
+- [x] 2.7 Test "A listed poll carries what its answer lacked" (test/e2e/competitor-snapshots.e2e.test.ts)
+- [x] 2.8 `missing` on each poll of `GET /api/competitors/:id/snapshots` in infra/snapshot/snapshot-service.impl.ts
 
 ## 3. Show lacking fields on the timeline
 
