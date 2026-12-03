@@ -144,6 +144,10 @@ model ChangeSummary {
   deletedAt         DateTime?      @map("deleted_at")
 
   @@unique([snapshotId, snapshotCreatedAt])
+  /// The summarizer's queue: the waiting rows that are due.
+  @@index([status, nextAttemptAt])
+  /// The expiry of a day deletes its summaries by the poll's start.
+  @@index([snapshotCreatedAt])
   @@index([beforeStateId, afterStateId])
   @@index([afterStateId])
   @@map("change_summaries")
