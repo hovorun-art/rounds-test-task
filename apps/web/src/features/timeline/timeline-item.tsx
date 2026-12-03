@@ -2,7 +2,7 @@ import type { Snapshot } from '@competitor-pulse/contracts';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDate, formatDateTime, formatTime } from '../../time';
-import { type CardField, cardFields, type FieldChange, type TimelineEntry } from './timeline-entries';
+import { type CardField, cardFields, type FieldChange, fieldValue, type ListingField, type TimelineEntry } from './timeline-entries';
 import { ClampedText } from './clamped-text';
 import { SummaryLine } from './summary-line';
 import { abridge } from './word-diff';
@@ -100,8 +100,8 @@ function LackingNotes({ snapshot }: { snapshot: Snapshot }) {
   const { t } = useTranslation();
   const { listing, missing } = snapshot;
   return missing.map((field) => {
-    const key = field.toLowerCase() as 'title' | 'tagline' | 'description' | 'price';
-    const kept = listing !== null && (key === 'price' ? listing.price.text : listing[key]) !== null;
+    const key = field.toLowerCase() as ListingField;
+    const kept = listing !== null && fieldValue(listing, key) !== null;
     return (
       <p key={field} className="muted small">
         {t(kept ? 'timeline.lacking.kept' : 'timeline.lacking.empty', { field: t(`timeline.lacking.fields.${key}`) })}
