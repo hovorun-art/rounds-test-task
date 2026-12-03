@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ChangeKindSchema, LastPollSchema, SummaryStatusSchema } from './snapshot.js';
+import { ChangeKindSchema, LastPollSchema, SummarySourceSchema, SummaryStatusSchema } from './snapshot.js';
 
 export const CompetitorIdSchema = z
   .string()
@@ -21,6 +21,7 @@ export const AddCompetitorRequestSchema = z.object({ id: CompetitorIdSchema });
 export const LastChangeSchema = z.object({
   fetchedAt: z.iso.datetime(),
   summary: z.string().nullable(),
+  summarySource: SummarySourceSchema.nullable(),
   summaryStatus: SummaryStatusSchema,
   changes: z.array(ChangeKindSchema).nullable(),
 });

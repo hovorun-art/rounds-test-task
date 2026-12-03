@@ -1,5 +1,5 @@
 import { UtcDaysImpl, type Clock } from '@competitor-pulse/kernel';
-import type { ChangeKind, Listing, PricePoint, Snapshot, SummaryStatus } from '@competitor-pulse/contracts';
+import type { ChangeKind, Listing, PricePoint, Snapshot, SummarySource, SummaryStatus } from '@competitor-pulse/contracts';
 import type { TrackedCompetitor } from '../../domain/competitor/tracked-competitor.js';
 import type { ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import {
@@ -21,12 +21,14 @@ import type {
   SnapshotService,
 } from '../../domain/snapshot/snapshot-service.js';
 import type { ChangeSummaryRecord, ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
+import type { SummaryText } from '../../domain/summary/summary-text.js';
 
 export interface SnapshotServiceImplDeps {
   tracked: TrackedCompetitor;
   snapshots: SnapshotRepository;
   states: ListingStateRepository;
   summaries: ChangeSummaryRepository;
+  summaryText: SummaryText;
   clock: Clock;
 }
 
@@ -38,6 +40,7 @@ export interface SnapshotServiceImplParams {
 /** What a changed poll shows of its summary. */
 interface SummaryState {
   summary: string | null;
+  summarySource: SummarySource | null;
   summaryStatus: SummaryStatus;
   changes: ChangeKind[] | null;
 }
@@ -75,23 +78,31 @@ export class SnapshotServiceImpl implements SnapshotService {
     ]);
     const previous = new Map(changed.map((poll, index) => [poll.id, changed[index + 1] ?? beforePage]));
     const rowOf = new Map(rows.map((row) => [row.snapshotId, row]));
-    const listings = await this.findListings([...polls, ...(beforePage === null ? [] : [beforePage])]);
+    const listings = await this.findListings([
+      ...[...polls, ...(beforePage === null ? [] : [beforePage])].map((poll) => poll.stateId),
+      ...this.codeStateIds(rows),
+    ]);
     return polls.map((poll): Snapshot => {
       const before = previous.get(poll.id) ?? null;
       const row = rowOf.get(poll.id);
+      const listing = this.listingOf(poll.stateId, listings);
       return {
         id: poll.id.toString(),
         fetchedAt: poll.fetchedAt!.toISOString(),
         outcome: poll.outcome!,
         changed: poll.changed!,
-        listing: this.listingOf(poll, listings),
+        title: listing?.title ?? null,
+        tagline: listing?.tagline ?? null,
+        price: listing?.price.text ?? null,
+        description: listing?.description ?? null,
+        listing,
         missing: poll.missing,
         failure: poll.failure,
         previous: before && {
           outcome: before.outcome as 'LISTED' | 'NOT_LISTED',
-          listing: this.listingOf(before, listings),
+          listing: this.listingOf(before.stateId, listings),
         },
-        ...(row ? this.summaryState(row) : this.noSummary()),
+        ...(row ? this.summaryState(row, listings) : this.noSummary()),
       };
     });
   }
@@ -105,11 +116,11 @@ export class SnapshotServiceImpl implements SnapshotService {
       this.findChanged(req.competitorId, since, 'asc'),
     ]);
     const polls = first === null ? [] : [first, ...changed];
-    const listings = await this.findListings(polls);
+    const listings = await this.findListings(polls.map((poll) => poll.stateId));
     const points: PricePoint[] = [];
     let lastKey: string | undefined;
     for (const poll of polls) {
-      const price = this.listingOf(poll, listings)?.price ?? null;
+      const price = this.listingOf(poll.stateId, listings)?.price ?? null;
       const key = this.priceKey(price);
       if (key !== lastKey) {
         points.push({ fetchedAt: poll.fetchedAt!.toISOString(), price });
@@ -142,13 +153,15 @@ export class SnapshotServiceImpl implements SnapshotService {
       notListedFrom === null ? 0 : this.countNotListed(competitorId, since, notListedFrom),
     ]);
     const listedHistory = history.filter((poll) => poll.outcome === 'LISTED');
-    const listings = await this.findListings(lastListed === null ? listedHistory : [...listedHistory, lastListed]);
+    const listings = await this.findListings(
+      (lastListed === null ? listedHistory : [...listedHistory, lastListed]).map((poll) => poll.stateId),
+    );
 
-    const listing = lastListed && this.listingOf(lastListed, listings);
+    const listing = lastListed && this.listingOf(lastListed.stateId, listings);
     const unchangedSince = (key: (listing: Listing) => string | null) => {
       let at: Date | null = null;
       for (const poll of listedHistory) {
-        if (key(this.listingOf(poll, listings)!) !== key(listing!)) {
+        if (key(this.listingOf(poll.stateId, listings)!) !== key(listing!)) {
           break;
         }
         at = poll.fetchedAt;
@@ -204,11 +217,12 @@ export class SnapshotServiceImpl implements SnapshotService {
     }
     const rows = await this.d.summaries.find({ where: { snapshotId: { in: lasts.map((poll) => poll.id) } } });
     const rowOf = new Map(rows.map((row) => [row.snapshotId, row]));
+    const listings = await this.findListings(this.codeStateIds(rows));
     return lasts.map((poll) => ({
       competitorId: poll.competitorId,
       lastChange: {
         fetchedAt: poll.fetchedAt!.toISOString(),
-        ...this.summaryState(rowOf.get(poll.id)!),
+        ...this.summaryState(rowOf.get(poll.id)!, listings),
       },
     }));
   }
@@ -283,18 +297,31 @@ export class SnapshotServiceImpl implements SnapshotService {
     });
   }
 
-  private noSummary(): Pick<Snapshot, 'summary' | 'summaryStatus' | 'changes'> {
-    return { summary: null, summaryStatus: null, changes: null };
+  private noSummary(): Pick<Snapshot, 'summary' | 'summarySource' | 'summaryStatus' | 'changes'> {
+    return { summary: null, summarySource: null, summaryStatus: null, changes: null };
   }
 
-  /** The text the LLM wrote, or the kinds code wrote, as stored with the change. */
-  private summaryState(row: ChangeSummaryRecord): SummaryState {
-    const done = row.status === 'DONE';
-    return {
-      summary: done && row.source === 'LLM' ? row.text : null,
-      summaryStatus: row.status,
-      changes: done && row.source === 'RULE' ? row.kinds : null,
-    };
+  /** The text the LLM wrote, or the text written now from the kinds code stored and the change's two listings. */
+  private summaryState(row: ChangeSummaryRecord, listings: Map<number, Listing>): SummaryState {
+    if (row.status !== 'DONE') {
+      return { summary: null, summarySource: null, summaryStatus: row.status, changes: null };
+    }
+    if (row.source === 'LLM') {
+      return { summary: row.text, summarySource: 'LLM', summaryStatus: 'DONE', changes: null };
+    }
+    const { text } = this.d.summaryText.write({
+      kinds: row.kinds,
+      before: this.listingOf(row.beforeStateId, listings),
+      after: this.listingOf(row.afterStateId, listings),
+    });
+    return { summary: text, summarySource: 'CODE', summaryStatus: 'DONE', changes: row.kinds };
+  }
+
+  /** The listings a code summary names. */
+  private codeStateIds(rows: ChangeSummaryRecord[]): (number | null)[] {
+    return rows
+      .filter((row) => row.source === 'RULE' && row.status === 'DONE')
+      .flatMap((row) => [row.beforeStateId, row.afterStateId]);
   }
 
   /** The oldest start of a poll still kept. */
@@ -302,14 +329,18 @@ export class SnapshotServiceImpl implements SnapshotService {
     return this.days.before({ time: this.d.clock.now(), days: this.p.retentionDays });
   }
 
-  private async findListings(polls: SnapshotRecord[]): Promise<Map<number, Listing>> {
-    const ids = [...new Set(polls.flatMap((poll) => (poll.stateId === null ? [] : [poll.stateId])))];
+  /** The listings of the given states, in one read; none when no state is named. */
+  private async findListings(stateIds: (number | null)[]): Promise<Map<number, Listing>> {
+    const ids = [...new Set(stateIds.filter((id) => id !== null))];
+    if (ids.length === 0) {
+      return new Map();
+    }
     const states = await this.d.states.find({ where: { id: { in: ids } } });
     return new Map(states.map((state) => [state.id, state.listing]));
   }
 
-  private listingOf(poll: SnapshotRecord, listings: Map<number, Listing>): Listing | null {
-    return poll.stateId === null ? null : (listings.get(poll.stateId) ?? null);
+  private listingOf(stateId: number | null, listings: Map<number, Listing>): Listing | null {
+    return stateId === null ? null : (listings.get(stateId) ?? null);
   }
 
   /** The parsed price is compared; the text only when the price could not be read. */

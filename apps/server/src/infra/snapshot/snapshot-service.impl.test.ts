@@ -7,6 +7,7 @@ import type { TrackedCompetitor } from '../../domain/competitor/tracked-competit
 import type { ListingStateRecord, ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import type { SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
 import type { ChangeSummaryRecord, ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
+import type { SummaryText } from '../../domain/summary/summary-text.js';
 import { SnapshotServiceImpl } from './snapshot-service.impl.js';
 
 const NOW = new Date('2026-12-02T12:00:00.000Z');
@@ -68,13 +69,14 @@ describe('SnapshotServiceImpl', () => {
   const snapshots = mockDeep<SnapshotRepository>();
   const states = mockDeep<ListingStateRepository>();
   const summaries = mockDeep<ChangeSummaryRepository>();
+  const summaryText = mockDeep<SummaryText>();
   const clock: Clock = { now: () => NOW };
   let service: SnapshotServiceImpl;
 
   beforeEach(() => {
-    [tracked, snapshots, states, summaries].forEach((mock) => mockReset(mock));
+    [tracked, snapshots, states, summaries, summaryText].forEach((mock) => mockReset(mock));
     service = new SnapshotServiceImpl(
-      { tracked, snapshots, states, summaries, clock },
+      { tracked, snapshots, states, summaries, summaryText, clock },
       { retentionDays: RETENTION_DAYS },
     );
   });
@@ -117,15 +119,56 @@ describe('SnapshotServiceImpl', () => {
           fetchedAt: '2026-12-01T10:02:00.000Z',
           outcome: 'LISTED',
           changed: false,
+          title: 'Acme CRM',
+          tagline: null,
+          price: '$49/mo',
+          description: null,
           listing: aListing('$49/mo', 49),
           missing: [],
           failure: null,
           previous: null,
           summary: null,
+          summarySource: null,
           summaryStatus: null,
           changes: null,
         },
       ]);
+    });
+
+    it('Flat listing fields', async () => {
+      competitorIsTracked();
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 5 })]);
+      states.find.mockResolvedValueOnce([
+        aState(5, { ...aListing('$29/mo', 29), tagline: 'Simple CRM', description: 'Track leads.' }),
+      ]);
+
+      const [poll] = await service.list({ competitorId: 'acme-crm' });
+
+      expect(poll).toMatchObject({ title: 'Acme CRM', tagline: 'Simple CRM', price: '$29/mo', description: 'Track leads.' });
+    });
+
+    it('Flat fields without a listing', async () => {
+      competitorIsTracked();
+      snapshots.find.mockResolvedValueOnce([
+        aPoll(3, { outcome: 'NOT_LISTED' }),
+        aPoll(2, { outcome: 'FAILED', failure: 'TIMEOUT' }),
+      ]);
+
+      const page = await service.list({ competitorId: 'acme-crm' });
+
+      const noFields = { title: null, tagline: null, price: null, description: null };
+      expect(page[0]).toMatchObject(noFields);
+      expect(page[1]).toMatchObject(noFields);
+    });
+
+    it('gives a null flat price for a listing whose price has no text', async () => {
+      competitorIsTracked();
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 5 })]);
+      states.find.mockResolvedValueOnce([aState(5, { ...aListing('', 0), price: { text: null, amount: null, currency: null, period: null } })]);
+
+      const [poll] = await service.list({ competitorId: 'acme-crm' });
+
+      expect(poll).toMatchObject({ title: 'Acme CRM', price: null });
     });
 
     it('carries the reason of a failed poll and no listing for a not-listed one', async () => {
@@ -265,7 +308,7 @@ describe('SnapshotServiceImpl', () => {
       const [poll] = await service.list({ competitorId: 'acme-crm' });
 
       expect(summaries.find).toHaveBeenCalledWith({ where: { snapshotId: { in: [2n] } } });
-      expect(poll).toMatchObject({ summary: null, summaryStatus: 'PENDING', changes: null });
+      expect(poll).toMatchObject({ summary: null, summarySource: null, summaryStatus: 'PENDING', changes: null });
     });
 
     it('An LLM summary', async () => {
@@ -275,17 +318,72 @@ describe('SnapshotServiceImpl', () => {
 
       expect(poll).toMatchObject({
         summary: 'The tagline now promises faster setup.',
+        summarySource: 'LLM',
         summaryStatus: 'DONE',
         changes: null,
       });
     });
 
     it('A code summary', async () => {
-      aChangedPage(aSummaryRow(2, { source: 'RULE', status: 'DONE', kinds: ['PRICE_CHANGED', 'TAGLINE_REMOVED'] }));
+      aChangedPage(
+        aSummaryRow(2, {
+          source: 'RULE',
+          status: 'DONE',
+          kinds: ['PRICE_CHANGED', 'TAGLINE_REMOVED'],
+          beforeStateId: 5,
+          afterStateId: 6,
+        }),
+      );
+      summaryText.write.mockReturnValueOnce({ text: 'Price changed from $49/mo to $59/mo. Tagline removed.' });
 
       const [poll] = await service.list({ competitorId: 'acme-crm' });
 
-      expect(poll).toMatchObject({ summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED', 'TAGLINE_REMOVED'] });
+      expect(summaryText.write).toHaveBeenCalledWith({
+        kinds: ['PRICE_CHANGED', 'TAGLINE_REMOVED'],
+        before: aListing('$49/mo', 49),
+        after: aListing('$59/mo', 59),
+      });
+      expect(poll).toMatchObject({
+        summary: 'Price changed from $49/mo to $59/mo. Tagline removed.',
+        summarySource: 'CODE',
+        summaryStatus: 'DONE',
+        changes: ['PRICE_CHANGED', 'TAGLINE_REMOVED'],
+      });
+    });
+
+    it('A reused summary', async () => {
+      aChangedPage(aSummaryRow(2, { status: 'DONE', text: 'Cheaper.', beforeStateId: 5, afterStateId: 6 }));
+
+      const [poll] = await service.list({ competitorId: 'acme-crm' });
+
+      expect(poll).toMatchObject({ summary: 'Cheaper.', summarySource: 'LLM', summaryStatus: 'DONE', changes: null });
+    });
+
+    it('Listed again with a new price', async () => {
+      competitorIsTracked();
+      snapshots.find.mockResolvedValueOnce([
+        aPoll(3, { stateId: 6, changed: true }),
+        aPoll(2, { outcome: 'NOT_LISTED', changed: true }),
+      ]);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
+      summaries.find.mockResolvedValueOnce([
+        aSummaryRow(3, { source: 'RULE', status: 'DONE', kinds: ['BACK', 'PRICE_CHANGED'], beforeStateId: 5, afterStateId: 6 }),
+        aSummaryRow(2, { source: 'RULE', status: 'DONE', kinds: ['DELISTED'], beforeStateId: 5 }),
+      ]);
+      states.find.mockResolvedValueOnce([aState(5, aListing('$49/mo', 49)), aState(6, aListing('$59/mo', 59))]);
+      summaryText.write.mockReturnValueOnce({ text: 'Listed again. Price changed from $49/mo to $59/mo.' });
+      summaryText.write.mockReturnValueOnce({ text: 'No longer listed (404).' });
+
+      const [listedAgain, delisted] = await service.list({ competitorId: 'acme-crm' });
+
+      expect(summaryText.write).toHaveBeenCalledWith({
+        kinds: ['BACK', 'PRICE_CHANGED'],
+        before: aListing('$49/mo', 49),
+        after: aListing('$59/mo', 59),
+      });
+      expect(listedAgain?.summary).toBe('Listed again. Price changed from $49/mo to $59/mo.');
+      expect(delisted?.summary).toBe('No longer listed (404).');
     });
 
     it('gives each change of a page the summary stored with it', async () => {
@@ -298,18 +396,21 @@ describe('SnapshotServiceImpl', () => {
       snapshots.find.mockResolvedValueOnce([]);
       snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
       summaries.find.mockResolvedValueOnce([
-        aSummaryRow(4, { source: 'RULE', status: 'DONE', kinds: ['PRICE_CHANGED'] }),
+        aSummaryRow(4, { source: 'RULE', status: 'DONE', kinds: ['PRICE_CHANGED'], beforeStateId: 5, afterStateId: 6 }),
         aSummaryRow(3, { source: 'LLM', status: 'DONE', text: 'Cheaper.' }),
-        aSummaryRow(2, { source: 'RULE', status: 'DONE', kinds: ['TAGLINE_REMOVED'] }),
+        aSummaryRow(2, { source: 'RULE', status: 'DONE', kinds: ['TAGLINE_REMOVED'], beforeStateId: 5, afterStateId: 5 }),
       ]);
       states.find.mockResolvedValueOnce([aState(5, aListing('$49/mo', 49)), aState(6, aListing('$59/mo', 59))]);
+      summaryText.write.mockReturnValueOnce({ text: 'Price changed from $49/mo to $59/mo.' });
+      summaryText.write.mockReturnValueOnce({ text: 'Tagline removed.' });
 
       const page = await service.list({ competitorId: 'acme-crm' });
 
-      expect(page.map((poll) => [poll.summary, poll.changes])).toEqual([
-        [null, ['PRICE_CHANGED']],
-        ['Cheaper.', null],
-        [null, ['TAGLINE_REMOVED']],
+      expect(states.find).toHaveBeenCalledTimes(1);
+      expect(page.map((poll) => [poll.summary, poll.summarySource, poll.changes])).toEqual([
+        ['Price changed from $49/mo to $59/mo.', 'CODE', ['PRICE_CHANGED']],
+        ['Cheaper.', 'LLM', null],
+        ['Tagline removed.', 'CODE', ['TAGLINE_REMOVED']],
       ]);
     });
 
@@ -318,7 +419,7 @@ describe('SnapshotServiceImpl', () => {
 
       const [poll] = await service.list({ competitorId: 'acme-crm' });
 
-      expect(poll).toMatchObject({ summary: null, summaryStatus: status, changes: null });
+      expect(poll).toMatchObject({ summary: null, summarySource: null, summaryStatus: status, changes: null });
     });
 
     it('An unchanged poll has no summary state', async () => {
@@ -329,7 +430,7 @@ describe('SnapshotServiceImpl', () => {
       const [poll] = await service.list({ competitorId: 'acme-crm' });
 
       expect(summaries.find).not.toHaveBeenCalled();
-      expect(poll).toMatchObject({ summary: null, summaryStatus: null, changes: null });
+      expect(poll).toMatchObject({ summary: null, summarySource: null, summaryStatus: null, changes: null });
     });
   });
 
@@ -803,6 +904,7 @@ describe('SnapshotServiceImpl', () => {
           lastChange: {
             fetchedAt: '2026-12-01T10:04:00.000Z',
             summary: 'Faster setup.',
+            summarySource: 'LLM',
             summaryStatus: 'DONE',
             changes: null,
           },
@@ -810,14 +912,38 @@ describe('SnapshotServiceImpl', () => {
       ]);
     });
 
-    it('gives the kinds code stored for the last change', async () => {
+    it('A code change in the list', async () => {
       snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 6, changed: true })]);
-      summaries.find.mockResolvedValueOnce([aSummaryRow(4, { source: 'RULE', status: 'DONE', kinds: ['PRICE_CHANGED'] })]);
+      summaries.find.mockResolvedValueOnce([
+        aSummaryRow(4, { source: 'RULE', status: 'DONE', kinds: ['PRICE_CHANGED'], beforeStateId: 5, afterStateId: 6 }),
+      ]);
+      states.find.mockResolvedValueOnce([aState(5, aListing('$49/mo', 49)), aState(6, aListing('$59/mo', 59))]);
+      summaryText.write.mockReturnValueOnce({ text: 'Price changed from $49/mo to $59/mo.' });
 
       const [last] = await service.lastChanges({ competitorIds: ['acme-crm'] });
 
       expect(snapshots.find).toHaveBeenCalledTimes(1);
-      expect(last?.lastChange).toMatchObject({ summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED'] });
+      expect(states.find).toHaveBeenCalledWith({ where: { id: { in: [5, 6] } } });
+      expect(summaryText.write).toHaveBeenCalledWith({
+        kinds: ['PRICE_CHANGED'],
+        before: aListing('$49/mo', 49),
+        after: aListing('$59/mo', 59),
+      });
+      expect(last?.lastChange).toMatchObject({
+        summary: 'Price changed from $49/mo to $59/mo.',
+        summarySource: 'CODE',
+        summaryStatus: 'DONE',
+        changes: ['PRICE_CHANGED'],
+      });
+    });
+
+    it('reads no listing when no last change was written by code', async () => {
+      snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 6, changed: true })]);
+      summaries.find.mockResolvedValueOnce([aSummaryRow(4, { status: 'DONE', text: 'Faster setup.', beforeStateId: 5, afterStateId: 6 })]);
+
+      await service.lastChanges({ competitorIds: ['acme-crm'] });
+
+      expect(states.find).not.toHaveBeenCalled();
     });
 
     it('gives each competitor the summary of its own last change', async () => {
@@ -827,19 +953,33 @@ describe('SnapshotServiceImpl', () => {
       ]);
       summaries.find.mockResolvedValueOnce([
         aSummaryRow(4, { status: 'DONE', text: 'Faster setup.' }),
-        aSummaryRow(5, { source: 'RULE', status: 'DONE', kinds: ['PRICE_CHANGED'] }),
+        aSummaryRow(5, { source: 'RULE', status: 'DONE', kinds: ['PRICE_CHANGED'], beforeStateId: 7, afterStateId: 8 }),
       ]);
+      states.find.mockResolvedValueOnce([aState(7, aListing('$49/mo', 49)), aState(8, aListing('$59/mo', 59))]);
+      summaryText.write.mockReturnValueOnce({ text: 'Price changed from $49/mo to $59/mo.' });
 
       const lastChanges = await service.lastChanges({ competitorIds: ['acme-crm', 'orbit-hr'] });
 
       expect(lastChanges).toEqual([
         {
           competitorId: 'acme-crm',
-          lastChange: { fetchedAt: '2026-12-01T10:04:00.000Z', summary: 'Faster setup.', summaryStatus: 'DONE', changes: null },
+          lastChange: {
+            fetchedAt: '2026-12-01T10:04:00.000Z',
+            summary: 'Faster setup.',
+            summarySource: 'LLM',
+            summaryStatus: 'DONE',
+            changes: null,
+          },
         },
         {
           competitorId: 'orbit-hr',
-          lastChange: { fetchedAt: '2026-12-01T10:05:00.000Z', summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED'] },
+          lastChange: {
+            fetchedAt: '2026-12-01T10:05:00.000Z',
+            summary: 'Price changed from $49/mo to $59/mo.',
+            summarySource: 'CODE',
+            summaryStatus: 'DONE',
+            changes: ['PRICE_CHANGED'],
+          },
         },
       ]);
     });
@@ -850,7 +990,7 @@ describe('SnapshotServiceImpl', () => {
 
       const [last] = await service.lastChanges({ competitorIds: ['acme-crm'] });
 
-      expect(last?.lastChange).toMatchObject({ summary: null, summaryStatus: status, changes: null });
+      expect(last?.lastChange).toMatchObject({ summary: null, summarySource: null, summaryStatus: status, changes: null });
     });
   });
 });

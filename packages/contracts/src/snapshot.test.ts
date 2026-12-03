@@ -13,11 +13,16 @@ const aSnapshot = {
   fetchedAt: '2026-12-01T10:00:00.000Z',
   outcome: 'LISTED',
   changed: false,
+  title: 'Acme CRM',
+  tagline: null,
+  price: '$59/mo',
+  description: null,
   listing: aListing,
   missing: [],
   failure: null,
   previous: null,
   summary: null,
+  summarySource: null,
   summaryStatus: null,
   changes: null,
 };
@@ -85,7 +90,14 @@ describe('SnapshotSchema', () => {
   });
 
   it('A failed poll carries its reason', () => {
-    const failed = { ...aSnapshot, outcome: 'FAILED', listing: null, failure: 'TIMEOUT' };
+    const failed = {
+      ...aSnapshot,
+      outcome: 'FAILED',
+      title: null,
+      price: null,
+      listing: null,
+      failure: 'TIMEOUT',
+    };
 
     expect(SnapshotSchema.parse(failed)).toEqual(failed);
   });
@@ -97,13 +109,20 @@ describe('SnapshotSchema', () => {
   });
 
   it('An LLM summary', () => {
-    const summarized = { ...aSnapshot, changed: true, summary: 'The tagline now stresses speed.', summaryStatus: 'DONE' };
+    const summarized = { ...aSnapshot, changed: true, summary: 'The tagline now stresses speed.', summarySource: 'LLM', summaryStatus: 'DONE' };
 
     expect(SnapshotSchema.parse(summarized)).toEqual(summarized);
   });
 
   it('A code summary', () => {
-    const summarized = { ...aSnapshot, changed: true, summaryStatus: 'DONE', changes: ['PRICE_CHANGED', 'TAGLINE_REMOVED'] };
+    const summarized = {
+      ...aSnapshot,
+      changed: true,
+      summary: 'Price changed from $49/mo to $59/mo. Tagline removed.',
+      summarySource: 'CODE',
+      summaryStatus: 'DONE',
+      changes: ['PRICE_CHANGED', 'TAGLINE_REMOVED'],
+    };
 
     expect(SnapshotSchema.parse(summarized)).toEqual(summarized);
   });
@@ -138,6 +157,10 @@ describe('SnapshotSchema', () => {
     ['an unknown summary status', { summaryStatus: 'BROKEN' }, ['summaryStatus']],
     ['an unknown change kind', { changes: ['PRICE_DOUBLED'] }, ['changes', 0]],
     ['a poll without a summary', { summary: undefined }, ['summary']],
+    ['a poll without a summary source', { summarySource: undefined }, ['summarySource']],
+    ['an unknown summary source', { summarySource: 'RULE' }, ['summarySource']],
+    ['a poll without its flat price', { price: undefined }, ['price']],
+    ['a structured flat price', { price: aListing.price }, ['price']],
     ['a poll without a summary status', { summaryStatus: undefined }, ['summaryStatus']],
     ['a poll without its change kinds', { changes: undefined }, ['changes']],
     ['a poll without its missing fields', { missing: undefined }, ['missing']],
