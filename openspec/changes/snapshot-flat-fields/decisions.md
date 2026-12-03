@@ -1,0 +1,16 @@
+# Decisions: snapshot-flat-fields
+
+- 2026-12-03 Add flat `title`, `tagline`, `price`, `description` beside `listing`, `price` as the price text - why: the assignment's `Snapshot` shape; keeps the structured listing for the web app; instead of: replacing `listing`; by: user
+- 2026-12-03 Fill `summary` of code-written changes with English text from a server-side translation file - why: the assignment says `summary` is null only when no summary is available; instead of: leaving it null; by: user
+- 2026-12-03 The web app keeps its behaviour - why: it already writes the code lines from `changes` in the viewer's language; by: user
+- 2026-12-03 The code text is written when the answer is read, from the stored kinds and the two listings, not stored - why: no migration, the kinds and listings already hold every fact; instead of: a stored text column; by: agent (technical)
+- 2026-12-03 One sentence per kind, ending with a period, joined by a space, in the stored kind order; the price as its text on both sides - why: matches the assignment's example (`$39/mo to $29/mo`) and reads plainly; instead of: formatted amounts; by: agent (convention)
+- 2026-12-03 No README in this change - why: the repository has none yet, it is left for later; instead of: creating README.md with an API section; by: user
+- 2026-12-03 `lastChange` in `GET /api/competitors` gets the code text in `summary` too - why: `summary` is null only when no summary is available, everywhere; instead of: snapshots only; by: user
+- 2026-12-03 The server builds every summary, the web app only shows `summary`; the code text is English whatever the web language - why: the user wants the summary built on the server and accepts the locale exception; instead of: swapping the web's checks, or leaving the web untouched with the AI mark on code text; by: user
+- 2026-12-03 Add `summarySource` (`LLM`, `CODE`, null) to `Snapshot` and `LastChange`; a reused LLM summary is `LLM` - why: the web needs it to put the AI mark only on LLM text, and the user allowed extra fields; instead of: the web inferring it from `changes`; by: agent (technical)
+- 2026-12-03 Keep `changes` in the answers; drop the web's `summary.kind`/`summary.kindShort` keys and price formatting - why: the kinds stay useful data, the web no longer writes the lines; instead of: removing `changes`; by: agent (technical)
+- 2026-12-03 A missing price text on one side of a price change reads "no price" - why: a sentence never shows "null"; by: agent (convention)
+- 2026-12-03 Build sequentially - why: a small change; instead of: parallel groups; by: user
+- 2026-12-03 The code text reads the price from the summary row's before and after listings (`beforeStateId`, `afterStateId`), in one read of the listing states for all rows of an answer - why: correct also for a poll listed again with a new price, whose `previous` is the not-listed poll; instead of: `previous`; by: agent (technical)
+- 2026-12-03 The server translation file sits at `apps/server/src/infra/summary/locales/en.json`, not `apps/server/src/locales/en.json` as the brief says - why: a service's `src/` holds only `domain/`, `infra/`, `app/` and `main.ts` (backend rules); by: agent (technical)
