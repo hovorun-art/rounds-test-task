@@ -225,8 +225,10 @@ Every decision below is recorded with its reason, the alternative and who made i
   validate and by the web app for its types; the types are inferred, never written twice. In one
   repository with one language, a schema is both the validation and the type, with no generation step, and
   the API stays plain REST as the assignment asks. *Instead of:* OpenAPI with a generated client (a build
-  step for clients that all live in this repository), tRPC (would replace the REST contract). The cost: no
-  OpenAPI document for an outside client. Config is a Zod schema too, so a wrong setting stops the server at
+  step for clients that all live in this repository), tRPC (would replace the REST contract). There is no
+  OpenAPI document because no outside client needs one yet; when one does, it can be generated from the
+  same Zod schemas (Zod 4 exports JSON Schema), so nothing is lost by starting with Zod. Config is a Zod
+  schema too, so a wrong setting stops the server at
   start with its name instead of failing later.
 - **A provider-agnostic LLM client on plain `fetch`.** One POST in the OpenAI Chat Completions shape, with a
   timeout; any compatible provider works by URL, key and model. *Instead of:* the `openai` SDK, a dependency
