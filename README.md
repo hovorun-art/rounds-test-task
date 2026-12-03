@@ -196,6 +196,9 @@ lost silently.
 
 ## Cloud deploy
 
+**https://ddv2f78jfbzu.cloudfront.net** — the web app; the API is under `/api` (e.g.
+https://ddv2f78jfbzu.cloudfront.net/api/competitors).
+
 The whole Compose stack runs on one AWS EC2 `t4g.small` behind CloudFront for HTTPS, PostgreSQL on a volume on
 the host. Terraform in `infra/aws/`; `npm run deploy` builds arm64 images, pushes them to ECR and starts the
 stack over SSM (no SSH). Details, costs and teardown: [`docs/deploy.md`](docs/deploy.md).
