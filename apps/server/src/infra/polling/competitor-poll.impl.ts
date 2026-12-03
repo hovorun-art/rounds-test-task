@@ -1,3 +1,4 @@
+import { ListingFieldSchema, type Listing, type ListingField } from '@competitor-pulse/contracts';
 import { UtcDaysImpl, type Clock } from '@competitor-pulse/kernel';
 import type { Logger } from '@competitor-pulse/service-kit';
 import type { DatabaseTransaction } from '../../domain/database/database-transaction.js';
@@ -44,6 +45,8 @@ export interface CompetitorPollImplParams {
   deadlineSeconds: number;
   /** The days of polls kept: the poll before is looked for no further back. */
   retentionDays: number;
+  /** Listed polls in a row that lack a field before it counts as removed. */
+  removalPolls: number;
 }
 
 
@@ -123,7 +126,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
       if (answer.kind === 'NOT_LISTED') {
         const previous = await this.findPrevious(snapshot);
         const changed = previous?.outcome === 'LISTED';
-        const answer: Answer = { outcome: 'NOT_LISTED', failure: null, stateId: null, changed };
+        const answer: Answer = { outcome: 'NOT_LISTED', failure: null, stateId: null, changed, missing: [] };
         const summary = changed
           ? await this.summary(snapshot, { after: null, beforeStateId: previous.stateId, returned: false })
           : null;
@@ -139,6 +142,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
             failure: answer.failure,
             stateId: null,
             changed: false,
+            missing: [],
           },
           summary: null,
         };
@@ -151,6 +155,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
             failure: 'RATE_LIMITED',
             stateId: null,
             changed: false,
+            missing: [],
           },
           summary: null,
         };
@@ -159,19 +164,41 @@ export class CompetitorPollImpl implements CompetitorPoll {
   }
 
   private async listed(snapshot: SnapshotRecord, raw: Record<string, unknown>): Promise<Asked> {
-    const { listing, hash } = this.d.normalizer.normalize({ raw });
-    const [state, previous] = await Promise.all([
-      this.markOrCreateState(snapshot, { competitorId: snapshot.competitorId, hash, listing, raw }),
+    const [previous, recent] = await Promise.all([
       this.findPrevious(snapshot),
+      this.findListed(snapshot, Math.max(this.p.removalPolls - 1, 1)),
     ]);
+    const lastListed = recent[0] ?? null;
+    const { listing, hash, missing } = this.d.normalizer.normalize({
+      raw,
+      before: await this.listingOf(lastListed),
+      keep: this.keptFields(recent),
+    });
+    const state = await this.markOrCreateState(snapshot, { competitorId: snapshot.competitorId, hash, listing, raw });
     const changed = previous !== null && (previous.outcome !== 'LISTED' || previous.stateId !== state.id);
-    const answer: Answer = { outcome: 'LISTED', failure: null, stateId: state.id, changed };
+    const answer: Answer = { outcome: 'LISTED', failure: null, stateId: state.id, changed, missing };
     if (!changed) {
       return { answer, summary: null };
     }
     const returned = previous.outcome === 'NOT_LISTED';
-    const beforeStateId = returned ? ((await this.findLastListed(snapshot))?.stateId ?? null) : previous.stateId;
+    const beforeStateId = returned ? (lastListed?.stateId ?? null) : previous.stateId;
     return { answer, summary: await this.summary(snapshot, { after: state, beforeStateId, returned }) };
+  }
+
+  /** The listing of a listed poll; null when there is none or its state was deleted. */
+  private async listingOf(poll: SnapshotRecord | null): Promise<Listing | null> {
+    if (poll?.stateId == null) {
+      return null;
+    }
+    const [state] = await this.d.states.find({ where: { id: { in: [poll.stateId] } } });
+    return state?.listing ?? null;
+  }
+
+  /** The fields to keep from the last listed poll: all but those every one of the last `removalPolls - 1` listed polls lacked. */
+  private keptFields(recent: SnapshotRecord[]): ListingField[] {
+    const run = recent.slice(0, this.p.removalPolls - 1);
+    const complete = run.length === this.p.removalPolls - 1;
+    return ListingFieldSchema.options.filter((field) => !(complete && run.every((poll) => poll.missing.includes(field))));
   }
 
   /** Marks the state the competitor has for the hash, or adds it; a poll adding it at the same time leaves it to mark. */
@@ -232,14 +259,19 @@ export class CompetitorPollImpl implements CompetitorPoll {
     return this.findLastBefore(snapshot, COMPARABLE_POLL);
   }
 
-  /** The last listed poll before this one. */
-  private findLastListed(snapshot: SnapshotRecord): Promise<SnapshotRecord | null> {
-    return this.findLastBefore(snapshot, { status: 'POLLED', outcome: 'LISTED' });
+  private async findLastBefore(snapshot: SnapshotRecord, where: SnapshotWhere): Promise<SnapshotRecord | null> {
+    const [last] = await this.findBefore(snapshot, where, 1);
+    return last ?? null;
   }
 
-  /** The last poll before this one that matches `where`, within the retention. */
-  private async findLastBefore(snapshot: SnapshotRecord, where: SnapshotWhere): Promise<SnapshotRecord | null> {
-    const [last] = await this.d.snapshots.find({
+  /** The last `limit` listed polls before this one, the newest first. */
+  private findListed(snapshot: SnapshotRecord, limit: number): Promise<SnapshotRecord[]> {
+    return this.findBefore(snapshot, { status: 'POLLED', outcome: 'LISTED' }, limit);
+  }
+
+  /** The last `limit` polls before this one that match `where`, within the retention, the newest first. */
+  private findBefore(snapshot: SnapshotRecord, where: SnapshotWhere, limit: number): Promise<SnapshotRecord[]> {
+    return this.d.snapshots.find({
       where: {
         ...where,
         competitorId: snapshot.competitorId,
@@ -247,9 +279,8 @@ export class CompetitorPollImpl implements CompetitorPoll {
         createdAt: { gte: this.days.before({ time: snapshot.createdAt, days: this.p.retentionDays }) },
       },
       order: { by: 'id', direction: 'desc' },
-      limit: 1,
+      limit,
     });
-    return last ?? null;
   }
 
   private canRequestAgain(snapshot: SnapshotRecord): boolean {

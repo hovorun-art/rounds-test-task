@@ -56,6 +56,8 @@ model Snapshot {
   stateId      Int?           @map("state_id")
   state        ListingState?  @relation(fields: [stateId], references: [id], onDelete: Restrict)
   changed      Boolean?
+  /// The listing fields the source's answer lacked (missing, empty or null). Empty unless the poll is listed.
+  missing      ListingField[] @default([])
   summary      ChangeSummary?
   createdAt    DateTime       @default(now()) @map("created_at")
   updatedAt    DateTime       @updatedAt @map("updated_at")
@@ -68,6 +70,13 @@ model Snapshot {
   @@index([competitorId, id])
   @@index([stateId])
   @@map("snapshots")
+}
+
+enum ListingField {
+  TITLE
+  TAGLINE
+  DESCRIPTION
+  PRICE
 }
 
 enum PollStatus {

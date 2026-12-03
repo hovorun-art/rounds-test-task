@@ -1,4 +1,4 @@
-import type { Price, Snapshot } from '@competitor-pulse/contracts';
+import type { Listing, Price, Snapshot } from '@competitor-pulse/contracts';
 import { type DiffSegment, diffWords } from './word-diff';
 
 /** What the timeline shows for one poll or for a run of them. */
@@ -13,7 +13,7 @@ export type FieldChange =
 /** A field of a change card: a change, or the value the poll found when it did not change. */
 export type CardField = FieldChange | { field: ListingField; value: string | null };
 
-type ListingField = 'title' | 'tagline' | 'price' | 'description';
+export type ListingField = 'title' | 'tagline' | 'price' | 'description';
 
 const TEXT_FIELDS = ['title', 'tagline', 'description'] as const;
 const LISTING_FIELDS: ListingField[] = ['title', 'tagline', 'price', 'description'];
@@ -70,7 +70,12 @@ export function cardFields(snapshot: Snapshot): CardField[] {
   return [
     ...status,
     ...LISTING_FIELDS.map(
-      (field) => changes.find((change) => change.field === field) ?? { field, value: field === 'price' ? listing.price.text : listing[field] },
+      (field) => changes.find((change) => change.field === field) ?? { field, value: fieldValue(listing, field) },
     ),
   ];
+}
+
+/** The text a listing shows for a field: the price by its text. */
+export function fieldValue(listing: Listing, field: ListingField): string | null {
+  return field === 'price' ? listing.price.text : listing[field];
 }
