@@ -150,11 +150,16 @@ Every decision below is recorded with its reason, the alternative and who made i
 - **A monolith, not microservices.** First for simplicity, and because the load has a hard ceiling: the
   source allows 5 requests a second in total, and the LLM 2,000 calls a day, so no part of the system has
   to scale apart from the others. One process with one database means no network calls between parts, no
-  contracts to version between services and one thing to deploy and watch. The price: the features share
-  one database, so they are coupled through it, and the whole system is one failure domain (a crash stops
-  the API and the polling together). The second is softened by keeping all state in PostgreSQL: a poll cut
-  by a crash is finished as failed by the sweep, a summary call cut by a crash is picked up again when its
-  lease ends, and the server is back to work on restart.
+  contracts to version between services and one thing to deploy and watch.
+  The features share one database, so they are coupled through it, and that is the trade I took: in
+  return, work that spans features is one transaction and one query. A poll and its summary row are
+  written together or not at all; the summarizer takes its work with one query that joins the summaries,
+  the polls and the competitors; adding or removing a competitor is decided by the database. Every step is
+  idempotent and consistent with plain transactions and conditional writes, where separate services would
+  need sagas, an outbox and compensating actions to get the same guarantees.
+  The cost besides the coupling: the whole system is one failure domain (a crash stops the API and the
+  polling together). All state is in PostgreSQL, so a restart loses nothing: a poll cut by a crash is
+  finished as failed by the sweep, and a summary call is picked up again when its lease ends.
   Inside, `apps/server` is split by feature (competitor, polling, snapshot, summary, llm, quota) and by
   layer: `domain/` holds only interfaces, `infra/` their implementations (Prisma repositories, HTTP
   clients), `app/` the controllers and the wiring; ESLint (`eslint-plugin-boundaries`) fails the build on a
@@ -192,10 +197,13 @@ Every decision below is recorded with its reason, the alternative and who made i
   run side by side during a deploy) is in PostgreSQL: the daily LLM cap is one counter row reserved by a
   conditional upsert, a summary is taken with a row lease, the midnight partition job runs under an advisory
   lock, and a poll row is inserted holding its competitor row `FOR SHARE`, so a removal at the same moment is
-  never missed. The schedule and the request rate are in memory, per process. For a system this size Redis
-  would be one more service with nothing to gain. In production, or where Redis is already running, I would
-  move to it what must be shared and fast: the source's request budget across several instances, and the
-  cap counter. The row leases stay in the database, since they belong to the rows they guard.
+  never missed. The schedule and the request rate are in memory, per process.
+  The LLM cap counter is the one piece I would put in Redis in production, or as soon as Redis is in the
+  stack anyway: a key per UTC day with `INCR` and an expiry is the natural tool for a shared counter, and it
+  takes a database write off every call. For a system this size, adding Redis only for it is not worth one
+  more service. The trade: today the reservation is given back in the same transaction that records a
+  failed attempt; with Redis the give-back is a separate `DECR`, and a crash between the two would count
+  one failed call against the cap.
 - **A change is decided once, when the poll is stored.** The poll records the pair "listing before → listing
   after" and its kind, so the list and the timeline only read it. *Instead of:* classifying at read time
   from the history: it cost about 60 seconds for the list at 6,000 competitors.
