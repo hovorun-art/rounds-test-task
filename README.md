@@ -163,8 +163,10 @@ Every decision below is recorded with its reason, the alternative and who made i
   Inside, `apps/server` is split by feature (competitor, polling, snapshot, summary, llm, quota) and by
   layer: `domain/` holds only interfaces, `infra/` their implementations (Prisma repositories, HTTP
   clients), `app/` the controllers and the wiring; ESLint (`eslint-plugin-boundaries`) fails the build on a
-  wrong import. Features call each other only through interfaces with plain data, so the poller or the
-  summarizer can become a service of its own without a rewrite once there is a reason to.
+  wrong import. Features call each other only through interfaces with plain data, so parts can move out
+  without a rewrite. The snapshots (polling and the history) and the summaries could live apart even now:
+  the summarizer only reads its queue and calls the LLM. The one thing to replace then is the transaction
+  that writes a poll and its summary row together, with an outbox or an event from the poll.
 - **Time, randomness and sleeping are injected ports** (`Clock`, `Random`, `Sleeper` in `packages/kernel`).
   Unit tests run the retry policy, the cap's midnight reset and the rate spacing on a fake clock with no
   real waiting, and `capacity:check` runs the real server on a sped-up clock to cross a UTC midnight in
@@ -339,12 +341,15 @@ Every decision below is recorded with its reason, the alternative and who made i
 - **Polling:** 6,000 competitors every 15 minutes is 6.7 requests a second against a limit of 5. All
   competitors stretch equally: each is polled about every **20 minutes** (72 times a day), most overdue
   first. *Considered:* polling quiet competitors hourly so the active ones keep 15 minutes. It was planned,
-  then dropped: a quiet competitor would be up to an hour behind exactly when it does change. Asking the
-  source owner for a higher limit is the real fix.
+  then dropped: a quiet competitor would be up to an hour behind exactly when it does change. Which way is
+  right depends on how often real listings change and how fresh users need them, which cannot be judged by
+  eye: it is a call to make with the users after running on real data, and the dispatcher can take either.
 - **The LLM cap:** at one change per competitor a day that is 6,000 changes against 2,000 calls. Code-written
   summaries (prices, delistings, removals) and reused pairs take a large share without a call; the rest wait
   for the next day's cap and give up after 24 hours with a clear reason, so the queue cannot grow without
-  end. *Considered:* pacing the cap per hour so late changes are not starved; left for later.
+  end. *Considered:* pacing the cap per hour so late changes are not starved. Whether this or any other
+  optimization is worth it depends on live data: how often the cap is actually reached, and by how much. If
+  it is reached often, raising the cap itself may be cheaper than the code that works around it.
 - **Storage:** 432,000 polls a day, about 39 million rows for 90 days. Measured, not estimated:
   `npm run capacity:check` seeds 91 days of generated history for 6,000 competitors, runs the server for 15
   minutes against a fake source at full rate across a UTC midnight, and reports the polling evenness, the
