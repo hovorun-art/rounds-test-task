@@ -145,7 +145,7 @@ A waiting summary of a competitor removed from tracking SHALL NOT be worked on u
 - **THEN** the poll and its summary are gone, and no call is ever made for it
 
 ### Requirement: Unread price stays text
-A price the strict parser cannot read SHALL be handed to the price parser fallback, and while the fallback is not implemented the price SHALL stay as its text with no amount, and the poll SHALL be stored as usual.
+A price the strict parser cannot read SHALL stay as its text with no amount, and the poll SHALL be stored as usual.
 
 #### Scenario: Unread price stays text
 - **WHEN** a listing has the price `Contact sales`

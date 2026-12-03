@@ -6,7 +6,6 @@ import type {
   NormalizeListingNormalizerRequest,
   NormalizeListingNormalizerResponse,
 } from '../../domain/listing/listing-normalizer.js';
-import type { PriceParserFallback } from '../../domain/listing/price-parser-fallback.js';
 
 const FREE_PRICE = /^free(?: forever)?$/i;
 /** A per-seat price ("/seat/mo", "per seat per month") is read as the price of its period. */
@@ -19,8 +18,6 @@ const CURRENCY_OF_SYMBOL: Record<string, string> = {
 };
 
 export interface ListingNormalizerImplDeps {
-  /** Reads a price the strict parser cannot. */
-  priceParserFallback: PriceParserFallback;
   listingHasher: ListingHasher;
 }
 
@@ -55,7 +52,7 @@ export class ListingNormalizerImpl implements ListingNormalizer {
     }
     const match = PRICE.exec(text);
     if (!match) {
-      return this.readByFallback(unread);
+      return unread;
     }
     const [, symbol, code, whole, cents, shortPeriod, longPeriod] = match;
     const amount = Number(`${whole!.replaceAll(',', '')}.${cents ?? '0'}`);
@@ -68,17 +65,5 @@ export class ListingNormalizerImpl implements ListingNormalizer {
       currency: symbol ? CURRENCY_OF_SYMBOL[symbol]! : code!.toUpperCase(),
       period: (shortPeriod ?? longPeriod!).toLowerCase().startsWith('y') ? 'YEAR' : 'MONTH',
     };
-  }
-
-  /** The price the fallback reads, or the text alone when it cannot. */
-  private readByFallback(unread: Price): Price {
-    try {
-      return {
-        ...unread,
-        ...this.d.priceParserFallback.parse({ text: unread.text! }),
-      };
-    } catch {
-      return unread;
-    }
   }
 }

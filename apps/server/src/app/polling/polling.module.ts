@@ -12,7 +12,6 @@ import { DATABASE_TRANSACTION, type DatabaseTransaction } from '../../domain/dat
 import { COMPETITOR_REPOSITORY, type CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
 import { LISTING_NORMALIZER, type ListingNormalizer } from '../../domain/listing/listing-normalizer.js';
 import { LISTING_SOURCE, type ListingSource } from '../../domain/listing/listing-source.js';
-import { PRICE_PARSER_FALLBACK, type PriceParserFallback } from '../../domain/listing/price-parser-fallback.js';
 import { COMPETITOR_POLL, type CompetitorPoll } from '../../domain/polling/competitor-poll.js';
 import { POLLING_LOOP, type PollingLoop } from '../../domain/polling/polling-loop.js';
 import { POLLING_SCHEDULE } from '../../domain/polling/polling-schedule.js';
@@ -30,7 +29,6 @@ import { HttpListingSource } from '../../infra/listing/http-listing-source.js';
 import { ListingNormalizerImpl } from '../../infra/listing/listing-normalizer.impl.js';
 import { CompetitorPollImpl } from '../../infra/polling/competitor-poll.impl.js';
 import { PollingLoopImpl } from '../../infra/polling/polling-loop.impl.js';
-import { NotImplementedPriceParserFallback } from '../../infra/summary/not-implemented-price-parser-fallback.js';
 import { SpacedRateLimiter } from '../../infra/rate/spaced-rate-limiter.js';
 import { CompetitorRepositoryModule } from '../competitor/competitor-repository.module.js';
 import { SERVER_CONFIG, type ServerConfig } from '../server.config.js';
@@ -80,13 +78,8 @@ export class PollingModule {
         // The e2e tests drive the loop by their own clock; otherwise it is the server's one (TimeModule).
         ...(req.clock ? [{ provide: CLOCK, useValue: req.clock }] : []),
         {
-          provide: PRICE_PARSER_FALLBACK,
-          useFactory: () => new NotImplementedPriceParserFallback(),
-        },
-        {
           provide: LISTING_NORMALIZER,
-          inject: [PRICE_PARSER_FALLBACK],
-          useFactory: (priceParserFallback: PriceParserFallback) => new ListingNormalizerImpl({ priceParserFallback, listingHasher: new Sha256ListingHasher() }),
+          useFactory: () => new ListingNormalizerImpl({ listingHasher: new Sha256ListingHasher() }),
         },
         {
           provide: LISTING_SOURCE,
