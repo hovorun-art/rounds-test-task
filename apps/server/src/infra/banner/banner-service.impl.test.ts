@@ -2,7 +2,7 @@ import type { Clock } from '@competitor-pulse/kernel';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { mockDeep, mockReset } from 'vitest-mock-extended';
 import { CompetitorNotTrackedError } from '../../domain/competitor/competitor-errors.js';
-import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
+import type { TrackedCompetitor } from '../../domain/competitor/tracked-competitor.js';
 import type { BannerRepository } from '../../domain/banner/banner-repository.js';
 import { BannerServiceImpl } from './banner-service.impl.js';
 
@@ -18,13 +18,13 @@ const added = { competitorId: 'acme-crm', text: 'Spring sale', lastSeenAt: AT_10
 
 describe('BannerServiceImpl', () => {
   const banners = mockDeep<BannerRepository>();
-  const competitors = mockDeep<CompetitorRepository>();
+  const tracked = mockDeep<TrackedCompetitor>();
   const clock = mockDeep<Clock>();
   let service: BannerServiceImpl;
 
   beforeEach(() => {
-    [banners, competitors, clock].forEach((mock) => mockReset(mock));
-    service = new BannerServiceImpl({ banners, competitors, clock });
+    [banners, tracked, clock].forEach((mock) => mockReset(mock));
+    service = new BannerServiceImpl({ banners, tracked, clock });
   });
 
   const see = () => service.see({ competitorId: 'acme-crm', text: 'Spring sale', seenAt: AT_10_00 });
@@ -66,13 +66,13 @@ describe('BannerServiceImpl', () => {
 
   describe('recent', () => {
     it('reads the banners of the competitor seen within the last 24 hours, newest first', async () => {
-      competitors.find.mockResolvedValueOnce([{ id: 'acme-crm', createdAt: AT_10_00 }]);
+      tracked.require.mockResolvedValueOnce();
       clock.now.mockReturnValueOnce(NOW);
       banners.find.mockResolvedValueOnce([added]);
 
       const recent = await service.recent({ competitorId: 'acme-crm' });
 
-      expect(competitors.find).toHaveBeenCalledWith({ where: { id: 'acme-crm' } });
+      expect(tracked.require).toHaveBeenCalledWith({ id: 'acme-crm' });
       expect(banners.find).toHaveBeenCalledWith({
         where: { competitorId: 'acme-crm', lastSeenAt: { gte: new Date('2026-12-02T12:00:00.000Z') } },
         order: { by: 'lastSeenAt', direction: 'desc' },
@@ -81,11 +81,11 @@ describe('BannerServiceImpl', () => {
     });
 
     it('refuses an id not tracked now', async () => {
-      competitors.find.mockResolvedValueOnce([]);
+      tracked.require.mockRejectedValueOnce(new CompetitorNotTrackedError({ id: 'ferry-pay' }));
 
       await expect(service.recent({ competitorId: 'ferry-pay' })).rejects.toBeInstanceOf(CompetitorNotTrackedError);
 
-      expect(competitors.find).toHaveBeenCalledWith({ where: { id: 'ferry-pay' } });
+      expect(tracked.require).toHaveBeenCalledWith({ id: 'ferry-pay' });
       expect(banners.find).not.toHaveBeenCalled();
     });
   });

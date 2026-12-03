@@ -1,7 +1,6 @@
 import { UtcDaysImpl, type Clock } from '@competitor-pulse/kernel';
 import type { ChangeKind, Listing, PricePoint, Snapshot, SummaryStatus } from '@competitor-pulse/contracts';
-import { CompetitorNotTrackedError } from '../../domain/competitor/competitor-errors.js';
-import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
+import type { TrackedCompetitor } from '../../domain/competitor/tracked-competitor.js';
 import type { ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import {
   COMPARABLE_POLL,
@@ -24,7 +23,7 @@ import type {
 import type { ChangeSummaryRecord, ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
 
 export interface SnapshotServiceImplDeps {
-  competitors: CompetitorRepository;
+  tracked: TrackedCompetitor;
   snapshots: SnapshotRepository;
   states: ListingStateRepository;
   summaries: ChangeSummaryRepository;
@@ -55,7 +54,7 @@ export class SnapshotServiceImpl implements SnapshotService {
   async list(req: ListSnapshotServiceRequest): Promise<ListSnapshotServiceResponse> {
     const since = this.keptSince();
     const [, polls] = await Promise.all([
-      this.requireTracked(req.competitorId),
+      this.d.tracked.require({ id: req.competitorId }),
       this.d.snapshots.find({
         where: {
           competitorId: req.competitorId,
@@ -100,7 +99,7 @@ export class SnapshotServiceImpl implements SnapshotService {
   async prices(req: PricesSnapshotServiceRequest): Promise<PricesSnapshotServiceResponse> {
     const since = this.keptSince();
     const [, first, changed] = await Promise.all([
-      this.requireTracked(req.competitorId),
+      this.d.tracked.require({ id: req.competitorId }),
       this.findFirst(req.competitorId, since),
       this.findChanged(req.competitorId, since, 'asc'),
     ]);
@@ -127,7 +126,7 @@ export class SnapshotServiceImpl implements SnapshotService {
     const competitorId = req.competitorId;
     const since = this.keptSince();
     const [, last, changed, first] = await Promise.all([
-      this.requireTracked(competitorId),
+      this.d.tracked.require({ id: competitorId }),
       this.findLast(competitorId, since),
       this.findChanged(competitorId, since, 'desc'),
       this.findFirst(competitorId, since),
@@ -300,12 +299,6 @@ export class SnapshotServiceImpl implements SnapshotService {
   /** The oldest start of a poll still kept. */
   private keptSince(): Date {
     return this.days.before({ time: this.d.clock.now(), days: this.p.retentionDays });
-  }
-
-  private async requireTracked(competitorId: string): Promise<void> {
-    if ((await this.d.competitors.find({ where: { id: competitorId } })).length === 0) {
-      throw new CompetitorNotTrackedError({ id: competitorId });
-    }
   }
 
   private async findListings(polls: SnapshotRecord[]): Promise<Map<number, Listing>> {

@@ -16,3 +16,5 @@
 - 2026-12-03 The design row shows only when each banner was last seen; the "first seen – last seen" run of the earlier design-row line is replaced too - why: the user's updated design canvas; by: user
 - 2026-12-03 Build sequentially, one task group after another - why: the user's choice for a small change; instead of: parallel groups; by: user
 - 2026-12-03 The banner row is left out of the card while the banners load or when they cannot be loaded - why: the card's other parts hide the same way (no listing, load error); by: agent (convention)
+- 2026-12-03 The "competitor is tracked, else CompetitorNotTrackedError" check moves into a shared `TrackedCompetitor` port (domain/competitor, built over CompetitorRepository in CompetitorRepositoryModule), used by SnapshotServiceImpl and BannerServiceImpl - why: the verifier found the check written twice, and CompetitorService cannot hold it (it depends on SnapshotService); instead of: a copy in BannerServiceImpl; by: user
+- 2026-12-03 Banner create inserts with skipDuplicates and answers null when no row comes back, instead of catching P2002 - why: the verifier flagged a fourth copy of the P2002 catch; by: agent

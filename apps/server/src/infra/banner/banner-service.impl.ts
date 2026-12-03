@@ -7,12 +7,11 @@ import type {
   SeeBannerServiceRequest,
   SeeBannerServiceResponse,
 } from '../../domain/banner/banner-service.js';
-import { CompetitorNotTrackedError } from '../../domain/competitor/competitor-errors.js';
-import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
+import type { TrackedCompetitor } from '../../domain/competitor/tracked-competitor.js';
 
 export interface BannerServiceImplDeps {
   banners: BannerRepository;
-  competitors: CompetitorRepository;
+  tracked: TrackedCompetitor;
   clock: Clock;
 }
 
@@ -37,9 +36,7 @@ export class BannerServiceImpl implements BannerService {
   }
 
   async recent(req: RecentBannerServiceRequest): Promise<RecentBannerServiceResponse> {
-    if ((await this.d.competitors.find({ where: { id: req.competitorId } })).length === 0) {
-      throw new CompetitorNotTrackedError({ id: req.competitorId });
-    }
+    await this.d.tracked.require({ id: req.competitorId });
     const banners = await this.d.banners.find({
       where: { competitorId: req.competitorId, lastSeenAt: { gte: this.days.before({ time: this.d.clock.now(), days: 1 }) } },
       order: { by: 'lastSeenAt', direction: 'desc' },

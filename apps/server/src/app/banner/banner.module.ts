@@ -2,7 +2,7 @@ import { type Clock, CLOCK } from '@competitor-pulse/kernel';
 import { Module } from '@nestjs/common';
 import { BANNER_REPOSITORY, type BannerRepository } from '../../domain/banner/banner-repository.js';
 import { BANNER_SERVICE } from '../../domain/banner/banner-service.js';
-import { COMPETITOR_REPOSITORY, type CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
+import { TRACKED_COMPETITOR, type TrackedCompetitor } from '../../domain/competitor/tracked-competitor.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import { BannerServiceImpl } from '../../infra/banner/banner-service.impl.js';
 import { PrismaBannerRepository } from '../../infra/banner/prisma-banner-repository.js';
@@ -21,9 +21,9 @@ import { BannerController } from './banner.controller.js';
     },
     {
       provide: BANNER_SERVICE,
-      inject: [BANNER_REPOSITORY, COMPETITOR_REPOSITORY, CLOCK],
-      useFactory: (banners: BannerRepository, competitors: CompetitorRepository, clock: Clock) =>
-        new BannerServiceImpl({ banners, competitors, clock }),
+      inject: [BANNER_REPOSITORY, TRACKED_COMPETITOR, CLOCK],
+      useFactory: (banners: BannerRepository, tracked: TrackedCompetitor, clock: Clock) =>
+        new BannerServiceImpl({ banners, tracked, clock }),
     },
   ],
   exports: [BANNER_SERVICE],
