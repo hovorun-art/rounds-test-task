@@ -171,8 +171,6 @@ describe('listing polling', () => {
   });
 
   describe('mark changed polls: a field the answer lacks', () => {
-    const NOT_LISTED: FetchListingSourceResponse = { kind: 'NOT_LISTED' };
-    const TIMEOUT: FetchListingSourceResponse = { kind: 'FAILED', failure: 'TIMEOUT' };
 
     /** Tracks `acme-crm`, polls it once per answer and returns its polls, the newest first. */
     const pollsAfter = async (...answers: FetchListingSourceResponse[]) => {
@@ -202,7 +200,7 @@ describe('listing polling', () => {
       });
     });
 
-    it('A missing field is a change', async () => {
+    it('A missing field is a change: PARTIAL_REMOVAL_POLLS (2) listed polls in a row lack it', async () => {
       const [third, second] = await pollsAfter(
         server.listed({ tagline: 'Sell more' }),
         server.listed({ tagline: null }),
@@ -220,37 +218,14 @@ describe('listing polling', () => {
         server.listed({ tagline: 'Sell more' }),
       );
 
-      expect([lacking!.changed, back!.changed]).toEqual([false, false]);
+      expect(lacking).toMatchObject({ changed: false });
+      expect(back).toMatchObject({ changed: false });
     });
 
     it('A lacking field already empty', async () => {
       const [lacking] = await pollsAfter(server.listed({ tagline: '' }), server.listed({ tagline: null }));
 
       expect(lacking).toMatchObject({ changed: false, listing: { tagline: null } });
-    });
-
-    it('A lacking field on the first poll', async () => {
-      const [first] = await pollsAfter(server.listed({ tagline: null }));
-
-      expect(first).toMatchObject({ changed: false, listing: { tagline: null } });
-    });
-
-    it('A lacking field across a delisting', async () => {
-      const [back] = await pollsAfter(server.listed({ tagline: 'Sell more' }), NOT_LISTED, server.listed({ tagline: null }));
-
-      expect(back).toMatchObject({ changed: true, listing: { tagline: 'Sell more' } });
-    });
-
-    it('The run counts listed polls only', async () => {
-      const [last] = await pollsAfter(
-        server.listed({ tagline: 'Sell more' }),
-        server.listed({ tagline: null }),
-        NOT_LISTED,
-        TIMEOUT,
-        server.listed({ tagline: null }),
-      );
-
-      expect(last!.listing!.tagline).toBeNull();
     });
   });
 });

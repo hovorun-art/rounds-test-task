@@ -25,6 +25,8 @@ export const POLL_INTERVAL_SECONDS = 60;
 /** The poll deadline and stuck margin of the server under test (the defaults of the config). */
 export const POLL_DEADLINE_SECONDS = 120;
 export const POLL_STUCK_MARGIN_SECONDS = 30;
+/** Listed polls in a row that lack a field before it counts as removed. */
+export const PARTIAL_REMOVAL_POLLS = 2;
 
 export class ServerUnderTest {
   /** The listing source, mocked at its port: tests stub its answers and read the requests it got. */
@@ -58,6 +60,7 @@ export class ServerUnderTest {
         POLL_INTERVAL_SECONDS: String(POLL_INTERVAL_SECONDS),
         POLL_DEADLINE_SECONDS: String(POLL_DEADLINE_SECONDS),
         POLL_STUCK_MARGIN_SECONDS: String(POLL_STUCK_MARGIN_SECONDS),
+        PARTIAL_REMOVAL_POLLS: String(PARTIAL_REMOVAL_POLLS),
         SOURCE_REQUESTS_PER_SECOND: '1000',
         LLM_CALLS_PER_MINUTE: '6000000',
         LLM_TICK_SECONDS: '1',

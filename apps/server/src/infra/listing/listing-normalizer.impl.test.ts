@@ -180,11 +180,10 @@ describe('ListingNormalizerImpl', () => {
     });
 
     it.each(['$12/seat', '$12 per seat', '$12/seat/week'])('keeps the per-seat price %s with no month or year as text', (price) => {
-        const { listing } = read(aRaw({ price }));
+      const { listing } = read(aRaw({ price }));
 
       expect(listing.price).toEqual({ text: price, amount: null, currency: null, period: null });
-      },
-    );
+    });
 
     it('does not parse a period other than month and year', () => {
       const { listing } = read(aRaw({ price: '$39/week' }));
