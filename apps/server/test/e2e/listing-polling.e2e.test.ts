@@ -154,8 +154,10 @@ describe('listing polling', () => {
 
       await configured.tick();
 
-      // 4 requests a second: 250 ms apart (a timer may fire a millisecond early), not the 1 ms of the default rate.
+      // 4 requests a second: 250 ms apart (a timer may fire a millisecond early), not the 1 ms of the default rate;
+      // the upper bound is loose so a busy machine passes, yet a rate of 1 a second or slower fails.
       expect(sentAt[1]! - sentAt[0]!).toBeGreaterThanOrEqual(249);
+      expect(sentAt[1]! - sentAt[0]!).toBeLessThan(1000);
     });
 
     it('Polls are stored on any day: the partition job makes the configured days ahead at start', async () => {
