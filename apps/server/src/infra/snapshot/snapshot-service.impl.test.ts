@@ -171,26 +171,22 @@ describe('SnapshotServiceImpl', () => {
       expect(poll).toMatchObject({ title: 'Acme CRM', price: null });
     });
 
-    it('carries the reason of a failed poll and no listing for a not-listed one', async () => {
+    it('A failed poll carries its reason', async () => {
       competitorIsTracked();
-      snapshots.find.mockResolvedValueOnce([
-        aPoll(3, { outcome: 'NOT_LISTED' }),
-        aPoll(2, { outcome: 'FAILED', failure: 'TIMEOUT' }),
-      ]);
-      states.find.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { outcome: 'FAILED', failure: 'TIMEOUT' })]);
 
-      const page = await service.list({ competitorId: 'acme-crm' });
+      const [poll] = await service.list({ competitorId: 'acme-crm' });
 
-      expect(
-        page.map(({ outcome, failure, listing }) => ({
-          outcome,
-          failure,
-          listing,
-        })),
-      ).toEqual([
-        { outcome: 'NOT_LISTED', failure: null, listing: null },
-        { outcome: 'FAILED', failure: 'TIMEOUT', listing: null },
-      ]);
+      expect(poll).toMatchObject({ outcome: 'FAILED', failure: 'TIMEOUT', listing: null });
+    });
+
+    it('A not-listed poll', async () => {
+      competitorIsTracked();
+      snapshots.find.mockResolvedValueOnce([aPoll(3, { outcome: 'NOT_LISTED' })]);
+
+      const [poll] = await service.list({ competitorId: 'acme-crm' });
+
+      expect(poll).toMatchObject({ outcome: 'NOT_LISTED', failure: null, listing: null });
     });
 
     it('carries what was before a changed poll when it was not listed', async () => {
@@ -356,7 +352,47 @@ describe('SnapshotServiceImpl', () => {
 
       const [poll] = await service.list({ competitorId: 'acme-crm' });
 
+      expect(summaryText.write).not.toHaveBeenCalled();
       expect(poll).toMatchObject({ summary: 'Cheaper.', summarySource: 'LLM', summaryStatus: 'DONE', changes: null });
+    });
+
+    it('reads the listing a code summary compares with in the one listing read, though no poll on the page has it', async () => {
+      competitorIsTracked();
+      snapshots.find.mockResolvedValueOnce([aPoll(3, { stateId: 6, changed: true })]);
+      snapshots.find.mockResolvedValueOnce([aPoll(2, { outcome: 'NOT_LISTED', changed: true })]);
+      summaries.find.mockResolvedValueOnce([
+        aSummaryRow(3, { source: 'RULE', status: 'DONE', kinds: ['BACK', 'PRICE_CHANGED'], beforeStateId: 5, afterStateId: 6 }),
+      ]);
+      states.find.mockResolvedValueOnce([aState(5, aListing('$49/mo', 49)), aState(6, aListing('$59/mo', 59))]);
+      summaryText.write.mockReturnValueOnce({ text: 'Listed again. Price changed from $49/mo to $59/mo.' });
+
+      await service.list({ competitorId: 'acme-crm' });
+
+      expect(states.find).toHaveBeenCalledTimes(1);
+      expect(states.find).toHaveBeenCalledWith({ where: { id: { in: [6, 5] } } });
+      expect(summaryText.write).toHaveBeenCalledWith({
+        kinds: ['BACK', 'PRICE_CHANGED'],
+        before: aListing('$49/mo', 49),
+        after: aListing('$59/mo', 59),
+      });
+    });
+
+    it('writes a first listing with no listing before it', async () => {
+      competitorIsTracked();
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 6, changed: true })]);
+      snapshots.find.mockResolvedValueOnce([]);
+      snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 6, changed: true })]);
+      summaries.find.mockResolvedValueOnce([
+        aSummaryRow(1, { source: 'RULE', status: 'DONE', kinds: ['NOW_LISTED'], beforeStateId: null, afterStateId: 6 }),
+      ]);
+      states.find.mockResolvedValueOnce([aState(6, aListing('$59/mo', 59))]);
+      summaryText.write.mockReturnValueOnce({ text: 'Now listed.' });
+
+      const [poll] = await service.list({ competitorId: 'acme-crm' });
+
+      expect(states.find).toHaveBeenCalledWith({ where: { id: { in: [6] } } });
+      expect(summaryText.write).toHaveBeenCalledWith({ kinds: ['NOW_LISTED'], before: null, after: aListing('$59/mo', 59) });
+      expect(poll?.summary).toBe('Now listed.');
     });
 
     it('Listed again with a new price', async () => {
@@ -382,6 +418,7 @@ describe('SnapshotServiceImpl', () => {
         before: aListing('$49/mo', 49),
         after: aListing('$59/mo', 59),
       });
+      expect(summaryText.write).toHaveBeenNthCalledWith(2, { kinds: ['DELISTED'], before: aListing('$49/mo', 49), after: null });
       expect(listedAgain?.summary).toBe('Listed again. Price changed from $49/mo to $59/mo.');
       expect(delisted?.summary).toBe('No longer listed (404).');
     });
@@ -884,6 +921,16 @@ describe('SnapshotServiceImpl', () => {
 
       expect(lastChanges).toEqual([]);
       expect(snapshots.find).not.toHaveBeenCalled();
+    });
+
+    it('gives nothing when no competitor has a changed poll, without reading summaries or listings', async () => {
+      snapshots.find.mockResolvedValueOnce([]);
+
+      const lastChanges = await service.lastChanges({ competitorIds: ['acme-crm'] });
+
+      expect(lastChanges).toEqual([]);
+      expect(summaries.find).not.toHaveBeenCalled();
+      expect(states.find).not.toHaveBeenCalled();
     });
 
     it('gives the newest changed poll of each competitor with its LLM summary', async () => {

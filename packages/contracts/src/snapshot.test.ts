@@ -66,6 +66,18 @@ describe('SnapshotSchema', () => {
     expect(SnapshotSchema.parse(aSnapshot)).toEqual(aSnapshot);
   });
 
+  it('Flat listing fields', () => {
+    const flat = { ...aSnapshot, tagline: 'Sell more', description: 'CRM for teams', price: '$29/mo' };
+
+    expect(SnapshotSchema.parse(flat)).toEqual(flat);
+  });
+
+  it('accepts a yearly price', () => {
+    const listing = { ...aListing, price: { ...aListing.price, period: 'YEAR' } };
+
+    expect(SnapshotSchema.parse({ ...aSnapshot, listing }).listing).toEqual(listing);
+  });
+
   it('accepts a listing whose fields are all absent', () => {
     const listing = {
       title: null,
@@ -89,20 +101,23 @@ describe('SnapshotSchema', () => {
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([['missing', 0]]);
   });
 
-  it('A failed poll carries its reason', () => {
-    const failed = {
-      ...aSnapshot,
-      outcome: 'FAILED',
-      title: null,
-      price: null,
-      listing: null,
-      failure: 'TIMEOUT',
-    };
+  it.each([['TIMEOUT'], ['UNREACHABLE'], ['ERROR_STATUS'], ['UNREADABLE'], ['RATE_LIMITED'], ['INTERRUPTED']])(
+    'A failed poll carries its reason: %s',
+    (failure) => {
+      const failed = { ...aSnapshot, outcome: 'FAILED', title: null, price: null, listing: null, failure };
 
-    expect(SnapshotSchema.parse(failed)).toEqual(failed);
-  });
+      expect(SnapshotSchema.parse(failed)).toEqual(failed);
+    },
+  );
 
   it('A changed poll carries what was before', () => {
+    const previous = { outcome: 'LISTED', listing: { ...aListing, price: { ...aListing.price, text: '$49/mo', amount: 49 } } };
+    const changed = { ...aSnapshot, changed: true, previous };
+
+    expect(SnapshotSchema.parse(changed)).toEqual(changed);
+  });
+
+  it('accepts a changed poll whose poll before was not listed', () => {
     const changed = { ...aSnapshot, changed: true, previous: { outcome: 'NOT_LISTED', listing: null } };
 
     expect(SnapshotSchema.parse(changed)).toEqual(changed);
@@ -127,8 +142,13 @@ describe('SnapshotSchema', () => {
     expect(SnapshotSchema.parse(summarized)).toEqual(summarized);
   });
 
-  it.each([['DELISTED'], ['BACK'], ['NOW_LISTED'], ['DESCRIPTION_REMOVED']])('A code summary of %s', (kind) => {
-    const summarized = { ...aSnapshot, changed: true, summaryStatus: 'DONE', changes: [kind] };
+  it.each([
+    ['DELISTED', 'No longer listed (404).'],
+    ['BACK', 'Listed again.'],
+    ['NOW_LISTED', 'Now listed.'],
+    ['DESCRIPTION_REMOVED', 'Description removed.'],
+  ])('A code summary of %s', (kind, summary) => {
+    const summarized = { ...aSnapshot, changed: true, summary, summarySource: 'CODE', summaryStatus: 'DONE', changes: [kind] };
 
     expect(SnapshotSchema.parse(summarized)).toEqual(summarized);
   });
@@ -159,7 +179,10 @@ describe('SnapshotSchema', () => {
     ['a poll without a summary', { summary: undefined }, ['summary']],
     ['a poll without a summary source', { summarySource: undefined }, ['summarySource']],
     ['an unknown summary source', { summarySource: 'RULE' }, ['summarySource']],
+    ['a poll without its flat title', { title: undefined }, ['title']],
+    ['a poll without its flat tagline', { tagline: undefined }, ['tagline']],
     ['a poll without its flat price', { price: undefined }, ['price']],
+    ['a poll without its flat description', { description: undefined }, ['description']],
     ['a structured flat price', { price: aListing.price }, ['price']],
     ['a poll without a summary status', { summaryStatus: undefined }, ['summaryStatus']],
     ['a poll without its change kinds', { changes: undefined }, ['changes']],
@@ -183,6 +206,12 @@ describe('SnapshotSchema', () => {
 describe('PricePointListSchema', () => {
   it('accepts a point with no price, for a competitor not listed', () => {
     const points = [{ fetchedAt: '2026-12-01T10:00:00.000Z', price: null }];
+
+    expect(PricePointListSchema.parse(points)).toEqual(points);
+  });
+
+  it('accepts a point with its price', () => {
+    const points = [{ fetchedAt: '2026-12-01T10:00:00.000Z', price: { text: '$59/mo', amount: 59, currency: 'USD', period: 'MONTH' } }];
 
     expect(PricePointListSchema.parse(points)).toEqual(points);
   });
@@ -235,6 +264,21 @@ describe('CurrentListingSchema', () => {
     };
 
     expect(CurrentListingSchema.parse(neverListed)).toEqual(neverListed);
+  });
+
+  it('accepts a run of one not-listed poll', () => {
+    const notListed = { ...aCurrentListing, notListed: { since: '2026-12-01T10:30:00.000Z', polls: 1 } };
+
+    expect(CurrentListingSchema.parse(notListed)).toEqual(notListed);
+  });
+
+  it.each([[0], [1.5]])('rejects a not-listed run of %s polls', (polls) => {
+    const result = CurrentListingSchema.safeParse({
+      ...aCurrentListing,
+      notListed: { since: '2026-12-01T10:30:00.000Z', polls },
+    });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['notListed', 'polls']]);
   });
 
   it('rejects a since time that is not UTC', () => {
