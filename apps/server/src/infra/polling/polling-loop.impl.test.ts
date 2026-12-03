@@ -595,6 +595,29 @@ describe('PollingLoopImpl', () => {
       await stopAfter(second);
     });
 
+    it('does not count a slot that started no poll', async () => {
+      loop = aLoop({ reportSeconds: 0 });
+      competitors.find.mockResolvedValueOnce(tracked('acme-crm'));
+      stubNewest();
+      const slot = holdNextAcquire();
+      const firstSleep = holdNextSleep();
+      const secondSleep = holdNextSleep();
+      loop.start();
+      await slot.asked;
+      loop.remove({ competitorId: 'acme-crm' });
+      slot.release();
+      await firstSleep.sleepStarted;
+
+      firstSleep.release();
+      await secondSleep.sleepStarted;
+
+      expect(logger.info).toHaveBeenNthCalledWith(2, {
+        message: 'Polling budget',
+        details: expect.objectContaining({ requestsSent: 0 }),
+      });
+      await stopAfter(secondSleep);
+    });
+
     it('reports no overdue seconds for a competitor never polled', async () => {
       loop = aLoop({ reportSeconds: 0 });
       competitors.find.mockResolvedValueOnce(tracked('acme-crm'));

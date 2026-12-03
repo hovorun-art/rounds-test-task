@@ -136,12 +136,12 @@ export class PollingLoopImpl implements PollingLoop, PollingSchedule {
       return false;
     }
     await this.d.limiter.acquire();
-    this.requestsSent += 1;
     // The schedule changes while the slot is awaited, so the competitor is chosen after it.
     const competitorId = this.mostOverdue();
     if (this.stopped || competitorId === null) {
       return false;
     }
+    this.requestsSent += 1;
     this.schedule.get(competitorId)!.startedAt = this.now();
     this.inFlight.set(competitorId, this.pollAndForget(competitorId));
     return true;
@@ -195,8 +195,9 @@ export class PollingLoopImpl implements PollingLoop, PollingSchedule {
    */
   private async refresh(): Promise<void> {
     this.nextRefreshAt = this.now() + this.p.refreshSeconds * 1000;
-    await this.finishStuckPolls();
-    const ids = (await this.d.competitors.find({ where: {} })).map((competitor) => competitor.id);
+    // The stuck polls are finished before the newest polls are read, so none of them counts as in progress.
+    const [, competitors] = await Promise.all([this.finishStuckPolls(), this.d.competitors.find({ where: {} })]);
+    const ids = competitors.map((competitor) => competitor.id);
     const newest =
       ids.length === 0
         ? []
