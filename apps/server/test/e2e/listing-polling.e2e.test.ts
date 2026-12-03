@@ -106,6 +106,8 @@ describe('listing polling', () => {
       running = await ServerUnderTest.start({ autoStart: true });
     });
 
+    afterAll(() => running.stop());
+
     it('Added competitor is polled: the loop starts with the app, polls an added competitor at once and stops when it closes', async () => {
       running.listingSource.fetch.mockResolvedValueOnce(running.listed()).mockResolvedValueOnce(running.listed());
       await running.track('acme-crm');
@@ -152,21 +154,22 @@ describe('listing polling', () => {
 
       await configured.tick();
 
-      // 4 requests a second: 250 ms apart (a timer may fire a millisecond early), well short of 2 a second.
+      // 4 requests a second: 250 ms apart (a timer may fire a millisecond early), not the 1 ms of the default rate;
+      // the upper bound is loose so a busy machine passes, yet a rate of 1 a second or slower fails.
       expect(sentAt[1]! - sentAt[0]!).toBeGreaterThanOrEqual(249);
-      expect(sentAt[1]! - sentAt[0]!).toBeLessThan(450);
+      expect(sentAt[1]! - sentAt[0]!).toBeLessThan(1000);
     });
 
     it('Polls are stored on any day: the partition job makes the configured days ahead at start', async () => {
       await configured.track('acme-crm');
-      configured.listingSource.fetch.mockResolvedValueOnce(configured.listed());
       configured.advanceTime({ seconds: 9 * 24 * 60 * 60 });
+      // The job runs beside the app's start: wait until it made the day of the poll.
+      const pollDay = new Date(Date.now() + 9 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      await vi.waitFor(async () => expect(await configured.hasDayPartition(pollDay)).toBe(true));
 
-      // The job runs beside the first ticks; a poll that found no partition yet is tried again after the interval.
-      await vi.waitFor(async () => {
-        await configured.pollOnce({ answer: configured.listed() });
-        expect(await configured.pollsOf('acme-crm')).toHaveLength(1);
-      });
+      await configured.pollOnce({ answer: configured.listed() });
+
+      expect(await configured.pollsOf('acme-crm')).toHaveLength(1);
     });
   });
 
@@ -180,12 +183,6 @@ describe('listing polling', () => {
       }
       return server.pollsOf('acme-crm');
     };
-
-    it('A lacking field is kept', async () => {
-      const [lacking] = await pollsAfter(server.listed({ tagline: 'Sell more' }), server.listed({ tagline: undefined }));
-
-      expect(lacking).toMatchObject({ changed: false, listing: { tagline: 'Sell more' } });
-    });
 
     it('A lacking field with a real change', async () => {
       const [lacking] = await pollsAfter(

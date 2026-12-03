@@ -342,18 +342,25 @@ describe('CompetitorTimelinePage', () => {
   });
 
   describe('Unchanged polls are folded', () => {
-    it('Unchanged polls are folded', async () => {
-      serveTimeline({
-        polls: [aPoll('2026-03-05T10:16:00.000Z'), aPoll('2026-03-05T09:16:00.000Z'), aPoll('2026-03-05T08:16:00.000Z')],
-      });
+    const threeUnchangedPolls = [aPoll('2026-03-05T10:16:00.000Z'), aPoll('2026-03-05T09:16:00.000Z'), aPoll('2026-03-05T08:16:00.000Z')];
+
+    it('Unchanged polls are folded: the earlier polls fold below the newest one', async () => {
+      serveTimeline({ polls: threeUnchangedPolls });
+
       renderTimeline();
+
       const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
       const fold = screen.getByRole('button', { name: /2 earlier polls, same listing/ });
-
       expect(card.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(fold).toHaveTextContent('Mar 5, 08:16 – 09:16');
       expect(fold).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByText('Mar 5, 09:16')).not.toBeInTheDocument();
+    });
+
+    it('Unchanged polls are folded: opening the fold lists each earlier poll', async () => {
+      serveTimeline({ polls: threeUnchangedPolls });
+      renderTimeline();
+      const fold = await screen.findByRole('button', { name: /2 earlier polls, same listing/ });
 
       await userEvent.click(fold);
 
@@ -487,6 +494,14 @@ describe('CompetitorTimelinePage', () => {
     const rows = await pollRows();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toHaveTextContent('2 polls · listing still not found (404)');
+  });
+
+  it('A single not-listed poll reads in the singular', async () => {
+    serveTimeline({ polls: [aNotListedPoll('2026-03-05T10:16:00.000Z')] });
+
+    renderTimeline();
+
+    expect((await pollRows())[0]).toHaveTextContent('1 poll · listing still not found (404)');
   });
 
   describe('A change shows before and after', () => {
@@ -733,6 +748,9 @@ describe('CompetitorTimelinePage', () => {
   });
 
   describe('Older polls', () => {
+    /** The finish time of the oldest poll of `aFullPage()`: 99 minutes before its newest, at 12:00. */
+    const OLDEST_OF_FULL_PAGE = '2026-03-05T10:21:00.000Z';
+
     function aFullPage(): Snapshot[] {
       return Array.from({ length: 100 }, (_, minute) =>
         aFailedPoll(new Date(Date.UTC(2026, 2, 5, 12, 0) - minute * 60_000).toISOString(), 'TIMEOUT'),
@@ -773,7 +791,7 @@ describe('CompetitorTimelinePage', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Load older polls' }));
 
       await screen.findByText('The listing source could not be reached.');
-      expect(requested.map((params) => params.get('before'))).toEqual([null, '2026-03-05T10:21:00.000Z']);
+      expect(requested.map((params) => params.get('before'))).toEqual([null, OLDEST_OF_FULL_PAGE]);
     });
 
     it('asks for the older polls that changed while Changes only is on', async () => {
@@ -789,7 +807,7 @@ describe('CompetitorTimelinePage', () => {
       expect(first!.get('changed')).toBe('true');
       expect(first!.has('before')).toBe(false);
       expect(older!.get('changed')).toBe('true');
-      expect(older!.get('before')).toBe('2026-03-05T10:21:00.000Z');
+      expect(older!.get('before')).toBe(OLDEST_OF_FULL_PAGE);
     });
 
     it('offers no older polls when the first page is not full', async () => {
@@ -799,6 +817,21 @@ describe('CompetitorTimelinePage', () => {
 
       await pollRows();
       expect(screen.queryByRole('button', { name: 'Load older polls' })).not.toBeInTheDocument();
+    });
+
+    it('disables Load older polls while the older polls load', async () => {
+      serveTimeline({ polls: aFullPage() });
+      testServer.use(
+        http.get('/api/competitors/acme-crm/snapshots', async ({ request }) =>
+          new URL(request.url).searchParams.has('before') ? new Promise<never>(() => {}) : HttpResponse.json(aFullPage()),
+        ),
+      );
+      renderTimeline();
+      const loadOlder = await screen.findByRole('button', { name: 'Load older polls' });
+
+      await userEvent.click(loadOlder);
+
+      expect(loadOlder).toBeDisabled();
     });
 
     it('keeps the loaded polls when the next page fails', async () => {
@@ -848,6 +881,25 @@ describe('CompetitorTimelinePage', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
       expect(await screen.findByText('Poll failed')).toBeInTheDocument();
+    });
+
+    it('asks for the polls, prices and current listing of an id that needs URI encoding', async () => {
+      const requestedPaths: string[] = [];
+      testServer.use(
+        http.get('/api/competitors', () => HttpResponse.json([])),
+        http.get('/api/competitors/:id/:resource', ({ request }) => {
+          requestedPaths.push(new URL(request.url).pathname);
+          return HttpResponse.json(request.url.endsWith('/current') ? NO_CURRENT_LISTING : []);
+        }),
+      );
+
+      renderTimeline('acme?crm#1');
+
+      await expect.poll(() => [...requestedPaths].sort()).toEqual([
+        '/api/competitors/acme%3Fcrm%231/current',
+        '/api/competitors/acme%3Fcrm%231/prices',
+        '/api/competitors/acme%3Fcrm%231/snapshots',
+      ]);
     });
 
     it('shows that the competitor is not tracked', async () => {

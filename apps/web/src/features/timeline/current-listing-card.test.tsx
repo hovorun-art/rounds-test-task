@@ -34,19 +34,8 @@ function aCurrentListing(overrides: Partial<CurrentListing> = {}): CurrentListin
   };
 }
 
-/** Resolves when a response for `path` has been served. */
-function whenServed(path: string): Promise<void> {
-  return new Promise((served) => {
-    testServer.events.on('response:mocked', function onResponse({ request }) {
-      if (!request.url.endsWith(path)) return;
-      testServer.events.removeListener('response:mocked', onResponse);
-      served();
-    });
-  });
-}
-
-/** Serves the current listing of `acme-crm`; the returned promise resolves when the response has been served. */
-function serveCurrentListing(current: CurrentListing | 'error'): Promise<void> {
+/** Serves the current listing of `acme-crm`. */
+function serveCurrentListing(current: CurrentListing | 'error'): void {
   testServer.use(
     http.get('/api/competitors/acme-crm/current', () =>
       current === 'error'
@@ -54,11 +43,10 @@ function serveCurrentListing(current: CurrentListing | 'error'): Promise<void> {
         : HttpResponse.json(current),
     ),
   );
-  return whenServed('/api/competitors/acme-crm/current');
 }
 
-/** Serves the banners of `acme-crm` seen in the last 24 hours; the returned promise resolves when they have been served. */
-function serveBanners(banners: BannerList | 'error'): Promise<void> {
+/** Serves the banners of `acme-crm` seen in the last 24 hours. */
+function serveBanners(banners: BannerList | 'error'): void {
   testServer.use(
     http.get('/api/competitors/acme-crm/banners', () =>
       banners === 'error'
@@ -66,7 +54,6 @@ function serveBanners(banners: BannerList | 'error'): Promise<void> {
         : HttpResponse.json(banners),
     ),
   );
-  return whenServed('/api/competitors/acme-crm/banners');
 }
 
 const NO_LISTING = aCurrentListing({
@@ -76,14 +63,18 @@ const NO_LISTING = aCurrentListing({
   lastPoll: null,
 });
 
-function renderCard(): void {
+/** Renders the card for `acme-crm`; the returned function resolves once its `current` or `banners` query has settled. */
+function renderCard(): (query: 'current' | 'banners') => Promise<void> {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <I18nextProvider i18n={i18n}>
         <CurrentListingCard id="acme-crm" />
       </I18nextProvider>
     </QueryClientProvider>,
   );
+  return (query) =>
+    waitFor(() => expect(client.getQueryState(['competitors', 'acme-crm', query])?.status).toMatch(/^(success|error)$/));
 }
 
 describe('CurrentListingCard', () => {
@@ -97,7 +88,7 @@ describe('CurrentListingCard', () => {
   });
 
   it('Current listing card', async () => {
-    void serveCurrentListing(
+    serveCurrentListing(
       aCurrentListing({
         since: {
           title: '2026-02-10T08:00:00.000Z',
@@ -120,8 +111,20 @@ describe('CurrentListingCard', () => {
     expect(screen.getByText('since Feb 27')).toBeInTheDocument();
   });
 
+  it('A yearly price reads its period as a year', async () => {
+    serveCurrentListing(
+      aCurrentListing({
+        listing: { ...aCurrentListing().listing!, price: { text: '$590/yr', amount: 590, currency: 'USD', period: 'YEAR' } },
+      }),
+    );
+
+    renderCard();
+
+    expect(await screen.findByText('590 · USD · year')).toBeInTheDocument();
+  });
+
   it('Description shortened with a toggle to show it in full', async () => {
-    void serveCurrentListing(aCurrentListing());
+    serveCurrentListing(aCurrentListing());
     renderCard();
     const description = await screen.findByText(LONG_DESCRIPTION);
     expect(description).toHaveClass('clamped');
@@ -133,7 +136,7 @@ describe('CurrentListingCard', () => {
   });
 
   it('Current listing when not listed', async () => {
-    void serveCurrentListing(
+    serveCurrentListing(
       aCurrentListing({
         listedAt: '2026-03-06T08:16:00.000Z',
         lastPoll: { fetchedAt: '2026-03-06T11:16:00.000Z', outcome: 'NOT_LISTED', failure: null },
@@ -151,7 +154,7 @@ describe('CurrentListingCard', () => {
   });
 
   it('Not listed for a single poll reads in the singular', async () => {
-    void serveCurrentListing(
+    serveCurrentListing(
       aCurrentListing({
         lastPoll: { fetchedAt: '2026-03-06T11:16:00.000Z', outcome: 'NOT_LISTED', failure: null },
         notListed: { since: '2026-03-06T11:16:00.000Z', polls: 1 },
@@ -165,7 +168,7 @@ describe('CurrentListingCard', () => {
 
   it('Current listing when the last poll failed', async () => {
     const failure: FailureReason = 'RATE_LIMITED';
-    void serveCurrentListing(
+    serveCurrentListing(
       aCurrentListing({
         listedAt: '2026-03-06T09:16:00.000Z',
         lastPoll: { fetchedAt: '2026-03-06T10:16:00.000Z', outcome: 'FAILED', failure },
@@ -181,7 +184,7 @@ describe('CurrentListingCard', () => {
   });
 
   it('Fields without a value say they are not set', async () => {
-    void serveCurrentListing(
+    serveCurrentListing(
       aCurrentListing({
         listing: {
           title: null,
@@ -200,7 +203,7 @@ describe('CurrentListingCard', () => {
   });
 
   it('Description toggle and its since label share one row below the text', async () => {
-    void serveCurrentListing(aCurrentListing());
+    serveCurrentListing(aCurrentListing());
     renderCard();
     const toggle = await screen.findByRole('button', { name: 'Show full description' });
 
@@ -211,7 +214,7 @@ describe('CurrentListingCard', () => {
   });
 
   it('The title has no since label', async () => {
-    void serveCurrentListing(aCurrentListing({ listing: { ...aCurrentListing().listing!, description: null } }));
+    serveCurrentListing(aCurrentListing({ listing: { ...aCurrentListing().listing!, description: null } }));
     renderCard();
     const title = await screen.findByText('Acme CRM');
 
@@ -219,28 +222,26 @@ describe('CurrentListingCard', () => {
   });
 
   it('No listing yet hides the card', async () => {
-    const served = serveCurrentListing(NO_LISTING);
+    serveCurrentListing(NO_LISTING);
 
-    renderCard();
-    await served;
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Current listing' })).not.toBeInTheDocument());
+    const settled = renderCard();
+    await settled('current');
 
     expect(screen.queryByRole('heading', { name: 'Current listing' })).not.toBeInTheDocument();
   });
 
   it('A current listing that cannot be loaded hides the card', async () => {
-    const served = serveCurrentListing('error');
+    serveCurrentListing('error');
 
-    renderCard();
-    await served;
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Current listing' })).not.toBeInTheDocument());
+    const settled = renderCard();
+    await settled('current');
 
     expect(screen.queryByRole('heading', { name: 'Current listing' })).not.toBeInTheDocument();
   });
 
   it('Promo banners of the last 24 hours', async () => {
-    void serveCurrentListing(aCurrentListing());
-    void serveBanners([
+    serveCurrentListing(aCurrentListing());
+    serveBanners([
       { text: 'Webinar Thursday', lastSeenAt: '2026-03-06T11:46:00.000Z' },
       { text: 'Spring sale', lastSeenAt: '2026-03-05T18:16:00.000Z' },
     ]);
@@ -257,8 +258,8 @@ describe('CurrentListingCard', () => {
   });
 
   it('No promo banners', async () => {
-    void serveCurrentListing(aCurrentListing());
-    void serveBanners([]);
+    serveCurrentListing(aCurrentListing());
+    serveBanners([]);
 
     renderCard();
 
@@ -268,13 +269,13 @@ describe('CurrentListingCard', () => {
   });
 
   it('Banners that cannot be loaded leave the row out', async () => {
-    void serveCurrentListing(aCurrentListing());
-    const bannersServed = serveBanners('error');
+    serveCurrentListing(aCurrentListing());
+    serveBanners('error');
 
-    renderCard();
-    await bannersServed;
+    const settled = renderCard();
+    await settled('banners');
 
     expect(await screen.findByText('Sell faster')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText('Promo banners')).not.toBeInTheDocument());
+    expect(screen.queryByText('Promo banners')).not.toBeInTheDocument();
   });
 });

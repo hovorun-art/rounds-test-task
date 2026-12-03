@@ -124,19 +124,13 @@ describe('CompetitorListSchema', () => {
   });
 
   it('accepts a competitor whose last poll was listed', () => {
-    const lastPoll = { fetchedAt: '2026-12-01T10:15:00.000Z', outcome: 'LISTED', failure: null };
-    const list = [{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll, lastChange: null }];
+    const list = [aCompetitor({ lastPoll: { fetchedAt: '2026-12-01T10:15:00.000Z', outcome: 'LISTED', failure: null } })];
 
     expect(CompetitorListSchema.parse(list)).toEqual(list);
   });
 
   it('accepts a competitor whose last poll failed', () => {
-    const lastPoll = {
-      fetchedAt: '2026-12-01T10:15:00.000Z',
-      outcome: 'FAILED',
-      failure: 'TIMEOUT',
-    };
-    const list = [{ id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll, lastChange: null }];
+    const list = [aCompetitor({ lastPoll: { fetchedAt: '2026-12-01T10:15:00.000Z', outcome: 'FAILED', failure: 'TIMEOUT' } })];
 
     expect(CompetitorListSchema.parse(list)).toEqual(list);
   });
@@ -154,9 +148,7 @@ describe('CompetitorListSchema', () => {
     ],
     ['no last poll at all', undefined, [0, 'lastPoll']],
   ])('rejects %s', (_case, lastPoll, path) => {
-    const result = CompetitorListSchema.safeParse([
-      { id: 'acme-crm', createdAt: '2026-12-01T10:00:00.000Z', lastPoll, lastChange: null },
-    ]);
+    const result = CompetitorListSchema.safeParse([aCompetitor({ lastPoll })]);
 
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([path]);
   });
@@ -165,7 +157,7 @@ describe('CompetitorListSchema', () => {
     ['not an ISO time', 'yesterday'],
     ['not in UTC', '2026-12-01T12:00:00+02:00'],
   ])('rejects a createdAt that is %s', (_case, createdAt) => {
-    const result = CompetitorListSchema.safeParse([{ id: 'acme-crm', createdAt, lastPoll: null, lastChange: null }]);
+    const result = CompetitorListSchema.safeParse([aCompetitor({ createdAt })]);
 
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([[0, 'createdAt']]);
   });

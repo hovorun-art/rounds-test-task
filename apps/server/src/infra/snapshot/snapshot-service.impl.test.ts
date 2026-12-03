@@ -70,11 +70,13 @@ describe('SnapshotServiceImpl', () => {
   const states = mockDeep<ListingStateRepository>();
   const summaries = mockDeep<ChangeSummaryRepository>();
   const summaryText = mockDeep<SummaryText>();
-  const clock: Clock = { now: () => NOW };
+  const clock = mockDeep<Clock>();
   let service: SnapshotServiceImpl;
 
   beforeEach(() => {
-    [tracked, snapshots, states, summaries, summaryText].forEach((mock) => mockReset(mock));
+    [tracked, snapshots, states, summaries, summaryText, clock].forEach((mock) => mockReset(mock));
+    // Every read bounds its polls by the retention, counted back from now once.
+    clock.now.mockReturnValueOnce(NOW);
     service = new SnapshotServiceImpl(
       { tracked, snapshots, states, summaries, summaryText, clock },
       { retentionDays: RETENTION_DAYS },

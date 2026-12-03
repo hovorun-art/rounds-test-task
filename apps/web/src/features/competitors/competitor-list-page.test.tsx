@@ -107,6 +107,14 @@ describe('CompetitorListPage', () => {
     expect(screen.getByRole('button', { name: 'Remove acme-crm' })).toBeInTheDocument();
   });
 
+  it('shows how many competitors are tracked in the page title', async () => {
+    serveCompetitors(['acme-crm', 'orbit-hr']);
+
+    renderPage();
+
+    expect(await screen.findByText('2 tracked')).toBeInTheDocument();
+  });
+
   it('shows the date a competitor has been tracked since', async () => {
     serveCompetitors(['acme-crm']);
 

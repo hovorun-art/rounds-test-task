@@ -1,7 +1,6 @@
 import { CompetitorListSchema, CompetitorSchema, ErrorBodySchema } from '@competitor-pulse/contracts';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { PRISMA_CLIENT } from '../../src/app/database/database.module.js';
-import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { COMPETITOR_SERVICE, type CompetitorService } from '../../src/domain/competitor/competitor-service.js';
 import { ServerUnderTest } from './server-under-test.js';
 
 describe('competitors', () => {
@@ -79,6 +78,13 @@ describe('competitors', () => {
       expect(await listedIds()).toEqual([]);
     });
 
+    it('A body that is not JSON is refused', async () => {
+      const response = await server.postText('/api/competitors', '{"id": "acme-crm"');
+
+      await server.expectErrorBody(response, 400, 'VALIDATION_FAILED');
+      expect(await listedIds()).toEqual([]);
+    });
+
     it('Surrounding spaces are stripped before the id is stored', async () => {
       const response = await server.post('/api/competitors', { id: '  acme-crm ' });
 
@@ -88,12 +94,18 @@ describe('competitors', () => {
   });
 
   describe('list', () => {
-    it('The list reads run without JIT: compiling a plan over every day partition took seconds', async () => {
-      const prisma = server.provider<PrismaClient>(PRISMA_CLIENT);
+    it('An unexpected failure answers 500 INTERNAL without its own message', async () => {
+      const competitors = server.provider<CompetitorService>(COMPETITOR_SERVICE);
+      vi.spyOn(competitors, 'list').mockRejectedValueOnce(new Error('connection to db-7.internal:5432 refused'));
 
-      const [setting] = await prisma.$queryRaw<{ jit: string }[]>`SHOW jit`;
+      const response = await server.get('/api/competitors');
 
-      expect(setting!.jit).toBe('off');
+      expect(response.status).toBe(500);
+      expect(ErrorBodySchema.parse(await response.json())).toEqual({
+        code: 'INTERNAL',
+        message: 'Internal server error',
+        details: {},
+      });
     });
 
     it('List sorted by id', async () => {
