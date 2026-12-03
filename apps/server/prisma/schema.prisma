@@ -110,7 +110,7 @@ enum SummarySource {
   LLM
 }
 
-/// What code can tell about a changed poll; the web app writes one line per kind.
+/// What code can tell about a changed poll; the server writes one sentence per kind.
 enum ChangeKind {
   PRICE_CHANGED
   DELISTED
