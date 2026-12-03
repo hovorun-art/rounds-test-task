@@ -174,7 +174,11 @@ Every decision below is recorded with its reason, the alternative and who made i
   from `schema.prisma` and applied by the server itself before it listens, so `docker compose up` is the one
   setup command. What Prisma cannot express (the day partitions, partial indexes) is added to a migration by
   hand and kept in `prisma/beyond-schema.sql`, which a test compares with the migrated database.
-  *Instead of:* a separate migrate container (one more service to order), drizzle or Knex (no gain here).
+  Why Prisma: types generated from one schema, a mature migration tool, and a tool I know well. The cost
+  showed up here: the day partitions, `SKIP LOCKED`, `FOR SHARE` and partial indexes are raw SQL inside
+  their adapters and hand-finished migrations. Drizzle, closer to SQL, would cover more of it without raw
+  SQL, though the partitions would be by hand there too.
+  *Instead of:* a separate migrate container (one more service to order).
 - **Migrations are not yet safe for existing data, on purpose.** There is no production data, so a schema
   change was free to assume what was simplest: `summary_pairs` makes new summary columns required and runs
   only on an empty database (the deployed one was reset for it, see `docs/deploy.md`). The partitioning
@@ -218,8 +222,12 @@ Every decision below is recorded with its reason, the alternative and who made i
   after" and its kind, so the list and the timeline only read it. *Instead of:* classifying at read time
   from the history: it cost about 60 seconds for the list at 6,000 competitors.
 - **Shared Zod contracts** (`packages/contracts`) for every request and response, used by the server to
-  validate and by the web app for its types; the types are inferred, never written twice. Config is a Zod
-  schema too, so a wrong setting stops the server at start with its name instead of failing later.
+  validate and by the web app for its types; the types are inferred, never written twice. In one
+  repository with one language, a schema is both the validation and the type, with no generation step, and
+  the API stays plain REST as the assignment asks. *Instead of:* OpenAPI with a generated client (a build
+  step for clients that all live in this repository), tRPC (would replace the REST contract). The cost: no
+  OpenAPI document for an outside client. Config is a Zod schema too, so a wrong setting stops the server at
+  start with its name instead of failing later.
 - **A provider-agnostic LLM client on plain `fetch`.** One POST in the OpenAI Chat Completions shape, with a
   timeout; any compatible provider works by URL, key and model. *Instead of:* the `openai` SDK, a dependency
   for one call.
@@ -282,6 +290,13 @@ Every decision below is recorded with its reason, the alternative and who made i
   it points at a `listing_states` row, one per distinct normalized listing of a competitor, with the raw
   answer that first produced it. The raw answer changes on every request, so storing it per poll would cost
   20-25 GB in 90 days for noise.
+- **One row per poll, insert only**, unchanged polls included: 432,000 rows a day. *Considered:* run-length
+  storage, where a poll with the same result updates the last row (`lastSeenAt`, `count`) instead of adding
+  one, leaving only as many rows as changes and failures. Not taken for now: every poll would become an
+  update of one hot row (a new row version and vacuum in Postgres), a run crosses day boundaries so
+  dropping a whole day no longer works, the timeline would lose the time of each poll in a run, and the
+  write needs the row before it. A poll row holds no text, and `capacity:check` shows the volume holds, so
+  run-length is the next step only if storage becomes the problem.
 - `snapshots` is **partitioned by UTC day**. At start and each UTC midnight the server creates the days up to
   7 ahead and drops days older than 90 days, with their summaries and the listing states only they used.
   Dropping a partition removes a day of polls instantly, with no long delete and no table bloat. Every
@@ -306,6 +321,10 @@ Every decision below is recorded with its reason, the alternative and who made i
 - **The cap** is a per-day counter row reserved by one conditional upsert before each call, so it holds even
   with two server processes during a deploy. Failed calls give their reservation back. Over the cap, changes
   wait oldest first for the next UTC day; one older than 24 hours gives up with "daily LLM limit reached".
+  Oldest first is the fair order: every change gets its chance at a summary within 24 hours, where newest
+  first would leave the older changes of a busy day without text for good. The cost: on a day over the cap a
+  fresh change waits behind older ones, up to a day (its field diff shows at once). This is the place with
+  the most room to do better, for example by ranking changes by what a product manager cares about most.
 - The listing text is passed to the model as quoted data, the answer is checked, and it is shown as plain
   text, so a listing cannot inject markup or steer the UI.
 - *Considered:* sending every change to the LLM (spends the cap on what code says exactly), batching several
