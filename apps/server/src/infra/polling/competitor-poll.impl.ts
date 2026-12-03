@@ -1,6 +1,7 @@
 import { ListingFieldSchema, type Listing, type ListingField } from '@competitor-pulse/contracts';
 import { UtcDaysImpl, type Clock } from '@competitor-pulse/kernel';
 import type { Logger } from '@competitor-pulse/service-kit';
+import type { BannerService } from '../../domain/banner/banner-service.js';
 import type { DatabaseTransaction } from '../../domain/database/database-transaction.js';
 import type { ListingNormalizer } from '../../domain/listing/listing-normalizer.js';
 import type { ListingSource } from '../../domain/listing/listing-source.js';
@@ -37,6 +38,7 @@ export interface CompetitorPollImplDeps {
   normalizer: ListingNormalizer;
   clock: Clock;
   logger: Logger;
+  banners: BannerService;
 }
 
 export interface CompetitorPollImplParams {
@@ -59,6 +61,8 @@ type Summary = Omit<CreateChangeSummaryRepositoryRequest, 'snapshotId' | 'snapsh
 interface Asked {
   answer: Answer;
   summary: Summary | null;
+  /** The promo banner of a listed answer; null or absent when it shows none. */
+  banner?: string | null;
 }
 
 /** A changed poll: the listing it found (null when not listed), and what it is compared with. */
@@ -91,11 +95,25 @@ export class CompetitorPollImpl implements CompetitorPoll {
           message: 'Poll was already finished',
           details: { competitorId: req.competitorId },
         });
+      } else if (asked.banner) {
+        await this.keepBanner(snapshot, asked.banner);
       }
     } catch (error) {
       this.d.logger.error({
         message: 'Poll could not be stored',
         details: { competitorId: req.competitorId, error: String(error) },
+      });
+    }
+  }
+
+  /** Marks the banner of a stored listed poll; a failure is only logged, the poll stays as stored. */
+  private async keepBanner(snapshot: SnapshotRecord, text: string): Promise<void> {
+    try {
+      await this.d.banners.see({ competitorId: snapshot.competitorId, text, seenAt: snapshot.createdAt });
+    } catch (error) {
+      this.d.logger.error({
+        message: 'Banner could not be stored',
+        details: { competitorId: snapshot.competitorId, error: String(error) },
       });
     }
   }
@@ -169,7 +187,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
       this.findListed(snapshot, Math.max(this.p.removalPolls - 1, 1)),
     ]);
     const lastListed = recent[0] ?? null;
-    const { listing, hash, missing } = this.d.normalizer.normalize({
+    const { listing, hash, missing, banner } = this.d.normalizer.normalize({
       raw,
       before: await this.listingOf(lastListed),
       keep: this.keptFields(recent),
@@ -178,11 +196,11 @@ export class CompetitorPollImpl implements CompetitorPoll {
     const changed = previous !== null && (previous.outcome !== 'LISTED' || previous.stateId !== state.id);
     const answer: Answer = { outcome: 'LISTED', failure: null, stateId: state.id, changed, missing };
     if (!changed) {
-      return { answer, summary: null };
+      return { answer, summary: null, banner };
     }
     const returned = previous.outcome === 'NOT_LISTED';
     const beforeStateId = returned ? (lastListed?.stateId ?? null) : previous.stateId;
-    return { answer, summary: await this.summary(snapshot, { after: state, beforeStateId, returned }) };
+    return { answer, summary: await this.summary(snapshot, { after: state, beforeStateId, returned }), banner };
   }
 
   /** The listing of a listed poll; null when there is none or its state was deleted. */

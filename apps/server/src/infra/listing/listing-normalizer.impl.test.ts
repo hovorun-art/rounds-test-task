@@ -241,6 +241,23 @@ describe('ListingNormalizerImpl', () => {
     });
   });
 
+  describe('A banner is normalized', () => {
+    it('reads the promo banner like listing text', () => {
+      const normalized = read(aRaw({ promoBanner: '  Spring &amp;  Summer sale ' }));
+
+      expect(normalized.banner).toBe('Spring & Summer sale');
+    });
+
+    it.each([{ promoBanner: null }, { promoBanner: '' }, { promoBanner: '  ' }, { promoBanner: 20 }, {}])(
+      'reads %o as no banner',
+      (banner) => {
+        const normalized = read(aRaw(banner));
+
+        expect(normalized.banner).toBeNull();
+      },
+    );
+  });
+
   describe('A missing, empty or null field counts as removed', () => {
     it.each([{ tagline: undefined }, { tagline: '' }, { tagline: null }, { tagline: '  ' }])(
       'reads %o as no tagline, with one hash',

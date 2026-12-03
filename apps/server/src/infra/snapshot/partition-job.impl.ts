@@ -74,8 +74,12 @@ export class PartitionJobImpl implements PartitionJob {
     const retentionStart = this.days.before({ time: now, days: this.p.retentionDays });
     const { made } = await this.d.partitions.makeDays({ today: now, daysAhead: this.p.daysAhead });
     const { expired } = await this.d.partitions.expireDays({ before: retentionStart });
-    const { deleted } = await this.d.partitions.deleteUnusedStates({ before: retentionStart });
-    this.d.logger.info({ message: 'Partitions kept', details: { made, expired, statesDeleted: deleted } });
+    const states = await this.d.partitions.deleteUnusedStates({ before: retentionStart });
+    const banners = await this.d.partitions.deleteOldBanners({ before: retentionStart });
+    this.d.logger.info({
+      message: 'Partitions kept',
+      details: { made, expired, statesDeleted: states.deleted, bannersDeleted: banners.deleted },
+    });
   }
 
   private async waitUntil(time: Date): Promise<void> {

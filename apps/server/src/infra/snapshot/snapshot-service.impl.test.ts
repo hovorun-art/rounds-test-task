@@ -3,7 +3,7 @@ import type { Clock } from '@competitor-pulse/kernel';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { mockDeep, mockReset } from 'vitest-mock-extended';
 import { CompetitorNotTrackedError } from '../../domain/competitor/competitor-errors.js';
-import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
+import type { TrackedCompetitor } from '../../domain/competitor/tracked-competitor.js';
 import type { ListingStateRecord, ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import type { SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
 import type { ChangeSummaryRecord, ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
@@ -64,7 +64,7 @@ const aSummaryRow = (snapshotId: number, overrides: Partial<ChangeSummaryRecord>
 });
 
 describe('SnapshotServiceImpl', () => {
-  const competitors = mockDeep<CompetitorRepository>();
+  const tracked = mockDeep<TrackedCompetitor>();
   const snapshots = mockDeep<SnapshotRepository>();
   const states = mockDeep<ListingStateRepository>();
   const summaries = mockDeep<ChangeSummaryRepository>();
@@ -72,20 +72,20 @@ describe('SnapshotServiceImpl', () => {
   let service: SnapshotServiceImpl;
 
   beforeEach(() => {
-    [competitors, snapshots, states, summaries].forEach((mock) => mockReset(mock));
+    [tracked, snapshots, states, summaries].forEach((mock) => mockReset(mock));
     service = new SnapshotServiceImpl(
-      { competitors, snapshots, states, summaries, clock },
+      { tracked, snapshots, states, summaries, clock },
       { retentionDays: RETENTION_DAYS },
     );
   });
 
-  function track(id: string) {
-    competitors.find.mockResolvedValueOnce([{ id, createdAt: new Date('2026-12-01T09:00:00.000Z') }]);
+  function competitorIsTracked() {
+    tracked.require.mockResolvedValueOnce();
   }
 
   describe('list', () => {
     it('refuses an id not tracked', async () => {
-      competitors.find.mockResolvedValueOnce([]);
+      tracked.require.mockRejectedValueOnce(new CompetitorNotTrackedError({ id: 'acme-crm' }));
 
       await expect(service.list({ competitorId: 'acme-crm' })).rejects.toThrow(
         new CompetitorNotTrackedError({ id: 'acme-crm' }),
@@ -93,7 +93,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('asks for a page of 100 and carries the listing of a listed poll', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       const before = new Date('2026-12-01T11:00:00.000Z');
       snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 5 })]);
       states.find.mockResolvedValueOnce([aState(5, aListing('$49/mo', 49))]);
@@ -129,7 +129,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('carries the reason of a failed poll and no listing for a not-listed one', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([
         aPoll(3, { outcome: 'NOT_LISTED' }),
         aPoll(2, { outcome: 'FAILED', failure: 'TIMEOUT' }),
@@ -151,7 +151,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('carries what was before a changed poll when it was not listed', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
       summaries.find.mockResolvedValueOnce([]);
       snapshots.find.mockResolvedValueOnce([]);
@@ -170,7 +170,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('passes the changed filter to the poll list', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([]);
       states.find.mockResolvedValueOnce([]);
 
@@ -184,7 +184,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('carries what was before a changed poll', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
       summaries.find.mockResolvedValueOnce([]);
       snapshots.find.mockResolvedValueOnce([]);
@@ -216,7 +216,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('reads what was before every changed poll of a page in one query', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([
         aPoll(6, { outcome: 'NOT_LISTED', changed: true }),
         aPoll(5, { stateId: 8 }),
@@ -251,7 +251,7 @@ describe('SnapshotServiceImpl', () => {
   describe('summary state of a changed poll', () => {
     /** Poll 2 changed the listing of state 5 into state 6; poll 1 is the first poll. */
     const aChangedPage = (row: ChangeSummaryRecord | null) => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
       snapshots.find.mockResolvedValueOnce([]);
       snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
@@ -289,7 +289,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('gives each change of a page the summary stored with it', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([
         aPoll(4, { stateId: 6, changed: true }),
         aPoll(3, { stateId: 5, changed: true }),
@@ -322,7 +322,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('An unchanged poll has no summary state', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 5 })]);
       states.find.mockResolvedValueOnce([aState(5, aListing('$49/mo', 49))]);
 
@@ -335,7 +335,7 @@ describe('SnapshotServiceImpl', () => {
 
   describe('prices', () => {
     it('refuses an id not tracked', async () => {
-      competitors.find.mockResolvedValueOnce([]);
+      tracked.require.mockRejectedValueOnce(new CompetitorNotTrackedError({ id: 'acme-crm' }));
 
       await expect(service.prices({ competitorId: 'acme-crm' })).rejects.toThrow(
         new CompetitorNotTrackedError({ id: 'acme-crm' }),
@@ -343,7 +343,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('holds a point at the first poll and at each change of the price or of being listed', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
       snapshots.find.mockResolvedValueOnce([
         aPoll(4, { stateId: 6, changed: true }),
@@ -370,7 +370,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('holds no point for a new listing with the same price', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
       snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
       states.find.mockResolvedValueOnce([aState(5, aListing('$39/mo', 39)), aState(6, aListing('$39.00/mo', 39))]);
@@ -383,7 +383,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('holds a point when the period changes at the same amount', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
       snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
       states.find.mockResolvedValueOnce([
@@ -405,7 +405,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('holds a point when a listing comes back after not being listed', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(1, { outcome: 'NOT_LISTED' })]);
       snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 5, changed: true })]);
       states.find.mockResolvedValueOnce([aState(5, aListing('$39/mo', 39))]);
@@ -416,7 +416,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('compares an unreadable price as text', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
       snapshots.find.mockResolvedValueOnce([
         aPoll(2, { stateId: 6, changed: true }),
@@ -434,7 +434,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('answers no points for a competitor without a finished poll that is not failed', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([]);
       snapshots.find.mockResolvedValueOnce([]);
       states.find.mockResolvedValueOnce([]);
@@ -456,7 +456,7 @@ describe('SnapshotServiceImpl', () => {
     };
 
     it('refuses an id not tracked', async () => {
-      competitors.find.mockResolvedValueOnce([]);
+      tracked.require.mockRejectedValueOnce(new CompetitorNotTrackedError({ id: 'acme-crm' }));
 
       await expect(service.current({ competitorId: 'acme-crm' })).rejects.toThrow(
         new CompetitorNotTrackedError({ id: 'acme-crm' }),
@@ -464,7 +464,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('gives each field the time of the poll that gave it its value', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 6 })]);
       snapshots.find.mockResolvedValueOnce([aPoll(3, { stateId: 6, changed: true })]);
       snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
@@ -505,7 +505,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('keeps the time of a value across a delisting', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 5 })]);
       snapshots.find.mockResolvedValueOnce([
         aPoll(4, { stateId: 5, changed: true }),
@@ -521,7 +521,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('starts the run of a value again when it was another value in between', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 5 })]);
       snapshots.find.mockResolvedValueOnce([
         aPoll(4, { stateId: 5, changed: true }),
@@ -537,7 +537,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('compares an unreadable price as text', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(3, { stateId: 6 })]);
       snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
       snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
@@ -552,7 +552,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('says since when and for how many polls it is not listed, and keeps its last listing', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(5, { outcome: 'NOT_LISTED' })]);
       snapshots.find.mockResolvedValueOnce([aPoll(3, { outcome: 'NOT_LISTED', changed: true })]);
       snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
@@ -580,7 +580,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('gives the reason of a failed last poll and the listing before it', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(3, { outcome: 'FAILED', failure: 'RATE_LIMITED' })]);
       snapshots.find.mockResolvedValueOnce([]);
       snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
@@ -607,7 +607,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('says it is not listed when the last poll failed after not-listed polls, and gives the failure', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(4, { outcome: 'FAILED', failure: 'TIMEOUT' })]);
       snapshots.find.mockResolvedValueOnce([aPoll(2, { outcome: 'NOT_LISTED', changed: true })]);
       snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
@@ -631,7 +631,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('keeps the time of the title and description when only the price amount changed', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(3, { stateId: 6 })]);
       snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 6, changed: true })]);
       snapshots.find.mockResolvedValueOnce([aPoll(1, { stateId: 5 })]);
@@ -648,7 +648,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('has no listing when it was never listed, and counts its not-listed polls from the first', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(2, { outcome: 'NOT_LISTED' })]);
       snapshots.find.mockResolvedValueOnce([]);
       snapshots.find.mockResolvedValueOnce([aPoll(1, { outcome: 'NOT_LISTED' })]);
@@ -670,7 +670,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('has nothing for a competitor without polls', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([]);
       snapshots.find.mockResolvedValueOnce([]);
       snapshots.find.mockResolvedValueOnce([]);
@@ -682,7 +682,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('has no listing when every poll failed', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(2, { outcome: 'FAILED', failure: 'TIMEOUT' })]);
       snapshots.find.mockResolvedValueOnce([]);
       snapshots.find.mockResolvedValueOnce([]);
@@ -708,7 +708,7 @@ describe('SnapshotServiceImpl', () => {
     const acmeDearer = aState(6, aListing('$49/mo', 49));
 
     it('Since starts at the oldest kept poll', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(4, { stateId: 5 })]);
       snapshots.find.mockResolvedValueOnce([]);
       snapshots.find.mockResolvedValueOnce([aPoll(2, { stateId: 5 })]);
@@ -725,7 +725,7 @@ describe('SnapshotServiceImpl', () => {
     });
 
     it('Previous across a long gap', async () => {
-      track('acme-crm');
+      competitorIsTracked();
       snapshots.find.mockResolvedValueOnce([aPoll(9, { stateId: 6, changed: true })]);
       summaries.find.mockResolvedValueOnce([]);
       snapshots.find.mockResolvedValueOnce([]);

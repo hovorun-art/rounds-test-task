@@ -88,6 +88,13 @@
       "empty": "{{field}} missing from the answer",
       "fields": { "title": "title", "tagline": "tagline", "description": "description", "price": "price" }
     },
+    "banners": {
+      "title": "Promo banners",
+      "window": "last 24 h",
+      "lastSeen": "last seen {{time}}",
+      "none": "None",
+      "note": "Banners change often, so they aren’t counted as changes."
+    },
     "priceDelta": "{{delta}} since {{date}}",
     "fields": { "title": "Title", "tagline": "Tagline", "description": "Description", "price": "Price", "status": "Status" },
     "status": { "LISTED": "OK", "NOT_LISTED": "Not found (404)", "FAILED": "Failed" },

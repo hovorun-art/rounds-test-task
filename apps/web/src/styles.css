@@ -720,6 +720,33 @@ a:focus-visible,
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+.now-banners {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.now-banners-window {
+  display: block;
+  font-weight: 400;
+}
+.now-banner-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.now-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  font-size: 13px;
+}
+.now-banner-meta {
+  font-size: 12px;
+}
 .now-since {
   white-space: nowrap;
 }

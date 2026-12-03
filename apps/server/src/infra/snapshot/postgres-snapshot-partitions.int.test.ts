@@ -118,6 +118,20 @@ describe('PostgresSnapshotPartitions', () => {
     return running!;
   };
 
+  /** Starts `during` while a poll's mark of the banner is not committed, and commits once `during` waits on that row. */
+  const whileTheBannerIsMarked = async <T>(bannerId: number, during: () => Promise<T>): Promise<T> => {
+    let running: Promise<T> | undefined;
+    await raw.$transaction(
+      async (transaction) => {
+        await transaction.banner.update({ where: { id: bannerId }, data: { lastSeenAt: at('2026-09-05T00:00:00Z') } });
+        running = during();
+        await waitUntilARowLockIsAwaited();
+      },
+      { timeout: 30_000 },
+    );
+    return running!;
+  };
+
   const waitUntilARowLockIsAwaited = async (): Promise<void> => {
     await expect
       .poll(async () => {
@@ -156,6 +170,16 @@ describe('PostgresSnapshotPartitions', () => {
   });
 
   describe('a lock held by another process', () => {
+    it('deletes no banner when the lock stays held', async () => {
+      await raw.banner.create({ data: { competitorId: 'acme-crm', text: 'Black Friday', lastSeenAt: at('2026-08-01T00:00:00Z') } });
+
+      await whileTheLockIsHeld(async () => {
+        await expect(partitions.deleteOldBanners({ before: at('2026-09-03T00:00:00Z') })).rejects.toThrow(/lock timeout/);
+      });
+
+      expect(await raw.banner.count()).toBe(1);
+    }, 20_000);
+
     it('makes nothing when the lock stays held', async () => {
       await whileTheLockIsHeld(async () => {
         await expect(partitions.makeDays({ today: at('2030-03-01T10:00:00Z'), daysAhead: 2 })).rejects.toThrow(/lock timeout/);
@@ -372,6 +396,79 @@ describe('PostgresSnapshotPartitions', () => {
 
       expect(result).toEqual({ deleted: 2050 });
       expect(await raw.listingState.count()).toBe(0);
+    });
+  });
+
+  describe('deleting old banners', () => {
+    const RETENTION_START = at('2026-09-03T00:00:00Z');
+    const aBanner = (banner: { text: string; lastSeenAt: string; competitorId?: string; deletedAt?: string }) =>
+      raw.banner.create({
+        data: {
+          competitorId: banner.competitorId ?? 'acme-crm',
+          text: banner.text,
+          lastSeenAt: at(banner.lastSeenAt),
+          deletedAt: banner.deletedAt === undefined ? null : at(banner.deletedAt),
+        },
+      });
+
+    describe('Old banners are deleted', () => {
+      it('deletes the banners of every competitor last seen before the time', async () => {
+        await aBanner({ text: 'Black Friday', lastSeenAt: '2026-08-01T00:00:00Z' });
+        await aBanner({ text: 'Rated #1', lastSeenAt: '2026-08-01T00:00:00Z', competitorId: 'ferry-pay' });
+
+        const result = await partitions.deleteOldBanners({ before: RETENTION_START });
+
+        expect(result).toEqual({ deleted: 2 });
+        expect(await raw.banner.count()).toBe(0);
+      });
+
+      it('deletes a banner seen just before the time', async () => {
+        await aBanner({ text: 'Black Friday', lastSeenAt: '2026-09-02T23:59:59.999Z' });
+
+        const result = await partitions.deleteOldBanners({ before: RETENTION_START });
+
+        expect(result).toEqual({ deleted: 1 });
+        expect(await raw.banner.count()).toBe(0);
+      });
+
+      it('hard-deletes an old banner that is already soft-deleted', async () => {
+        await aBanner({ text: 'Removed', lastSeenAt: '2026-08-01T00:00:00Z', deletedAt: '2026-08-02T00:00:00Z' });
+
+        const result = await partitions.deleteOldBanners({ before: RETENTION_START });
+
+        expect(result).toEqual({ deleted: 1 });
+        expect(await raw.banner.count()).toBe(0);
+      });
+
+      it('lets a deleted banner be added again', async () => {
+        await aBanner({ text: 'Black Friday', lastSeenAt: '2026-08-01T00:00:00Z' });
+
+        await partitions.deleteOldBanners({ before: RETENTION_START });
+
+        await expect(aBanner({ text: 'Black Friday', lastSeenAt: '2026-09-06T00:00:00Z' })).resolves.toMatchObject({
+          text: 'Black Friday',
+        });
+      });
+    });
+
+    describe('Banners seen within the retention are kept', () => {
+      it('keeps a banner seen exactly at the time', async () => {
+        await aBanner({ text: 'Spring sale', lastSeenAt: '2026-09-03T00:00:00Z' });
+
+        const result = await partitions.deleteOldBanners({ before: RETENTION_START });
+
+        expect(result).toEqual({ deleted: 0 });
+        expect(await raw.banner.count()).toBe(1);
+      });
+
+      it('keeps a banner a poll marks seen while the delete runs', async () => {
+        const marked = await aBanner({ text: 'Spring sale', lastSeenAt: '2026-08-01T00:00:00Z' });
+
+        const result = await whileTheBannerIsMarked(marked.id, () => partitions.deleteOldBanners({ before: RETENTION_START }));
+
+        expect(result).toEqual({ deleted: 0 });
+        expect(await raw.banner.count()).toBe(1);
+      });
     });
   });
 });

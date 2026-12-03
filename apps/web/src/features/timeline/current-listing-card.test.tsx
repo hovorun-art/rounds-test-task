@@ -1,4 +1,4 @@
-import type { CurrentListing, FailureReason } from '@competitor-pulse/contracts';
+import type { BannerList, CurrentListing, FailureReason } from '@competitor-pulse/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -34,22 +34,39 @@ function aCurrentListing(overrides: Partial<CurrentListing> = {}): CurrentListin
   };
 }
 
-/** Serves the current listing of `acme-crm`; the returned promise resolves when the response has been served. */
-function serveCurrentListing(current: CurrentListing | 'error'): Promise<void> {
+/** Resolves when a response for `path` has been served. */
+function whenServed(path: string): Promise<void> {
   return new Promise((served) => {
     testServer.events.on('response:mocked', function onResponse({ request }) {
-      if (!request.url.endsWith('/api/competitors/acme-crm/current')) return;
+      if (!request.url.endsWith(path)) return;
       testServer.events.removeListener('response:mocked', onResponse);
       served();
     });
-    testServer.use(
-      http.get('/api/competitors/acme-crm/current', () =>
-        current === 'error'
-          ? HttpResponse.json({ code: 'INTERNAL', message: 'Down', details: {} }, { status: 500 })
-          : HttpResponse.json(current),
-      ),
-    );
   });
+}
+
+/** Serves the current listing of `acme-crm`; the returned promise resolves when the response has been served. */
+function serveCurrentListing(current: CurrentListing | 'error'): Promise<void> {
+  testServer.use(
+    http.get('/api/competitors/acme-crm/current', () =>
+      current === 'error'
+        ? HttpResponse.json({ code: 'INTERNAL', message: 'Down', details: {} }, { status: 500 })
+        : HttpResponse.json(current),
+    ),
+  );
+  return whenServed('/api/competitors/acme-crm/current');
+}
+
+/** Serves the banners of `acme-crm` seen in the last 24 hours; the returned promise resolves when they have been served. */
+function serveBanners(banners: BannerList | 'error'): Promise<void> {
+  testServer.use(
+    http.get('/api/competitors/acme-crm/banners', () =>
+      banners === 'error'
+        ? HttpResponse.json({ code: 'INTERNAL', message: 'Down', details: {} }, { status: 500 })
+        : HttpResponse.json(banners),
+    ),
+  );
+  return whenServed('/api/competitors/acme-crm/banners');
 }
 
 const NO_LISTING = aCurrentListing({
@@ -219,5 +236,45 @@ describe('CurrentListingCard', () => {
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Current listing' })).not.toBeInTheDocument());
 
     expect(screen.queryByRole('heading', { name: 'Current listing' })).not.toBeInTheDocument();
+  });
+
+  it('Promo banners of the last 24 hours', async () => {
+    void serveCurrentListing(aCurrentListing());
+    void serveBanners([
+      { text: 'Webinar Thursday', lastSeenAt: '2026-03-06T11:46:00.000Z' },
+      { text: 'Spring sale', lastSeenAt: '2026-03-05T18:16:00.000Z' },
+    ]);
+
+    renderCard();
+
+    const [newest, older] = within(await screen.findByRole('list', { name: 'Promo banners' })).getAllByRole('listitem');
+    expect(within(newest!).getByText('Webinar Thursday')).toBeInTheDocument();
+    expect(within(newest!).getByText('last seen Today, 11:46')).toBeInTheDocument();
+    expect(within(older!).getByText('Spring sale')).toBeInTheDocument();
+    expect(within(older!).getByText('last seen Mar 5, 18:16')).toBeInTheDocument();
+    expect(screen.getByText('last 24 h')).toBeInTheDocument();
+    expect(screen.getByText('Banners change often, so they aren’t counted as changes.')).toBeInTheDocument();
+  });
+
+  it('No promo banners', async () => {
+    void serveCurrentListing(aCurrentListing());
+    void serveBanners([]);
+
+    renderCard();
+
+    expect(await screen.findByText('None')).toBeInTheDocument();
+    expect(screen.getByText('Promo banners')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Promo banners' })).not.toBeInTheDocument();
+  });
+
+  it('Banners that cannot be loaded leave the row out', async () => {
+    void serveCurrentListing(aCurrentListing());
+    const bannersServed = serveBanners('error');
+
+    renderCard();
+    await bannersServed;
+
+    expect(await screen.findByText('Sell faster')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Promo banners')).not.toBeInTheDocument());
   });
 });

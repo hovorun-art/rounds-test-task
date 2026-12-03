@@ -94,7 +94,7 @@ The server SHALL finish a poll still in progress past its configured deadline pl
 - **THEN** the poll stays failed with reason `INTERRUPTED`
 
 ### Requirement: Normalize the fields that matter
-The server SHALL compare and keep title, tagline, description and price after trimming, collapsing whitespace and decoding HTML entities, SHALL read a price as amount, currency and period (month or year), a free price as amount 0, and keep a price it cannot read as text only, and SHALL ignore every other field.
+The server SHALL compare and keep title, tagline, description and price after trimming, collapsing whitespace and decoding HTML entities, SHALL read a price as amount, currency and period (month or year), a free price as amount 0, and keep a price it cannot read as text only, and SHALL ignore every other field when it compares two answers (`promoBanner` is kept as a banner of the competitor, apart from the listing).
 
 #### Scenario: Whitespace and entities do not matter
 - **WHEN** one answer has the title `Acme &amp; Co` and the next `  Acme   & Co `
@@ -194,7 +194,7 @@ The server SHALL log every configured report period the requests it sent of its 
 - **THEN** one log entry holds the requests sent, the budget, the cycle time and the most overdue competitor
 
 ### Requirement: Keep polls for the retention
-The server SHALL keep every poll for at least the configured retention in days and, at start and every UTC midnight, SHALL delete the polls of each UTC day older than the retention, with their summaries and the listing states that no poll found or compared with within the retention and no kept poll or summary uses, retrying a failed run after a growing pause up to the configured number of attempts.
+The server SHALL keep every poll for at least the configured retention in days and, at start and every UTC midnight, SHALL delete the polls of each UTC day older than the retention, with their summaries and the listing states that no poll found or compared with within the retention and no kept poll or summary uses, and the banners last seen before the retention, retrying a failed run after a growing pause up to the configured number of attempts.
 
 #### Scenario: An expired day is deleted at midnight
 - **WHEN** a UTC midnight passes and the polls of one day became older than the retention
@@ -231,3 +231,11 @@ The server SHALL keep every poll for at least the configured retention in days a
 #### Scenario: A listing a summary compares with is kept
 - **WHEN** the only kept use of a listing state is as the listing before of a kept changed poll
 - **THEN** it is kept after the next midnight
+
+#### Scenario: Old banners are deleted
+- **WHEN** a UTC midnight passes and the banner `Black Friday` of `acme-crm` was last seen before the retention
+- **THEN** it is deleted, and a later listed answer with `Black Friday` keeps it again as a new banner
+
+#### Scenario: Banners seen within the retention are kept
+- **WHEN** a banner was last seen within the retention, or a poll marks it seen while the midnight run deletes old banners
+- **THEN** it is kept after that run

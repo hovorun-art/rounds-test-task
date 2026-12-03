@@ -47,7 +47,7 @@ export class ListingNormalizerImpl implements ListingNormalizer {
         Object.assign(listing, { [key]: req.before[key] });
       }
     }
-    return { listing, hash: this.d.listingHasher.hash(listing), missing };
+    return { listing, hash: this.d.listingHasher.hash(listing), missing, banner: this.text(req.raw.promoBanner) };
   }
 
   private lacks(listing: Listing, field: ListingField): boolean {
