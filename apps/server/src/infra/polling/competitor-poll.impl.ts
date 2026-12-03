@@ -174,33 +174,15 @@ export class CompetitorPollImpl implements CompetitorPoll {
       before: await this.listingOf(lastListed),
       keep: this.keptFields(recent),
     });
-    const state = await this.markOrCreateState(snapshot, {
-      competitorId: snapshot.competitorId,
-      hash,
-      listing,
-      raw,
-    });
+    const state = await this.markOrCreateState(snapshot, { competitorId: snapshot.competitorId, hash, listing, raw });
     const changed = previous !== null && (previous.outcome !== 'LISTED' || previous.stateId !== state.id);
-    const answer: Answer = {
-      outcome: 'LISTED',
-      failure: null,
-      stateId: state.id,
-      changed,
-      missing,
-    };
+    const answer: Answer = { outcome: 'LISTED', failure: null, stateId: state.id, changed, missing };
     if (!changed) {
       return { answer, summary: null };
     }
     const returned = previous.outcome === 'NOT_LISTED';
     const beforeStateId = returned ? (lastListed?.stateId ?? null) : previous.stateId;
-    return {
-      answer,
-      summary: await this.summary(snapshot, {
-        after: state,
-        beforeStateId,
-        returned,
-      }),
-    };
+    return { answer, summary: await this.summary(snapshot, { after: state, beforeStateId, returned }) };
   }
 
   /** The listing of a listed poll; null when there is none or its state was deleted. */
@@ -208,9 +190,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
     if (poll?.stateId == null) {
       return null;
     }
-    const [state] = await this.d.states.find({
-      where: { id: { in: [poll.stateId] } },
-    });
+    const [state] = await this.d.states.find({ where: { id: { in: [poll.stateId] } } });
     return state?.listing ?? null;
   }
 
@@ -296,12 +276,7 @@ export class CompetitorPollImpl implements CompetitorPoll {
         ...where,
         competitorId: snapshot.competitorId,
         id: { lt: snapshot.id },
-        createdAt: {
-          gte: this.days.before({
-            time: snapshot.createdAt,
-            days: this.p.retentionDays,
-          }),
-        },
+        createdAt: { gte: this.days.before({ time: snapshot.createdAt, days: this.p.retentionDays }) },
       },
       order: { by: 'id', direction: 'desc' },
       limit,

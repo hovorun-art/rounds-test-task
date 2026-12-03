@@ -71,12 +71,12 @@ describe('competitor snapshots', () => {
 
     it('A listed poll carries what its answer lacked', async () => {
       await server.track('acme-crm');
-      await server.pollOnce({ answer: server.listed({ title: 'Acme CRM' }) });
-      await server.pollOnce({ answer: server.listed({ tagline: null, price: '' }) });
+      await server.pollOnce({ answer: server.listed({ tagline: 'Sell more' }) });
+      await server.pollOnce({ answer: server.listed({ tagline: null }) });
 
       const [lacking, whole] = await server.pollsOf('acme-crm');
 
-      expect(lacking).toMatchObject({ outcome: 'LISTED', missing: ['TAGLINE', 'PRICE'] });
+      expect(lacking).toMatchObject({ outcome: 'LISTED', missing: ['TAGLINE'], listing: { tagline: 'Sell more' } });
       expect(whole).toMatchObject({ outcome: 'LISTED', missing: [] });
     });
 

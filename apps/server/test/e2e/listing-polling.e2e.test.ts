@@ -169,4 +169,88 @@ describe('listing polling', () => {
       });
     });
   });
+
+  describe('mark changed polls: a field the answer lacks', () => {
+    const NOT_LISTED: FetchListingSourceResponse = { kind: 'NOT_LISTED' };
+    const TIMEOUT: FetchListingSourceResponse = { kind: 'FAILED', failure: 'TIMEOUT' };
+
+    /** Tracks `acme-crm`, polls it once per answer and returns its polls, the newest first. */
+    const pollsAfter = async (...answers: FetchListingSourceResponse[]) => {
+      await server.track('acme-crm');
+      for (const answer of answers) {
+        await server.pollOnce({ answer });
+      }
+      return server.pollsOf('acme-crm');
+    };
+
+    it('A lacking field is kept', async () => {
+      const [lacking] = await pollsAfter(server.listed({ tagline: 'Sell more' }), server.listed({ tagline: undefined }));
+
+      expect(lacking).toMatchObject({ changed: false, listing: { tagline: 'Sell more' } });
+    });
+
+    it('A lacking field with a real change', async () => {
+      const [lacking] = await pollsAfter(
+        server.listed({ tagline: 'Sell more', price: '$49/mo' }),
+        server.listed({ tagline: '', price: '$59/mo' }),
+      );
+
+      expect(lacking).toMatchObject({
+        changed: true,
+        listing: { tagline: 'Sell more', price: { text: '$59/mo' } },
+        changes: ['PRICE_CHANGED'],
+      });
+    });
+
+    it('A missing field is a change', async () => {
+      const [third, second] = await pollsAfter(
+        server.listed({ tagline: 'Sell more' }),
+        server.listed({ tagline: null }),
+        server.listed({ tagline: null }),
+      );
+
+      expect(second).toMatchObject({ changed: false, listing: { tagline: 'Sell more' } });
+      expect(third).toMatchObject({ changed: true, listing: { tagline: null }, changes: ['TAGLINE_REMOVED'] });
+    });
+
+    it('A field back after one lacking poll', async () => {
+      const [back, lacking] = await pollsAfter(
+        server.listed({ tagline: 'Sell more' }),
+        server.listed({ tagline: null }),
+        server.listed({ tagline: 'Sell more' }),
+      );
+
+      expect([lacking!.changed, back!.changed]).toEqual([false, false]);
+    });
+
+    it('A lacking field already empty', async () => {
+      const [lacking] = await pollsAfter(server.listed({ tagline: '' }), server.listed({ tagline: null }));
+
+      expect(lacking).toMatchObject({ changed: false, listing: { tagline: null } });
+    });
+
+    it('A lacking field on the first poll', async () => {
+      const [first] = await pollsAfter(server.listed({ tagline: null }));
+
+      expect(first).toMatchObject({ changed: false, listing: { tagline: null } });
+    });
+
+    it('A lacking field across a delisting', async () => {
+      const [back] = await pollsAfter(server.listed({ tagline: 'Sell more' }), NOT_LISTED, server.listed({ tagline: null }));
+
+      expect(back).toMatchObject({ changed: true, listing: { tagline: 'Sell more' } });
+    });
+
+    it('The run counts listed polls only', async () => {
+      const [last] = await pollsAfter(
+        server.listed({ tagline: 'Sell more' }),
+        server.listed({ tagline: null }),
+        NOT_LISTED,
+        TIMEOUT,
+        server.listed({ tagline: null }),
+      );
+
+      expect(last!.listing!.tagline).toBeNull();
+    });
+  });
 });
