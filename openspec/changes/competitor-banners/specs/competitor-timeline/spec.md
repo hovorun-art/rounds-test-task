@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Competitor timeline view
-The web app SHALL show a competitor's timeline at its own address, matching the layout and look of the "2 · Competitor timeline" board in `design/Timeline.dc.html` of the timeline-full-listing change and the "2 · Timeline states" board in `design/` (desktop only), with the summary line of each changed poll and the "Promo banners · last 24 h" row of the "Current listing" card as in `design/Timeline.dc.html` of the competitor-banners change, and without the other 24-hour parts and the timeline's promo banner rows.
+The web app SHALL show a competitor's timeline at its own address, matching the layout and look of the "2 · Competitor timeline" board in `design/Timeline.dc.html` of the timeline-full-listing change and the "2 · Timeline states" board in `design/` (desktop only), with the summary line of each changed poll, the fields each poll's answer lacked, and the "Promo banners · last 24 h" row of the "Current listing" card as in `design/Timeline.dc.html` of the competitor-banners change, and without the other 24-hour parts and the timeline's promo banner rows.
 
 #### Scenario: Header with the current price and its chart
 - **WHEN** the user opens the timeline of `acme-crm`
@@ -21,6 +21,18 @@ The web app SHALL show a competitor's timeline at its own address, matching the 
 - **WHEN** three unchanged listed polls follow each other
 - **THEN** below the card of the newest one a row "2 earlier polls, same listing" with the time range of those two opens to list each poll's time
 
+#### Scenario: A kept field is named
+- **WHEN** an unchanged listed poll's answer lacked the tagline and its listing has tagline `Sell more` kept from the poll before
+- **THEN** its card shows the tagline `Sell more` marked as missing from the source's answer and kept from the previous poll
+
+#### Scenario: A lacking field with no value is named
+- **WHEN** a listed poll's answer lacked the tagline and its listing has none
+- **THEN** its card marks the tagline as missing from the source's answer
+
+#### Scenario: Lacking fields do not break the fold
+- **WHEN** three unchanged listed polls follow each other and the middle one's answer lacked the tagline
+- **THEN** they are folded as one run, and the opened row lists each poll's time with "tagline missing from the answer" on the middle one
+
 #### Scenario: A single unchanged poll has no fold
 - **WHEN** an unchanged listed poll stands between two changes
 - **THEN** it is shown as its card and no "earlier polls" row
@@ -28,6 +40,10 @@ The web app SHALL show a competitor's timeline at its own address, matching the 
 #### Scenario: A change shows before and after
 - **WHEN** a poll changed the tagline and the price
 - **THEN** it is shown marked as changed with each changed field before and after, removed and added words of a text marked
+
+#### Scenario: A removal after lacking polls
+- **WHEN** a changed poll lost its tagline because the configured number of listed polls in a row lacked it
+- **THEN** its card shows the tagline before and removed, and marks it as missing from the source's answer
 
 #### Scenario: A change shows the whole listing
 - **WHEN** a listed poll changed only its tagline
