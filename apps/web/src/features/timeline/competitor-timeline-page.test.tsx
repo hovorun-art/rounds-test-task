@@ -35,11 +35,16 @@ function aPoll(fetchedAt: string, overrides: Partial<Snapshot> = {}): Snapshot {
     fetchedAt,
     outcome: 'LISTED',
     changed: false,
+    title: 'Acme CRM',
+    tagline: 'Simple CRM for small teams',
+    price: '$49/mo',
+    description: 'Track deals.',
     listing: aListing(),
     missing: [],
     failure: null,
     previous: null,
     summary: null,
+    summarySource: null,
     summaryStatus: null,
     changes: null,
     ...overrides,
@@ -582,10 +587,20 @@ describe('CompetitorTimelinePage', () => {
       expect(change).not.toHaveTextContent('No listing fields');
     });
 
-    it('shows the LLM summary with the AI mark next to the field diff', async () => {
+    it('A pending summary line: says so in the change card', async () => {
+      const changed = aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ price: aPrice('$59/mo', 59) }));
+      serveTimeline({ polls: [{ ...changed, summaryStatus: 'PENDING' }] });
+
+      renderTimeline();
+
+      const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
+      expect(within(change).getByText('Summary pending')).toBeInTheDocument();
+    });
+
+    it('An LLM summary line: shows the text with the AI mark next to the field diff', async () => {
       const changed = aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ price: aPrice('$59/mo', 59) }));
       serveTimeline({
-        polls: [{ ...changed, summary: 'Acme raised its monthly price.', summaryStatus: 'DONE', changes: ['PRICE_CHANGED'] }],
+        polls: [{ ...changed, summary: 'Acme raised its monthly price.', summarySource: 'LLM', summaryStatus: 'DONE', changes: null }],
       });
 
       renderTimeline();
@@ -596,19 +611,29 @@ describe('CompetitorTimelinePage', () => {
       expect(within(change).getByText('$59/mo').tagName).toBe('INS');
     });
 
-    it('A code summary line: lists the price change with its values and the removed tagline', async () => {
+    it('A code summary line: shows the server text next to the field diff', async () => {
       const changed = aChangedPoll(
         '2026-03-05T10:16:00.000Z',
         aListing({ tagline: null, price: aPrice('$59/mo', 59) }),
         aListing({ price: aPrice('$49/mo', 49) }),
       );
-      serveTimeline({ polls: [{ ...changed, summary: null, summaryStatus: 'DONE', changes: ['PRICE_CHANGED', 'TAGLINE_REMOVED'] }] });
+      serveTimeline({
+        polls: [
+          {
+            ...changed,
+            summary: 'Price changed from $49/mo to $59/mo. Tagline removed.',
+            summarySource: 'CODE',
+            summaryStatus: 'DONE',
+            changes: ['PRICE_CHANGED', 'TAGLINE_REMOVED'],
+          },
+        ],
+      });
 
       renderTimeline();
 
       const change = await screen.findByRole('article', { name: 'Change at Mar 5, 10:16' });
-      expect(within(change).getByText('Price changed from $49 / month to $59 / month')).toBeInTheDocument();
-      expect(within(change).getByText('Tagline removed')).toBeInTheDocument();
+      expect(within(change).getByText('Price changed from $49/mo to $59/mo. Tagline removed.')).toBeInTheDocument();
+      expect(within(change).getByText('$59/mo').tagName).toBe('INS');
       expect(within(change).queryByText('AI')).not.toBeInTheDocument();
     });
 

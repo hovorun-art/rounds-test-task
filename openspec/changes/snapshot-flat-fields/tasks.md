@@ -16,6 +16,6 @@ Owns: packages/contracts/src/{snapshot,competitor}.ts and their tests, apps/serv
 
 Owns: apps/web/src/features/timeline/{summary-line,timeline-item}.tsx, apps/web/src/features/timeline/summary-line.test.tsx, apps/web/src/features/competitors/last-change-cell.tsx, apps/web/src/features/competitors/competitor-list-page.test.tsx, apps/web/src/features/timeline/*.test.tsx fixtures, apps/web/src/locales/en.json · Depends on: 1 · Done when: npm run check
 
-- [ ] 2.1 Test "An LLM summary line" and "A code summary line" (summary-line.test.tsx)
-- [ ] 2.2 `SummaryLine` takes `summary` and `summarySource`, shows the text with the AI mark only for `LLM`; drop the kind lines, `formatPrice` and the `listing`/`previous` props; update timeline-item.tsx and last-change-cell.tsx
-- [ ] 2.3 Remove `summary.kind` and `summary.kindShort` from apps/web/src/locales/en.json; add the new contract fields to the web test fixtures
+- [x] 2.1 Test "An LLM summary line" and "A code summary line" (summary-line.test.tsx)
+- [x] 2.2 `SummaryLine` takes `summary` and `summarySource`, shows the text with the AI mark only for `LLM`; drop the kind lines, `formatPrice` and the `listing`/`previous` props; update timeline-item.tsx and last-change-cell.tsx
+- [x] 2.3 Remove `summary.kind` and `summary.kindShort` from apps/web/src/locales/en.json; add the new contract fields to the web test fixtures
