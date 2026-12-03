@@ -393,6 +393,34 @@ describe('CompetitorTimelinePage', () => {
     expect(within(card).getByText('tagline missing from the answer')).toBeInTheDocument();
   });
 
+  it('Each lacking field is named on its own line', async () => {
+    serveTimeline({
+      polls: [
+        aPoll('2026-03-05T10:16:00.000Z', {
+          missing: ['DESCRIPTION', 'PRICE'],
+          listing: aListing({ description: null }),
+        }),
+      ],
+    });
+
+    renderTimeline();
+
+    const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
+    expect(within(card).getByText('description missing from the answer')).toBeInTheDocument();
+    expect(within(card).getByText('price missing from the answer, kept from the previous poll')).toBeInTheDocument();
+  });
+
+  it('A lacking price with no value is named', async () => {
+    serveTimeline({
+      polls: [aPoll('2026-03-05T10:16:00.000Z', { missing: ['PRICE'], listing: aListing({ price: NO_PRICE }) })],
+    });
+
+    renderTimeline();
+
+    const card = await screen.findByRole('article', { name: 'Poll at Mar 5, 10:16, no change' });
+    expect(within(card).getByText('price missing from the answer')).toBeInTheDocument();
+  });
+
   it('A removal after lacking polls', async () => {
     serveTimeline({
       polls: [{ ...aChangedPoll('2026-03-05T10:16:00.000Z', aListing({ tagline: null })), missing: ['TAGLINE'] }],
