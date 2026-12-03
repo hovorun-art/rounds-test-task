@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { type INestApplicationContext, Module } from '@nestjs/common';
+import { Global, type INestApplicationContext, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MigratedDatabase } from '../../../test/migrated-database.js';
@@ -13,13 +13,15 @@ describe('DatabaseModule', () => {
 
   beforeAll(async () => {
     database = await MigratedDatabase.start();
+    @Global()
     @Module({
-      imports: [DatabaseModule],
       providers: [{ provide: SERVER_CONFIG, useValue: { DATABASE_URL: database.url } }],
       exports: [SERVER_CONFIG],
     })
+    class ConfigModule {}
+    @Module({ imports: [ConfigModule, DatabaseModule] })
     class ConfiguredDatabaseModule {}
-    context = await NestFactory.createApplicationContext(ConfiguredDatabaseModule, { logger: false });
+    context = await NestFactory.createApplicationContext(ConfiguredDatabaseModule, { logger: false, abortOnError: false });
   });
 
   afterAll(async () => {
