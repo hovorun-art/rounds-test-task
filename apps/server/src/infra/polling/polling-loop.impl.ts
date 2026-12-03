@@ -12,7 +12,7 @@ import type {
   RemovePollingScheduleResponse,
 } from '../../domain/polling/polling-schedule.js';
 import type { SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
-import type { WaitingRateLimiter } from '../rate/rate-limiter.js';
+import type { WaitingRateLimiter } from '../../domain/quota/rate-limiter.js';
 
 export interface PollingLoopImplDeps {
   competitors: CompetitorRepository;

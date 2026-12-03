@@ -5,12 +5,12 @@ import type { Listing } from '@competitor-pulse/contracts';
 import type { ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import type { ChangePromptBuilder } from '../../domain/summary/change-prompt-builder.js';
 import type { ChangeSummaryRecord, ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
-import type { LlmClient } from '../../domain/summary/llm-client.js';
-import type { LlmDailyBudget } from '../../domain/summary/llm-daily-budget.js';
+import type { LlmClient } from '../../domain/llm/llm-client.js';
+import type { LlmDailyBudget } from '../../domain/quota/llm-daily-budget.js';
 import type { SummarizerLoop } from '../../domain/summary/summarizer-loop.js';
 import type { SummaryAnswerCheck } from '../../domain/summary/summary-answer-check.js';
 import type { SummaryOutcome, SummaryRetryPolicy } from '../../domain/summary/summary-retry-policy.js';
-import type { SlotRateLimiter } from '../rate/rate-limiter.js';
+import type { SlotRateLimiter } from '../../domain/quota/rate-limiter.js';
 
 export interface SummarizerLoopImplDeps {
   summaries: ChangeSummaryRepository;

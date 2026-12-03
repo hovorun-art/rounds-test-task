@@ -7,15 +7,15 @@ import type { DatabaseTransaction } from '../../domain/database/database-transac
 import type { ListingStateRecord, ListingStateRepository } from '../../domain/snapshot/listing-state-repository.js';
 import type { ChangePromptBuilder } from '../../domain/summary/change-prompt-builder.js';
 import type { ChangeSummaryRecord, ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
-import type { CompleteLlmClientResponse, LlmClient } from '../../domain/summary/llm-client.js';
-import type { LlmDailyBudget } from '../../domain/summary/llm-daily-budget.js';
+import type { CompleteLlmClientResponse, LlmClient } from '../../domain/llm/llm-client.js';
+import type { LlmDailyBudget } from '../../domain/quota/llm-daily-budget.js';
 import type { SummaryAnswerCheck } from '../../domain/summary/summary-answer-check.js';
 import type {
   DecideSummaryRetryPolicyResponse,
   SummaryRetryPolicy,
 } from '../../domain/summary/summary-retry-policy.js';
-import { SlidingWindowRateLimiter } from '../rate/sliding-window-rate-limiter.js';
-import type { SlotRateLimiter } from '../rate/rate-limiter.js';
+import { SlidingWindowRateLimiter } from '../quota/sliding-window-rate-limiter.js';
+import type { SlotRateLimiter } from '../../domain/quota/rate-limiter.js';
 import { SummarizerLoopImpl } from './summarizer-loop.impl.js';
 
 const NOW = new Date('2026-12-02T10:00:00.000Z');

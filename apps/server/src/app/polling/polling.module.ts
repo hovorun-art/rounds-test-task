@@ -29,7 +29,7 @@ import { HttpListingSource } from '../../infra/listing/http-listing-source.js';
 import { ListingNormalizerImpl } from '../../infra/listing/listing-normalizer.impl.js';
 import { CompetitorPollImpl } from '../../infra/polling/competitor-poll.impl.js';
 import { PollingLoopImpl } from '../../infra/polling/polling-loop.impl.js';
-import { SpacedRateLimiter } from '../../infra/rate/spaced-rate-limiter.js';
+import { SpacedRateLimiter } from '../../infra/quota/spaced-rate-limiter.js';
 import { CompetitorRepositoryModule } from '../competitor/competitor-repository.module.js';
 import { SERVER_CONFIG, type ServerConfig } from '../server.config.js';
 import { SnapshotModule } from '../snapshot/snapshot.module.js';

@@ -5,7 +5,7 @@ import type {
   PauseRateLimiterResponse,
   SlotRateLimiter,
   TryAcquireRateLimiterResponse,
-} from './rate-limiter.js';
+} from '../../domain/quota/rate-limiter.js';
 
 export interface SlidingWindowRateLimiterDeps {
   clock: Clock;

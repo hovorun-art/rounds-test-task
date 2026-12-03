@@ -16,7 +16,7 @@ import { ServerConfigSchema } from '../../src/app/server.config.js';
 import { POLLING_LOOP, type PollingLoop } from '../../src/domain/polling/polling-loop.js';
 import type { FetchListingSourceResponse, ListingSource } from '../../src/domain/listing/listing-source.js';
 import { SUMMARIZER_LOOP, type SummarizerLoop } from '../../src/domain/summary/summarizer-loop.js';
-import type { LlmClient } from '../../src/domain/summary/llm-client.js';
+import type { LlmClient } from '../../src/domain/llm/llm-client.js';
 import { SNAPSHOT_REPOSITORY, type SnapshotRepository } from '../../src/domain/snapshot/snapshot-repository.js';
 import { MigratedDatabase } from '../migrated-database.js';
 

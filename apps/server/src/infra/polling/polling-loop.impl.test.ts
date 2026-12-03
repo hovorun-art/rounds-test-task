@@ -5,7 +5,7 @@ import { mockDeep, mockReset } from 'vitest-mock-extended';
 import type { CompetitorRepository } from '../../domain/competitor/competitor-repository.js';
 import type { CompetitorPoll } from '../../domain/polling/competitor-poll.js';
 import type { SnapshotRecord, SnapshotRepository } from '../../domain/snapshot/snapshot-repository.js';
-import type { WaitingRateLimiter } from '../rate/rate-limiter.js';
+import type { WaitingRateLimiter } from '../../domain/quota/rate-limiter.js';
 import { PollingLoopImpl, type PollingLoopImplParams } from './polling-loop.impl.js';
 
 const NOW = new Date('2026-12-01T10:00:00.000Z');

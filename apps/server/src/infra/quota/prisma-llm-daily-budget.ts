@@ -4,7 +4,7 @@ import type {
   ReleaseLlmDailyBudgetResponse,
   ReserveLlmDailyBudgetRequest,
   ReserveLlmDailyBudgetResponse,
-} from '../../domain/summary/llm-daily-budget.js';
+} from '../../domain/quota/llm-daily-budget.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 
 export interface PrismaLlmDailyBudgetDeps {
