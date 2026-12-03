@@ -31,7 +31,7 @@ export class ListingNormalizerImpl implements ListingNormalizer {
       description: this.text(req.raw.description),
       price: this.price(this.text(req.raw.price)),
     };
-    return { listing, hash: this.d.listingHasher.hash(listing) };
+    return { listing, hash: this.d.listingHasher.hash(listing), banner: this.text(req.raw.promoBanner) };
   }
 
   private text(value: unknown): string | null {

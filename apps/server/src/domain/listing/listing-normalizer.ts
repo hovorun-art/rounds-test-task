@@ -4,10 +4,12 @@ export interface NormalizeListingNormalizerRequest {
   raw: Record<string, unknown>;
 }
 
-/** The compared fields of a listing in their normal form, and the hash over them. */
+/** The compared fields of a listing in their normal form, the hash over them, and the promo banner apart from both. */
 export interface NormalizeListingNormalizerResponse {
   listing: Listing;
   hash: string;
+  /** Null when the answer shows none. */
+  banner: string | null;
 }
 
 /** Turns a raw listing answer into the fields that matter, so equal listings get equal hashes. */

@@ -3,6 +3,7 @@ import type { Logger } from '@competitor-pulse/service-kit';
 import type { ChangeKind, Listing } from '@competitor-pulse/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockDeep, mockReset } from 'vitest-mock-extended';
+import type { BannerService } from '../../domain/banner/banner-service.js';
 import type { DatabaseTransaction } from '../../domain/database/database-transaction.js';
 import type { ChangeClassifier } from '../../domain/summary/change-classifier.js';
 import type { ChangeSummaryRecord, ChangeSummaryRepository } from '../../domain/summary/change-summary-repository.js';
@@ -69,11 +70,12 @@ describe('CompetitorPollImpl', () => {
   const normalizer = mockDeep<ListingNormalizer>();
   const clock = mockDeep<Clock>();
   const logger = mockDeep<Logger>();
+  const banners = mockDeep<BannerService>();
   let poll: CompetitorPollImpl;
   const onRateLimited = async () => undefined;
 
   beforeEach(() => {
-    [snapshots, states, summaries, classifier, transaction, source, normalizer, clock, logger].forEach((mock) =>
+    [snapshots, states, summaries, classifier, transaction, source, normalizer, clock, logger, banners].forEach((mock) =>
       mockReset(mock),
     );
     poll = new CompetitorPollImpl(
@@ -87,6 +89,7 @@ describe('CompetitorPollImpl', () => {
         normalizer,
         clock,
         logger,
+        banners,
       },
       { requestTimeoutSeconds: 10, deadlineSeconds: 60, retentionDays: 90 },
     );
@@ -102,6 +105,7 @@ describe('CompetitorPollImpl', () => {
     normalizer.normalize.mockReturnValueOnce({
       listing: state.listing,
       hash: state.hash,
+      banner: null,
     });
     states.update.mockResolvedValueOnce(state);
   };
@@ -183,6 +187,7 @@ describe('CompetitorPollImpl', () => {
       normalizer.normalize.mockReturnValueOnce({
         listing: added.listing,
         hash: added.hash,
+        banner: null,
       });
       states.update.mockResolvedValueOnce(null);
       states.create.mockResolvedValueOnce(added);
@@ -662,6 +667,99 @@ describe('CompetitorPollImpl', () => {
     });
   });
 
+  describe('the promo banner', () => {
+    /** The source answers a listing that shows `banner`, found as the state the poll before had. */
+    const sourceListsWithBanner = (banner: string | null) => {
+      const state = aState(1, 'Acme');
+      source.fetch.mockResolvedValueOnce({ kind: 'LISTED', raw: { title: 'Acme', promoBanner: banner } });
+      normalizer.normalize.mockReturnValueOnce({ listing: state.listing, hash: state.hash, banner });
+      states.update.mockResolvedValueOnce(state);
+      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
+    };
+
+    it('is marked seen at the start of the listed poll', async () => {
+      sourceListsWithBanner('Spring sale');
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(banners.see).toHaveBeenCalledWith({ competitorId: 'acme-crm', text: 'Spring sale', seenAt: POLL_START });
+    });
+
+    it('is marked seen on a changed poll', async () => {
+      source.fetch.mockResolvedValueOnce({ kind: 'LISTED', raw: { title: 'Acme CRM', promoBanner: 'Spring sale' } });
+      normalizer.normalize.mockReturnValueOnce({ listing: aListing('Acme CRM'), hash: 'hash-2', banner: 'Spring sale' });
+      states.update.mockResolvedValueOnce(aState(2, 'Acme CRM'));
+      snapshots.find.mockResolvedValueOnce([aFinishedPoll({ outcome: 'LISTED', stateId: 1 })]);
+      beforeIsMarked(aState(1, 'Acme'));
+      codeWrites('PRICE_CHANGED');
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(banners.see).toHaveBeenCalledWith({ competitorId: 'acme-crm', text: 'Spring sale', seenAt: POLL_START });
+    });
+
+    it('is marked seen on the first poll', async () => {
+      source.fetch.mockResolvedValueOnce({ kind: 'LISTED', raw: { title: 'Acme', promoBanner: 'Spring sale' } });
+      normalizer.normalize.mockReturnValueOnce({ listing: aListing('Acme'), hash: 'hash-1', banner: 'Spring sale' });
+      states.update.mockResolvedValueOnce(aState(1, 'Acme'));
+      snapshots.find.mockResolvedValueOnce([]);
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(banners.see).toHaveBeenCalledWith({ competitorId: 'acme-crm', text: 'Spring sale', seenAt: POLL_START });
+    });
+
+    it('No banner', async () => {
+      sourceListsWithBanner(null);
+
+      await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+      expect(banners.see).not.toHaveBeenCalled();
+    });
+
+    describe('Banners of other answers are not kept', () => {
+      it('keeps none for a not-listed poll', async () => {
+        source.fetch.mockResolvedValueOnce({ kind: 'NOT_LISTED' });
+        snapshots.find.mockResolvedValueOnce([]);
+
+        await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+        expect(banners.see).not.toHaveBeenCalled();
+      });
+
+      it('keeps none for a failed poll', async () => {
+        source.fetch.mockResolvedValueOnce({ kind: 'FAILED', failure: 'TIMEOUT' });
+
+        await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+        expect(banners.see).not.toHaveBeenCalled();
+      });
+
+      it('keeps none for a late answer of a poll that was already swept', async () => {
+        sourceListsWithBanner('Spring sale');
+        snapshots.update.mockReset();
+        snapshots.update.mockResolvedValueOnce(0);
+
+        await poll.poll({ competitorId: 'acme-crm', onRateLimited });
+
+        expect(banners.see).not.toHaveBeenCalled();
+      });
+    });
+
+    it('A failed banner write leaves the poll stored', async () => {
+      sourceListsWithBanner('Spring sale');
+      banners.see.mockRejectedValueOnce(new Error('database down'));
+
+      await expect(poll.poll({ competitorId: 'acme-crm', onRateLimited })).resolves.toBeUndefined();
+
+      expect(snapshots.update).toHaveBeenCalledWith(finishedWith({ outcome: 'LISTED', stateId: 1 }));
+      expect(logger.error).toHaveBeenCalledWith({
+        message: 'Banner could not be stored',
+        details: { competitorId: 'acme-crm', error: 'Error: database down' },
+      });
+    });
+  });
+
   describe('a late answer', () => {
     it('does not finish a swept poll', async () => {
       sourceListsTitle('Acme', aState(1, 'Acme'));
@@ -734,6 +832,7 @@ describe('CompetitorPollImpl', () => {
       normalizer.normalize.mockReturnValueOnce({
         listing: state.listing,
         hash: state.hash,
+        banner: null,
       });
       states.update.mockResolvedValueOnce(null);
       states.create.mockRejectedValueOnce(new Error('database down'));

@@ -13,14 +13,14 @@ Owns: packages/contracts/src/{banner.ts,banner.test.ts,index.ts}, apps/server/pr
 
 Owns: apps/server/src/domain/banner/banner-service.ts, apps/server/src/infra/banner/banner-service.impl.{ts,test.ts}, apps/server/src/app/banner/**, apps/server/src/app/app.module.ts, apps/server/src/app/polling/polling.module.ts, apps/server/src/domain/listing/listing-normalizer.ts, apps/server/src/infra/listing/listing-normalizer.impl.{ts,test.ts}, apps/server/src/infra/polling/competitor-poll.impl.{ts,test.ts}, apps/server/test/e2e/competitor-banners.e2e.test.ts, apps/server/test/e2e/server-under-test.ts · Depends on: 1 · Done when: npm run check
 
-- [ ] 2.1 Test "A banner is normalized" (listing-normalizer.impl.test.ts)
-- [ ] 2.2 `ListingNormalizer.normalize` also answers `banner` (the text rule; null when not a string or blank), outside the listing and its hash
-- [ ] 2.3 Test "A late poll keeps the newer sighting" and "Two polls add the same new banner at once" (banner-service.impl.test.ts)
-- [ ] 2.4 `BannerService` port (`see`, `recent`) in domain/banner/banner-service.ts and `BannerServiceImpl` (mark-or-create by the unique key, forward-only `lastSeenAt`; `recent` = last 24 hours by the `Clock`, `CompetitorNotTrackedError` for an id not tracked)
-- [ ] 2.5 Test "No banner", "Banners of other answers are not kept" and "A failed banner write leaves the poll stored" (competitor-poll.impl.test.ts)
-- [ ] 2.6 `CompetitorPollImpl` calls `BannerService.see` in a small method of its own only when the finish changed the row and the listed answer had a banner, logging a failure; wired in polling.module.ts
-- [ ] 2.7 Test "A new banner is kept", "A banner seen again moves its last-seen time", "A banner is not a change", "Banners newest first", "Older banners are left out", "No banners", "Banners of another competitor are left out" and "Banners of an id not tracked" (competitor-banners.e2e.test.ts)
-- [ ] 2.8 `BannerController` `GET /api/competitors/:id/banners` and banner.module.ts, registered in app.module.ts
+- [x] 2.1 Test "A banner is normalized" (listing-normalizer.impl.test.ts)
+- [x] 2.2 `ListingNormalizer.normalize` also answers `banner` (the text rule; null when not a string or blank), outside the listing and its hash
+- [x] 2.3 Test "A late poll keeps the newer sighting" and "Two polls add the same new banner at once" (banner-service.impl.test.ts)
+- [x] 2.4 `BannerService` port (`see`, `recent`) in domain/banner/banner-service.ts and `BannerServiceImpl` (mark-or-create by the unique key, forward-only `lastSeenAt`; `recent` = last 24 hours by the `Clock`, `CompetitorNotTrackedError` for an id not tracked)
+- [x] 2.5 Test "No banner", "Banners of other answers are not kept" and "A failed banner write leaves the poll stored" (competitor-poll.impl.test.ts)
+- [x] 2.6 `CompetitorPollImpl` calls `BannerService.see` in a small method of its own only when the finish changed the row and the listed answer had a banner, logging a failure; wired in polling.module.ts
+- [x] 2.7 Test "A new banner is kept", "A banner seen again moves its last-seen time", "A banner is not a change", "Banners newest first", "Older banners are left out", "No banners", "Banners of another competitor are left out" and "Banners of an id not tracked" (competitor-banners.e2e.test.ts)
+- [x] 2.8 `BannerController` `GET /api/competitors/:id/banners` and banner.module.ts, registered in app.module.ts
 
 ## 3. Delete old banners at midnight
 
