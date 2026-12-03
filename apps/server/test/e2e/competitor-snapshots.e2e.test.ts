@@ -157,12 +157,13 @@ describe('competitor snapshots', () => {
     it('Expired polls are not listed', async () => {
       await server.track('acme-crm');
       const day = 24 * 60 * 60 * 1000;
+      const kept = new Date(Date.now() - day);
       await server.seedPoll({ competitorId: 'acme-crm', fetchedAt: new Date(Date.now() - 91 * day) });
-      await server.seedPoll({ competitorId: 'acme-crm', fetchedAt: new Date(Date.now() - day) });
+      await server.seedPoll({ competitorId: 'acme-crm', fetchedAt: kept });
 
       const polls = await server.pollsOf('acme-crm');
 
-      expect(polls).toHaveLength(1);
+      expect(polls.map((poll) => poll.fetchedAt)).toEqual([kept.toISOString()]);
     });
 
     it('Only changed polls', async () => {

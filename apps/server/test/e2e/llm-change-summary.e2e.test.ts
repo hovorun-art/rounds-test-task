@@ -273,6 +273,8 @@ describe('LLM change summary', () => {
       running = await ServerUnderTest.start({ autoStart: true });
     }, 60_000);
 
+    afterAll(() => running.stop());
+
     it('The summarizer starts with the app and stops when it closes', async () => {
       running.listingSource.fetch.mockResolvedValueOnce(running.listed());
       await running.track('acme-crm');

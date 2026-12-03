@@ -118,13 +118,15 @@ describe('CompetitorPollImpl', () => {
     snapshots.update.mockResolvedValueOnce(0);
   };
 
-  /** The poll before this one and the last listed poll a listed answer is filled from (the same one when it is listed). */
-  const pollsBefore = (previous: SnapshotRecord | null) => {
-    const lastListed = previous?.outcome === 'LISTED' ? previous : null;
-    snapshots.find.mockResolvedValueOnce(previous ? [previous] : []).mockResolvedValueOnce(lastListed ? [lastListed] : []);
-    if (lastListed) {
-      states.find.mockResolvedValueOnce([aState(lastListed.stateId!, 'Before')]);
-    }
+  /** No listed poll came before this one: none at all, or only the given poll (not listed). */
+  const noListedPollBefore = (...previous: SnapshotRecord[]) => {
+    snapshots.find.mockResolvedValueOnce(previous).mockResolvedValueOnce([]);
+  };
+
+  /** The poll before this one is listed, so it is also the last listed poll a listed answer is filled from. */
+  const listedPollBefore = (previous: SnapshotRecord) => {
+    snapshots.find.mockResolvedValueOnce([previous]).mockResolvedValueOnce([previous]);
+    states.find.mockResolvedValueOnce([aState(previous.stateId!, 'Before')]);
   };
 
   /** The listing before the change is marked used and answered. */
@@ -135,7 +137,7 @@ describe('CompetitorPollImpl', () => {
 
   it('starts the poll at the time of its clock', async () => {
     sourceListsTitle('Acme', aState(1, 'Acme'));
-    pollsBefore(null);
+    noListedPollBefore();
 
     await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -148,7 +150,7 @@ describe('CompetitorPollImpl', () => {
   describe('what the last poll was', () => {
     it('does not mark the first poll as changed', async () => {
       sourceListsTitle('Acme', aState(1, 'Acme'));
-      pollsBefore(null);
+      noListedPollBefore();
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -165,7 +167,7 @@ describe('CompetitorPollImpl', () => {
 
     it('asks the source for the competitor and normalizes what it answered', async () => {
       sourceListsTitle('Acme', aState(1, 'Acme'));
-      pollsBefore(null);
+      noListedPollBefore();
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -175,7 +177,7 @@ describe('CompetitorPollImpl', () => {
 
     it('marks a field change as changed', async () => {
       sourceListsTitle('Acme CRM', aState(2, 'Acme CRM'));
-      pollsBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
+      listedPollBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
       beforeIsMarked(aState(1, 'Acme'));
       codeWrites('PRICE_CHANGED');
 
@@ -186,7 +188,7 @@ describe('CompetitorPollImpl', () => {
 
     it('does not mark the same listing as changed', async () => {
       sourceListsTitle('Acme', aState(1, 'Acme'));
-      pollsBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
+      listedPollBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -207,7 +209,7 @@ describe('CompetitorPollImpl', () => {
       });
       states.update.mockResolvedValueOnce(null);
       states.create.mockResolvedValueOnce(added);
-      pollsBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
+      listedPollBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
       beforeIsMarked(aState(1, 'Acme'));
       codeWrites('PRICE_CHANGED');
 
@@ -228,7 +230,7 @@ describe('CompetitorPollImpl', () => {
       states.update.mockReset();
       states.update.mockResolvedValueOnce(null).mockResolvedValueOnce(existing);
       states.create.mockResolvedValueOnce(null);
-      pollsBefore(null);
+      noListedPollBefore();
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -241,7 +243,7 @@ describe('CompetitorPollImpl', () => {
 
     it('does not mark a first poll that finds nothing as changed', async () => {
       source.fetch.mockResolvedValueOnce({ kind: 'NOT_LISTED' });
-      pollsBefore(null);
+      noListedPollBefore();
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -258,7 +260,7 @@ describe('CompetitorPollImpl', () => {
 
     it('marks a listing that went missing as changed', async () => {
       source.fetch.mockResolvedValueOnce({ kind: 'NOT_LISTED' });
-      pollsBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
+      listedPollBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
       beforeIsMarked(aState(1, 'Acme'));
       codeWrites('DELISTED');
 
@@ -287,7 +289,7 @@ describe('CompetitorPollImpl', () => {
 
     it('does not mark a second not-listed poll as changed', async () => {
       source.fetch.mockResolvedValueOnce({ kind: 'NOT_LISTED' });
-      pollsBefore(aFinishedPoll({ outcome: 'NOT_LISTED' }));
+      noListedPollBefore(aFinishedPoll({ outcome: 'NOT_LISTED' }));
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -296,7 +298,7 @@ describe('CompetitorPollImpl', () => {
 
     it('compares with the last poll that is not failed, before this poll', async () => {
       sourceListsTitle('Acme', aState(1, 'Acme'));
-      pollsBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
+      listedPollBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -347,7 +349,7 @@ describe('CompetitorPollImpl', () => {
       });
       clockSays('2026-12-01T10:00:05.000Z', '2026-12-01T10:00:06.000Z');
       sourceListsTitle('Acme', aState(1, 'Acme'));
-      pollsBefore(null);
+      noListedPollBefore();
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited: onWait });
 
@@ -367,7 +369,7 @@ describe('CompetitorPollImpl', () => {
         .mockResolvedValueOnce({ kind: 'RATE_LIMITED', retryAfterSeconds: 5 });
       clockSays('2026-12-01T10:00:05.000Z', '2026-12-01T10:00:10.000Z', FINISHED.toISOString());
       sourceListsTitle('Acme', aState(1, 'Acme'));
-      pollsBefore(null);
+      noListedPollBefore();
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited: onWait });
 
@@ -383,7 +385,7 @@ describe('CompetitorPollImpl', () => {
       });
       clockSays('2026-12-01T10:00:49.000Z', FINISHED.toISOString());
       sourceListsTitle('Acme', aState(1, 'Acme'));
-      pollsBefore(null);
+      noListedPollBefore();
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -420,7 +422,7 @@ describe('CompetitorPollImpl', () => {
     /** The poll 7 lists "Acme CRM" (the state 2) after a listed poll with the state 1, which is marked used. */
     const pollChangesFromState1 = () => {
       sourceListsTitle('Acme CRM', ACME_CRM);
-      pollsBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
+      listedPollBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
       beforeIsMarked(ACME);
     };
 
@@ -480,7 +482,7 @@ describe('CompetitorPollImpl', () => {
 
     it('A/B flip goes to the LLM once per pair: the flip back is a pair of its own', async () => {
       sourceListsTitle('Acme', ACME);
-      pollsBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 2 }));
+      listedPollBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 2 }));
       beforeIsMarked(ACME_CRM);
       classifier.classify.mockReturnValueOnce({ source: 'LLM' });
       summaries.find.mockResolvedValueOnce([]);
@@ -575,7 +577,7 @@ describe('CompetitorPollImpl', () => {
 
     it('writes a delisting against the listing of the poll before', async () => {
       source.fetch.mockResolvedValueOnce({ kind: 'NOT_LISTED' });
-      pollsBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
+      listedPollBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
       beforeIsMarked(ACME);
       codeWrites('DELISTED');
 
@@ -589,7 +591,7 @@ describe('CompetitorPollImpl', () => {
 
     it('stores nothing when the listing before was deleted before it could be marked', async () => {
       sourceListsTitle('Acme CRM', ACME_CRM);
-      pollsBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
+      listedPollBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
       states.update.mockResolvedValueOnce(null);
 
       await expect(poll.poll({ competitorId: 'acme-crm', onRateLimited })).resolves.toBeUndefined();
@@ -642,7 +644,7 @@ describe('CompetitorPollImpl', () => {
 
     it('is not written for a second not-listed poll', async () => {
       source.fetch.mockResolvedValueOnce({ kind: 'NOT_LISTED' });
-      pollsBefore(aFinishedPoll({ outcome: 'NOT_LISTED' }));
+      noListedPollBefore(aFinishedPoll({ outcome: 'NOT_LISTED' }));
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -651,7 +653,7 @@ describe('CompetitorPollImpl', () => {
 
     it('is not written for a poll that did not change, and marks only its listing', async () => {
       sourceListsTitle('Acme', ACME);
-      pollsBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
+      listedPollBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -844,7 +846,7 @@ describe('CompetitorPollImpl', () => {
       source.fetch.mockResolvedValueOnce({ kind: 'LISTED', raw: { title: 'Acme', promoBanner: banner } });
       normalizer.normalize.mockReturnValueOnce({ listing: state.listing, hash: state.hash, missing: [], banner });
       states.update.mockResolvedValueOnce(state);
-      pollsBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
+      listedPollBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
     };
 
     it('is marked seen at the start of the listed poll', async () => {
@@ -859,7 +861,7 @@ describe('CompetitorPollImpl', () => {
       source.fetch.mockResolvedValueOnce({ kind: 'LISTED', raw: { title: 'Acme CRM', promoBanner: 'Spring sale' } });
       normalizer.normalize.mockReturnValueOnce({ listing: aListing('Acme CRM'), hash: 'hash-2', missing: [], banner: 'Spring sale' });
       states.update.mockResolvedValueOnce(aState(2, 'Acme CRM'));
-      pollsBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
+      listedPollBefore(aFinishedPoll({ outcome: 'LISTED', stateId: 1 }));
       beforeIsMarked(aState(1, 'Acme'));
       codeWrites('PRICE_CHANGED');
 
@@ -872,7 +874,7 @@ describe('CompetitorPollImpl', () => {
       source.fetch.mockResolvedValueOnce({ kind: 'LISTED', raw: { title: 'Acme', promoBanner: 'Spring sale' } });
       normalizer.normalize.mockReturnValueOnce({ listing: aListing('Acme'), hash: 'hash-1', missing: [], banner: 'Spring sale' });
       states.update.mockResolvedValueOnce(aState(1, 'Acme'));
-      pollsBefore(null);
+      noListedPollBefore();
 
       await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -890,7 +892,7 @@ describe('CompetitorPollImpl', () => {
     describe('Banners of other answers are not kept', () => {
       it('keeps none for a not-listed poll', async () => {
         source.fetch.mockResolvedValueOnce({ kind: 'NOT_LISTED' });
-        pollsBefore(null);
+        noListedPollBefore();
 
         await poll.poll({ competitorId: 'acme-crm', onRateLimited });
 
@@ -932,7 +934,7 @@ describe('CompetitorPollImpl', () => {
   describe('a late answer', () => {
     it('does not finish a swept poll', async () => {
       sourceListsTitle('Acme', aState(1, 'Acme'));
-      pollsBefore(null);
+      noListedPollBefore();
       finishFindsThePollSwept();
 
       await expect(poll.poll({ competitorId: 'acme-crm', onRateLimited })).resolves.toBeUndefined();
@@ -946,7 +948,7 @@ describe('CompetitorPollImpl', () => {
 
     it('leaves the poll for the sweep when saving fails', async () => {
       sourceListsTitle('Acme', aState(1, 'Acme'));
-      pollsBefore(null);
+      noListedPollBefore();
       snapshots.update.mockReset();
       snapshots.update.mockRejectedValueOnce(new Error('database down'));
 

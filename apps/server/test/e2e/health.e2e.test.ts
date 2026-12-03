@@ -18,8 +18,9 @@ describe('health', () => {
   });
 
   it('Health does not depend on the listing source', async () => {
-    await server.get('/api/health');
+    const response = await server.get('/api/health');
 
+    await server.expectHealthOk(response);
     expect(server.listingSource.fetch).not.toHaveBeenCalled();
   });
 

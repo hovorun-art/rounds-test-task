@@ -12,6 +12,8 @@ import type { INestApplication } from '@nestjs/common';
 import { expect } from 'vitest';
 import { mockDeep, mockReset, type DeepMockProxy } from 'vitest-mock-extended';
 import { AppModule } from '../../src/app/app.module.js';
+import { PRISMA_CLIENT } from '../../src/app/database/database.module.js';
+import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { ServerConfigSchema } from '../../src/app/server.config.js';
 import { POLLING_LOOP, type PollingLoop } from '../../src/domain/polling/polling-loop.js';
 import type { FetchListingSourceResponse, ListingSource } from '../../src/domain/listing/listing-source.js';
@@ -38,6 +40,7 @@ export class ServerUnderTest {
   private readonly madeDays = new Set<string>();
   private app!: INestApplication;
   private baseUrl!: string;
+  private stopped = false;
 
   private constructor(private readonly database: MigratedDatabase) {}
 
@@ -90,7 +93,10 @@ export class ServerUnderTest {
     return server;
   }
 
+  /** Stops the server and its PostgreSQL; a second call does nothing, so a test may stop it and `afterAll` again. */
   async stop(): Promise<void> {
+    if (this.stopped) return;
+    this.stopped = true;
     await this.app.close();
     await this.database.stop();
   }
@@ -193,6 +199,14 @@ export class ServerUnderTest {
     });
   }
 
+  /** Whether the day partition of the polls for the UTC day (`YYYY-MM-DD`) exists. */
+  async hasDayPartition(day: string): Promise<boolean> {
+    const partition = `snapshots_${day.replaceAll('-', '_')}`;
+    const [row] = await this.provider<PrismaClient>(PRISMA_CLIENT).$queryRaw<{ exists: boolean }[]>`
+      SELECT to_regclass(${partition}) IS NOT NULL AS exists`;
+    return row!.exists;
+  }
+
   /** The polling clock: the real time plus what `advanceTime` added. */
   private pollingNow(): Date {
     return new Date(Date.now() + this.clockOffsetMs);
@@ -208,11 +222,12 @@ export class ServerUnderTest {
   }
 
   post(path: string, body: unknown): Promise<Response> {
-    return fetch(`${this.baseUrl}${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    return this.postText(path, JSON.stringify(body));
+  }
+
+  /** A POST with a JSON content type and the body sent as written, for bodies that are not valid JSON. */
+  postText(path: string, body: string): Promise<Response> {
+    return fetch(`${this.baseUrl}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
   }
 
   async track(id: string): Promise<void> {
